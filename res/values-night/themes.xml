@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Spielraum" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">#5EA8FF</item>
+        <item name="android:colorAccent">#5EA8FF</item>
+        <item name="android:colorControlActivated">#5EA8FF</item>
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+    <color name="bg">#0F1115</color>
+</resources>

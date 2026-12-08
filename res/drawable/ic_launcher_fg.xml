@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- full ring, faint -->
+    <path android:pathData="M54,32 A22,22 0 1,1 53.99,32"
+        android:strokeColor="#5577C8" android:strokeWidth="7" android:fillColor="#00000000" />
+    <!-- remaining part of the month, bright -->
+    <path android:pathData="M54,32 A22,22 0 0,1 73.05,65"
+        android:strokeColor="#4ADE80" android:strokeWidth="7" android:strokeLineCap="round" android:fillColor="#00000000" />
+    <!-- euro-ish bar in the middle -->
+    <path android:pathData="M46,51 L62,51 M46,57 L60,57"
+        android:strokeColor="#FFFFFF" android:strokeWidth="3.5" android:strokeLineCap="round" />
+</vector>

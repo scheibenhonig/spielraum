@@ -1,0 +1,117 @@
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { A, back, goTab, notify, open, reload, useApp, write, appToday, openStore } from './ctx'
+import { DialogHost, PopupMenu, ToastHost, message } from './kit'
+import { Overview, RecurringTab, BudgetsTab } from './tabs1'
+import { TransactionsTab } from './tabs2'
+import * as P from './pages'
+import { ReservePage, DeficitPage } from './reserve'
+import * as X from './actions'
+import { Profiles } from '../data/store'
+import { hasLinks } from '../core/links'
+import { date } from './format'
+
+const TABS: [string, string][] = [['◎', 'Overview'], ['↻', 'Recurring'], ['◔', 'Budgets'], ['≡', 'Transactions']]
+
+function PageView({ s }: { s: NonNullable<typeof A.s> }) {
+  const p = A.pages[A.pages.length - 1]
+  const gone = () => { setTimeout(() => { A.pages.pop(); notify() }, 0); return null }
+  switch (p.t) {
+    case 'booking': { const t = s.data.txs.find((x) => x.id === p.id); return t ? <P.BookingPage s={s} t={t} /> : gone() }
+    case 'rec': { const r = s.recs.find((x) => x.id === p.id); return r ? <P.RecPage s={s} r={r} /> : gone() }
+    case 'liquidity': return <P.LiquidityPage s={s} />
+    case 'review': return <P.ReviewPage s={s} />
+    case 'budget': return <P.BudgetPage s={s} cat={p.cat} />
+    case 'budgetAdd': return <P.BudgetAddPage s={s} cat={p.cat} />
+    case 'wealth': return <P.WealthPage s={s} />
+    case 'pickBooking': return <P.PickBookingPage s={s} />
+    case 'recAdd': { const r = s.recs.find((x) => x.id === p.id); return r ? <P.RecAddPage s={s} r={r} /> : gone() }
+    case 'plan': { const ps = s.fc.plans.find((x) => x.plan.id === p.id); return ps ? <P.PlanPage s={s} ps={ps} /> : gone() }
+    case 'planMatch': { const ps = s.fc.plans.find((x) => x.plan.id === p.id); return ps ? <P.PlanMatchPage s={s} ps={ps} /> : gone() }
+    case 'linkRec': { const t = s.data.txs.find((x) => x.id === p.txId); return t ? <P.LinkRecPage s={s} t={t} /> : gone() }
+    case 'carryReview': return <P.CarryReviewPage s={s} />
+    case 'reserve': return <ReservePage s={s} />
+    case 'deficit': return <DeficitPage s={s} />
+    default: return gone()
+  }
+}
+
+export function App() {
+  useApp()
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const mainRef = useRef<HTMLDivElement>(null)
+  const s = A.s
+  const inPage = A.pages.length > 0
+
+  useEffect(() => {
+    // browser back button closes the top page, like the Android back key
+    const pop = () => { if (A.pages.length) { A.pages.pop(); A.recSel = null; notify() } else if (A.tab !== 0) { A.tab = 0; notify() } }
+    window.addEventListener('popstate', pop)
+    return () => window.removeEventListener('popstate', pop)
+  }, [])
+  useEffect(() => { history.pushState({ n: A.pages.length }, '') }, [A.pages.length])
+  useEffect(() => { mainRef.current?.scrollTo(0, 0) }, [A.pages.length, A.tab])
+
+  // drop files on the window to import them
+  useEffect(() => {
+    const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
+    const drop = (e: DragEvent) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); X.importFileList(Array.from(e.dataTransfer.files)) } }
+    window.addEventListener('dragover', over); window.addEventListener('drop', drop)
+    return () => { window.removeEventListener('dragover', over); window.removeEventListener('drop', drop) }
+  }, [])
+
+  const profiles = Profiles.list()
+  const title = profiles.length > 1 ? `Spielraum · ${Profiles.active().name}` : 'Spielraum'
+  const addLabel = ['＋ Plan', '＋ Recurring', '＋ Budget', '＋ Booking'][A.tab]
+  const add = () => { if (!s) return; [() => X.planForm(null), () => X.addRecurringDialog(s), () => X.addBudget(s), () => X.manualBookingForm(s)][A.tab]() }
+  return (
+    <div class={`shell ${inPage ? 'inpage' : ''}`} data-tab={A.tab} data-page={inPage ? A.pages[A.pages.length - 1].t : ''}>
+      {!inPage && <div class="topbar">
+        <h1 id="title" onClick={() => profiles.length > 1 && X.profilesDialog()}>{title}</h1>
+        <button class="iconbtn" id="add" onClick={add} style="border:1px solid var(--accent);font-size:15px;border-radius:22px;padding:6px 14px">{addLabel}</button>
+        <button class="iconbtn" id="import" title="Import" aria-label="Import" onClick={X.importFiles}>⤓</button>
+        <button class="iconbtn more" id="more" title="More" aria-label="More" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.right - 250, y: r.bottom }) }}>⋮</button>
+      </div>}
+      <div class="main" ref={mainRef} id="main">
+        {!s ? <div class="empty">{A.loading ? 'Loading …' : 'Nothing to show.'}</div> : inPage ? <PageView s={s} /> : [<Overview s={s} />, <RecurringTab s={s} />, <BudgetsTab s={s} />, <TransactionsTab s={s} />][A.tab]}
+      </div>
+      <nav class="nav" aria-label="Main">
+        <span class="brand">Spielraum</span>
+        {TABS.map(([ic, l], i) => <button class={!inPage && A.tab === i ? 'on' : ''} data-tab={i} onClick={() => goTab(i)}><span class="ic">{ic}</span> {l}</button>)}
+        <span style="flex:1" class="desk-sp" />
+        <button class="desk-only" id="nav-import" onClick={X.importFiles} style="display:none"><span class="ic">⤓</span> Import</button>
+      </nav>
+      {menu && <PopupMenu items={X.menuItems()} anchor={menu} onClose={() => setMenu(null)} />}
+      <DialogHost /><ToastHost />
+    </div>
+  )
+}
+
+/** start: open the profile's database, compute, handle links in the address (#add=…) */
+/** text with spielraum:// links in the address (#add=…, or a shared text) */
+function linksFromLocation(): string {
+  const h = decodeURIComponent(location.hash.replace(/^#/, ''))
+  const q = new URLSearchParams(location.search)
+  const shared = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join(' ')
+  const text = h.startsWith('add=') ? h.slice(4) : h.includes('spielraum://') ? h : hasLinks(shared) ? shared : ''
+  return hasLinks(text) ? text : ''
+}
+async function handleLinks() {
+  const text = linksFromLocation()
+  if (!text || !A.s) return
+  const keep = new URLSearchParams(location.search).get('today')
+  history.replaceState(null, '', location.pathname + (keep ? '?today=' + keep : ''))
+  await X.confirmLinks(text)
+}
+
+/** start: open the profile's database, compute, handle links in the address */
+export async function boot() {
+  await openStore()
+  try { if (navigator.storage?.persist) await navigator.storage.persist() } catch { /* ignore */ }
+  await reload()
+  X.autoBackup()
+  await handleLinks()
+  window.addEventListener('hashchange', () => { handleLinks() })
+  // a new day changes "today" in the forecast
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && A.s && A.s.today !== appToday()) reload() })
+}
+export { goTab, open, write, back, message, date }

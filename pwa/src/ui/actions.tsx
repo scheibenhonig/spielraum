@@ -1,0 +1,804 @@
+import { type VNode } from 'preact'
+import { useState } from 'preact/hooks'
+import { type D, daysBetween, minusDays, plusMonths, withDayOfMonth } from '../core/dates'
+import { Categories, type Category, Keys, OTHER, Patterns, type PatternRule, Treatment, patternMatches, notSpending } from '../core/categories'
+import { Carry, CARRY_LABEL, type CarryMode } from '../core/carry'
+import { CYCLE_LABEL, Cycles, type Source } from '../core/cycle'
+import { type Bucket, BUCKET_LABEL, type Due } from '../core/forecast'
+import { readImport } from '../core/importers'
+import { CASH, cashAccount, duplicates, isManual, manualBooking, toPlan } from '../core/manual'
+import { type Account, ImportError, PERIODS, type PeriodName, type RecItem, type Treat, type Tx, TREAT_LABEL, TREAT_SHORT, effAmount, period, recGroup, stepPeriod } from '../core/model'
+import { type Planned, type PlanState, planned, isRefund, psRemaining } from '../core/planned'
+import { suggestBudgets, recurringMonthly } from '../core/projection'
+import { fromBooking, series, withoutBooking, UNLINKED } from '../core/recurring'
+import { exportReview, parseReview, reviewItems } from '../core/review'
+import { LINK_FORMAT, hasLinks, parseLinks } from '../core/links'
+import { ASSET_HINT, ASSET_LABEL, type Asset, type AssetKind } from '../core/wealth'
+import { Text } from '../core/text'
+import { type Reserve, reserveKey, reserveLeft, reserveValue, totalReserved } from '../core/reserve'
+import { type State, K, cycleText, modeOf } from '../data/compute'
+import { isEncrypted, readZip, writeZip, WrongPassword } from '../core/securezip'
+import { readDatabase, writeDatabase } from '../data/sqlite'
+import { type Profile, Profiles, MAIN, profileDb, Store } from '../data/store'
+import { seedDemo } from '../data/seed'
+import * as AB from '../data/autobackup'
+import { A, appToday, notify, open, openStore, reload, resetFilters, write, back, goTab, replacePage } from './ctx'
+import { Btn, Card, Chip, Chips, Dialog, Divider, Row, Section, amountClass, askText, choose, confirmDialog, form, message, showDialog, toast, type Field } from './kit'
+import { date, day, eurosInput, money, monthName } from './format'
+import { EXPLAIN, HELP, STALE_DAYS } from './texts'
+
+export const activeProfile = (): Profile => Profiles.active()
+const abs = Math.abs
+
+// ---------------------------------------------------------------- navigation shortcuts
+export function showTx(cat: string | null, from: D, to: D, label: string) {
+  A.tx = { sort: 0, query: '', cat, range: [from, to], rangeLabel: label, dir: 0, treat: 0, bucket: null, plans: 0 }
+  goTab(3)
+}
+export function showBucket(b: Bucket) {
+  const c = A.s?.fc.cycle; if (!c) return
+  showTx(null, c.start, c.end, 'This cycle'); A.tx.bucket = b; notify()
+}
+export function showPlans(v: number) { A.tx = { sort: 0, query: '', cat: null, range: null, rangeLabel: '', dir: 0, treat: 0, bucket: null, plans: v }; goTab(3) }
+export function showTreat(v: number) { A.tx = { sort: 0, query: '', cat: null, range: null, rangeLabel: '', dir: 0, treat: v, bucket: null, plans: 0 }; goTab(3) }
+
+export const staleSources = (s: State): Source[] => s.fc.sources.filter((src) =>
+  src.accounts.some((a) => s.fc.accounts.some((c) => c.id === a.id)) && (src.asOf === null || src.asOf < minusDays(s.fc.today, STALE_DAYS)))
+
+// ---------------------------------------------------------------- files: import, restore, backup
+function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'; input.multiple = multiple; if (accept) input.accept = accept
+    input.style.display = 'none'; input.id = 'file-picker'
+    document.body.appendChild(input)
+    input.addEventListener('change', () => { resolve(Array.from(input.files ?? [])); input.remove() })
+    input.addEventListener('cancel', () => { resolve([]); input.remove() })
+    input.click()
+  })
+}
+
+export async function importFiles() { const files = await pickFiles('', true); if (files.length) await importFileList(files) }
+
+export async function importFileList(files: File[]) {
+  const lines: string[] = []
+  let total = 0
+  const manualDups: string[] = []
+  for (const f of files) {
+    try {
+      if (f.size > 50 << 20) throw new ImportError(`${f.name} is larger than 50 MB.`)
+      const bytes = new Uint8Array(await f.arrayBuffer())
+      if (isEncrypted(bytes)) throw new ImportError(`${f.name} is an encrypted ZIP — to restore a backup use ⋮ → Restore backup.`)
+      const r = readImport(bytes, f.name)
+      const added = await A.store.addImport(r, appToday())
+      const dups = duplicates((await A.store.load()).txs.filter(isManual), r.txs)
+      manualDups.push(...dups.keys())
+      total += added
+      const dates = r.txs.map((t) => t.date).sort()
+      lines.push(`${f.name}\n${r.format}: ${r.txs.length} bookings, ${added} new` + (r.txs.length > added ? ` (${r.txs.length - added} already there)` : '') +
+        (r.skipped > 0 ? `, ${r.skipped} pending/declined skipped` : '') + (dates.length ? `\n${date(dates[0])} – ${date(dates[dates.length - 1])}` : ''))
+    } catch (e) {
+      lines.push(`${f.name}\n✕ ${e instanceof ImportError ? e.message : 'Could not read the file: ' + ((e as Error).message ?? e)}`)
+    }
+  }
+  const s = await reload()
+  if (total > 0) autoBackup()
+  if (manualDups.length) {
+    const n = manualDups.length
+    if (await confirmDialog('Bookings added by hand', `${n} booking${n === 1 ? '' : 's'} you added by hand ${n === 1 ? 'is' : 'are'} now in the import. Replace ${n === 1 ? 'it' : 'them'} with the imported one${n === 1 ? '' : 's'}? (Otherwise they count twice.)`, 'Replace'))
+      await write(async () => { for (const id of manualDups) await A.store.deleteTx(id) })
+  }
+  const sugg = s ? s.recs.filter((r) => r.status === 'SUGGESTED' && r.active).length : 0
+  let msg = lines.join('\n\n')
+  if (total > 0 && sugg > 0) msg += `\n\n${sugg} possible recurring payments to review.`
+  const r = await showDialog<string>((close) => <Dialog title={total > 0 ? 'Imported' : 'Import'} buttons={<>{total > 0 && sugg > 0 && <button onClick={() => close('review')}>Review</button>}<button id="dlg-ok" onClick={() => close('ok')}>OK</button></>}>{msg}</Dialog>)
+  if (r === 'review') goTab(1)
+  const st = A.s
+  if (total > 0 && st && st.settings[K.BACKUP_PW] && !activeProfile().demo) { /* a reminder chip shows when a backup is due */ }
+}
+
+const stamp = () => { const n = new Date(); const p = (x: number) => String(x).padStart(2, '0'); return `${n.getFullYear()}${p(n.getMonth() + 1)}${p(n.getDate())}-${p(n.getHours())}${p(n.getMinutes())}` }
+
+export function download(name: string, bytes: Uint8Array, mime = 'application/zip') {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }))
+  const a = document.createElement('a')
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
+}
+
+/** the backup file: an AES-256 ZIP with the Android app's SQLite database (spielraum.db) */
+export async function makeBackup(pw: string): Promise<{ name: string; bytes: Uint8Array }> {
+  const data = await A.store.load()
+  const db = await writeDatabase(data)
+  const prof = activeProfile()
+  const st = stamp()
+  const name = prof.id === MAIN ? `spielraum-backup-${st}.zip` : `spielraum-${Text.squash(prof.name, 20)}-backup-${st}.zip`
+  const readme = new TextEncoder().encode(`Spielraum (PWA) backup of ${st}. Restore: Spielraum ⋮ → Restore backup (also works in the Android app).\n`)
+  return { name, bytes: writeZip([['spielraum.db', db], ['README.txt', readme]], pw) }
+}
+
+export async function askNewPassword(): Promise<string | undefined> {
+  const r = await form('Backup password', [
+    { key: 'a', label: 'Password', type: 'password' }, { key: 'b', label: 'Repeat password', type: 'password' }], {
+    text: 'Backups are encrypted with this password (AES-256). Keep it safe: without it a backup cannot be opened. It is stored on this device so backups can use it.',
+    validate: (v) => ((v.a as string).length < 6 ? 'Please use at least 6 characters.' : v.a !== v.b ? 'The two passwords differ.' : null) })
+  if (!r || !('a' in r)) return undefined
+  await A.store.setSetting(K.BACKUP_PW, r.a as string)
+  await reload()
+  return r.a as string
+}
+
+export async function backupDialog() {
+  const s = A.s; if (!s) return
+  let pw: string | undefined = s.settings[K.BACKUP_PW]
+  if (!pw) { pw = (await askNewPassword()) ?? undefined; if (!pw) return }
+  const choice = await showDialog<string>((close) => (
+    <Dialog title="Backup" plain buttons={<><button onClick={() => close('pw')}>Change password</button><span class="sp" /><button onClick={() => close(undefined)}>Close</button><button id="backup-now" onClick={() => close('now')}>Back up now</button></>}>
+      Saves all data of this profile as an AES-encrypted ZIP download. It opens here (⋮ → Restore backup), in the Android app, or in 7-Zip with your backup password.
+      {A.s?.settings[K.LAST_BACKUP] && <div class="sub" style="margin-top:8px">Last backup: {date(A.s.settings[K.LAST_BACKUP])}</div>}
+    </Dialog>))
+  if (choice === 'pw') { await askNewPassword(); return }
+  if (choice !== 'now') return
+  try {
+    const { name, bytes } = await makeBackup(pw)
+    download(name, bytes)
+    await A.store.setSetting(K.LAST_BACKUP, appToday())
+    await reload()
+    toast(`Backup saved: ${name}`)
+  } catch (e) { await message('Backup failed', (e as Error).message ?? String(e)) }
+}
+
+export async function restoreBackup() {
+  const [f] = await pickFiles('.zip,application/zip', false)
+  if (!f) return
+  try {
+    const bytes = new Uint8Array(await f.arrayBuffer())
+    let pw: string | null = null
+    if (isEncrypted(bytes)) {
+      const saved = A.s?.settings[K.BACKUP_PW]
+      let ok = false
+      if (saved) { try { readZip(bytes, saved); ok = true; pw = saved } catch (e) { if (!(e instanceof WrongPassword)) throw e } }
+      if (!ok) {
+        const r = await form('Password of the backup', [{ key: 'pw', label: 'Backup password', type: 'password' }], { ok: 'OK' })
+        if (!r || !('pw' in r)) return
+        pw = r.pw as string
+      }
+    }
+    const files = readZip(bytes, pw)
+    const db = files.get('spielraum.db')
+    if (!db) throw new Error('This ZIP is not a Spielraum backup.')
+    if (!(await confirmDialog('Restore backup?', 'All data in this profile is replaced by the backup.', 'Restore', true))) return
+    const data = await readDatabase(db)
+    await A.store.replaceAll(data)
+    if (pw) await A.store.setSetting(K.BACKUP_PW, pw)
+    await reload()
+    toast('Backup restored')
+  } catch (e) {
+    if (e instanceof WrongPassword) await message('Restore', 'Wrong password.')
+    else await message('Restore failed', (e as Error).message ?? String(e))
+  }
+}
+
+// ---------------------------------------------------------------- profiles
+export async function switchProfile(p: Profile, then?: () => Promise<void>) {
+  A.s = null; A.loading = true; A.pages = []; A.tab = 0; resetFilters(); notify()
+  Profiles.setActive(p.id)
+  await openStore()
+  if (then) await then()
+  await reload()
+}
+
+export async function createDemo() {
+  const today = appToday()
+  const existing = Profiles.list().find((p) => p.demo)
+  if (existing) {
+    if (await confirmDialog('Demo profile', 'There is a demo profile already. Switch to it and reset its data to today?', 'Reset and open')) await resetDemo(existing)
+    return
+  }
+  const p = Profiles.add('Demo', true, today)
+  toast('Creating demo data …')
+  await switchProfile(p, async () => { await seedDemo(A.store, today) })
+}
+
+export async function resetDemo(p: Profile) {
+  const today = appToday()
+  const np = { ...p, demoDate: today }
+  Profiles.update(np)
+  A.s = null; notify()
+  A.store?.close?.()
+  await new Promise<void>((res) => { const r = indexedDB.deleteDatabase(profileDb(np)); r.onsuccess = r.onerror = r.onblocked = () => res() })
+  await switchProfile(np, async () => { await seedDemo(A.store, today) })
+}
+
+export async function profilesDialog() {
+  const list = Profiles.list(), act = Profiles.active()
+  const labels = [...list.map((p) => (p.id === act.id ? '● ' : '○ ') + p.name + (p.demo ? '  (demo)' : '')), '＋ New empty profile…', '＋ Demo profile (test data)']
+  const i = await choose('Profiles', labels, { neutral: 'Help' })
+  if (i === -1) return message('Profiles', 'Each profile has its own data (bookings, decisions, budgets, plans, backup password). The demo profile is filled with test data relative to the day it was made; “Reset demo data” makes it current again. Use it to try things out, or to describe a problem so it can be reproduced. Your own data is never touched.')
+  if (i === undefined) return
+  if (i < list.length) return profileOptions(list[i], list[i].id === act.id)
+  if (i === list.length) { const n = await askText('New profile', 'Name, e.g. Household'); if (n) await switchProfile(Profiles.add(n, false)); return }
+  await createDemo()
+}
+
+async function profileOptions(p: Profile, active: boolean) {
+  const acts: [string, () => Promise<void>][] = []
+  if (!active) acts.push([`Switch to ${p.name}`, () => switchProfile(p)])
+  acts.push(['Rename…', async () => { const n = await askText('Rename', 'Name', p.name); if (n) { Profiles.update({ ...p, name: n }); notify() } }])
+  if (p.demo) acts.push(['Reset demo data to today', () => resetDemo(p)])
+  if (p.id !== MAIN) acts.push(['Delete…', async () => {
+    if (!(await confirmDialog(`Delete the profile ${p.name}?`, 'All its data is deleted from this device.', 'Delete', true))) return
+    if (active) await switchProfile(Profiles.list().find((x) => x.id === MAIN)!, async () => { await Profiles.remove(p.id) })
+    else { await Profiles.remove(p.id); notify() }
+  }])
+  const i = await choose(p.name, acts.map((a) => a[0]))
+  if (i !== undefined) await acts[i][1]()
+}
+
+// ---------------------------------------------------------------- cycle, accounts
+export async function cycleDialog() {
+  const s = A.s; if (!s) return
+  const incomes = s.recs.filter((r) => r.sign > 0 && r.status === 'CONFIRMED').sort((a, b) => effAmount(b) - effAmount(a))
+  const main = Cycles.mainIncome(s.recs, s.settings[K.MAIN_INCOME] ?? null)
+  const cur = modeOf(s.settings)
+  const i = await choose('Cycle', [
+    (cur === 'SALARY' ? '● ' : '○ ') + 'Salary to salary — ' + (main ? `${main.name} (${money(effAmount(main))})` : 'no main income yet'),
+    (cur === 'CALENDAR' ? '● ' : '○ ') + 'Calendar month (1st to last day)',
+    (cur === 'DAY' ? '● ' : '○ ') + 'Fixed start day' + (cur === 'DAY' ? ` (day ${s.settings[K.CYCLE_DAY] ?? 1})` : '') + '…'])
+  if (i === undefined) return
+  if (i === 0) {
+    if (incomes.length <= 1) return write(() => A.store.setSetting(K.CYCLE_MODE, 'SALARY'))
+    const k = await choose('Main income', [`Automatic: largest monthly income ≥ ${money(Cycles.mainIncome === undefined ? 0 : 100000)}`, ...incomes.map((r) => `${r.name}  ${money(effAmount(r))}`)])
+    if (k === undefined) return
+    return write(async () => { await A.store.setSetting(K.CYCLE_MODE, 'SALARY'); await A.store.setSetting(K.MAIN_INCOME, k === 0 ? null : incomes[k - 1].id) })
+  }
+  if (i === 1) return write(() => A.store.setSetting(K.CYCLE_MODE, 'CALENDAR'))
+  const r = await form('Fixed start day', [{ key: 'd', label: 'Day of the month the cycle starts (1–31)', type: 'number', value: s.settings[K.CYCLE_DAY] ?? '1' }])
+  if (!r || !('d' in r)) return
+  const d = Math.min(31, Math.max(1, parseInt(r.d as string, 10) || 1))
+  await write(async () => { await A.store.setSetting(K.CYCLE_MODE, 'DAY'); await A.store.setSetting(K.CYCLE_DAY, String(d)) })
+}
+
+export async function askAmount(title: string, initial: number | null, extra?: string, neutral?: string): Promise<number | 'neutral' | undefined> {
+  const r = await form(title, [{ key: 'a', label: 'Amount (€)', type: 'number', value: initial !== null ? eurosInput(initial) : '', placeholder: '0,00' }], {
+    text: extra, neutral, validate: (v) => (Text.cents(v.a as string) === null ? 'Please enter an amount like 12,50.' : null) })
+  if (!r) return undefined
+  if ('neutral' in r) return 'neutral'
+  return Text.cents(r.a as string)!
+}
+
+export async function accountsDialog() {
+  const s = A.s; if (!s) return
+  const accs = s.data.accounts
+  if (!accs.length) return message('Accounts', 'No accounts yet. Import a bank export first.')
+  const sourceOf = new Map<string, Source>()
+  for (const src of s.fc.sources) for (const a of src.accounts) sourceOf.set(a.id, src)
+  const items = accs.map((a) => { const src = sourceOf.get(a.id); return `${a.name}\n${a.balance !== null ? money(a.balance) : 'no balance'}${a.manualBalance ? ` · set by you ${date(a.balanceDate)}` : ''} · ${src?.name ?? '?'} data as of ${date(src?.asOf)}${!a.include ? ' · not counted' : ''}${a.currency !== 'EUR' ? ` · ${a.currency}` : ''}` })
+  const i = await choose('Accounts & balances', items)
+  if (i !== undefined) await accountOptions(accs[i])
+}
+
+export async function accountOptions(a: Account) {
+  const i = await choose(a.name, ['Set today\'s balance', a.include ? 'Don\'t count in Spielraum' : 'Count in Spielraum', 'Rename', 'Delete account and its bookings'])
+  if (i === undefined) return
+  if (i === 0) { const c = await askAmount('Balance today', a.balance, `Current balance of ${a.name} (negative with a minus). Payments expected before today are then assumed to be in it.`); if (typeof c === 'number') await write(() => A.store.saveAccount({ ...a, balance: c, balanceDate: appToday(), manualBalance: true })) }
+  else if (i === 1) await write(() => A.store.saveAccount({ ...a, include: !a.include }))
+  else if (i === 2) { const n = await askText('Rename', 'Name', a.name); if (n) await write(() => A.store.saveAccount({ ...a, name: n })) }
+  else if (await confirmDialog(`Delete ${a.name}?`, 'Its bookings are removed from Spielraum. You can import them again later.', 'Delete', true)) await write(() => A.store.deleteAccount(a.id))
+}
+
+// ---------------------------------------------------------------- recurring: skip, by hand
+export function skipDue(s: State, d: Due, skip: boolean) {
+  const cur = (s.settings[`skip:${d.item.id}`] ?? '').split(',').filter(Boolean)
+  const next = skip ? [...new Set([...cur, d.date])] : cur.filter((x) => x !== d.date)
+  const go = () => write(() => A.store.setSetting(`skip:${d.item.id}`, next.sort().join(',') || null))
+  if (!skip) return go()
+  confirmDialog(`${d.item.name}: skipped on ${date(d.date)}?`, 'This payment will not come for this date; it is no longer counted. Later dates are still expected. If it was booked under another name, open the item and use “＋ Add a missing booking” instead.', 'Skipped').then((ok) => { if (ok) go() })
+}
+
+export const pickPeriod = async (): Promise<PeriodName | undefined> => {
+  const i = await choose('How often?', PERIODS.map((p) => p.label))
+  return i === undefined ? undefined : PERIODS[i].name
+}
+
+export async function makeRecurring(s: State, t: Tx) {
+  const p = await pickPeriod(); if (!p) return
+  const per = period(p)
+  const a = await askAmount(`${Keys.display(t)} · ${per.label}`, abs(t.amount), `Expected amount (next date ≈ ${date(stepPeriod(per, t.date, 1))}).`)
+  if (typeof a !== 'number') return
+  await write(() => A.store.addRec(fromBooking(t, p, abs(a), s.cat.of(t))))
+}
+
+export async function addRecurringDialog(s: State) {
+  const i = await choose('New recurring payment', ['From a booking…', 'Without a booking yet (e.g. rent of a new flat)…'])
+  if (i === 0) open({ t: 'pickBooking' }); else if (i === 1) await recurringForm(s)
+}
+
+export async function recurringForm(s: State) {
+  const accounts = s.fc.accounts
+  const defAcc = accounts.find((a) => a.id.startsWith('iban:'))?.id ?? accounts[0]?.id ?? CASH
+  const first: string = plusMonths(withDayOfMonth(s.today, 1), 1)
+  const r = await form('Recurring payment without a booking', [
+    { key: 'name', label: 'Name, e.g. Rent new flat' }, { key: 'hint', label: 'Name in the booking (to find it later), e.g. Wohnbau' },
+    { key: 'amount', label: 'Amount (€)', type: 'number' },
+    { key: 'kind', label: 'Kind', type: 'select', value: 'out', options: [['out', 'Payment'], ['in', 'Income']] },
+    { key: 'per', label: 'How often', type: 'select', value: 'MONTHLY', options: PERIODS.map((p) => [p.name, p.label]) },
+    { key: 'first', label: 'First date', type: 'date', value: first },
+    { key: 'cat', label: 'Category', type: 'select', value: OTHER, options: Categories.all.map((c) => [c.id, `${c.icon} ${c.name}`]) },
+    { key: 'acc', label: 'Account', type: 'select', value: defAcc, options: [...accounts.map((a) => [a.id, a.name] as [string, string]), [CASH, 'Cash']] },
+  ], { ok: 'Save', validate: (v) => ((v.name as string).trim() === '' || !Text.cents(v.amount as string) ? 'Please enter a name and an amount.' : null) })
+  if (!r || !('name' in r)) return
+  const a = abs(Text.cents(r.amount as string)!)
+  const item = withoutBooking((r.name as string).trim(), r.hint as string, r.kind === 'in' ? a : -a, r.per as PeriodName, (r.first as string) || first, r.cat as string, r.acc as string)
+  await write(() => A.store.addRec(item))
+}
+
+export async function manualBookingForm(s: State, existing?: Tx) {
+  const accounts = [...s.data.accounts.filter((a) => a.currency === 'EUR' && a.id !== CASH), cashAccount()]
+  const r = await form(existing ? 'Edit booking' : 'New booking', [
+    { key: 'who', label: 'Who / where, e.g. Bäckerei', value: existing?.counterparty ?? '' },
+    { key: 'amount', label: 'Amount (€)', type: 'number', value: existing ? eurosInput(abs(existing.amount)) : '' },
+    { key: 'kind', label: 'Kind', type: 'select', value: (existing?.amount ?? -1) > 0 ? 'in' : 'out', options: [['out', 'Payment'], ['in', 'Money in']] },
+    { key: 'date', label: 'Date', type: 'date', value: existing?.date ?? s.today },
+    { key: 'purpose', label: 'Note (optional)', value: existing?.purpose ?? '' },
+    { key: 'cat', label: 'Category', type: 'select', value: existing?.categoryOverride ?? '', options: [['', 'Automatic'], ...Categories.all.map((c) => [c.id, `${c.icon} ${c.name}`] as [string, string])] },
+    { key: 'acc', label: 'Account', type: 'select', value: existing?.account ?? CASH, options: accounts.map((a) => [a.id, a.name]) },
+  ], { ok: 'Save', text: 'On a bank account: for a booking that is not in the export yet; when an import contains it, Spielraum offers to replace yours. Cash: the cash withdrawal itself already counts as spending (category Cash). A date in the future makes it an expected entry (in the forecast on its date, not in today\'s balance).',
+    validate: (v) => ((v.who as string).trim() === '' || !Text.cents(v.amount as string) ? 'Please enter who / where and an amount.' : null) })
+  if (!r || !('who' in r)) return
+  const a = abs(Text.cents(r.amount as string)!)
+  const cat = (r.cat as string) || null
+  let t = manualBooking(r.acc as string, (r.date as string) || s.today, r.kind === 'in' ? a : -a, (r.who as string).trim(), (r.purpose as string).trim(), cat)
+  if (existing) t = { ...t, id: existing.id }
+  if (t.date > appToday()) {
+    const p = toPlan(t, appToday(), cat ?? s.cat.of(t))
+    toast('In the future: added as an expected entry (📅 Planned)')
+    if (existing) A.pages.pop()
+    await write(async () => { await A.store.savePlan(p); if (existing) await A.store.deleteTx(existing.id) })
+    return
+  }
+  await write(async () => {
+    if (t.account === CASH && !s.data.accounts.some((x) => x.id === CASH)) await A.store.saveAccount(cashAccount())
+    await A.store.addManualTx(t)
+  })
+}
+
+// ---------------------------------------------------------------- categories
+export const catOptions = (withAuto = false, extra: [string, string][] = []): [string, string][] => [...(withAuto ? [['', '↺ Automatic'] as [string, string]] : []), ...extra, ...Categories.all.map((c) => [c.id, `${c.icon} ${c.name}`] as [string, string])]
+
+/** pick a category; null = "Automatic" (only when [withAuto]) */
+export async function pickCategory(title: string, withAuto: boolean): Promise<string | null | undefined> {
+  const cats = Categories.all
+  const names = [...(withAuto ? ['↺ Automatic'] : []), ...cats.map((c) => `${c.icon} ${c.name}`), '＋ New category…']
+  const i = await choose(title, names)
+  if (i === undefined) return undefined
+  const k = i - (withAuto ? 1 : 0)
+  if (withAuto && i === 0) return null
+  if (k === cats.length) return (await newCategory()) ?? undefined
+  return cats[k].id
+}
+
+export async function newCategory(): Promise<string | null> {
+  const r = await form('New category', [{ key: 'name', label: 'Name, e.g. Hobby' }, { key: 'icon', label: 'Symbol or emoji (optional)' }], { ok: 'Create',
+    validate: (v) => ((v.name as string).trim() === '' ? 'Please enter a name.' : null) })
+  if (!r || !('name' in r)) return null
+  const n = (r.name as string).trim(), ic = (Array.from(r.icon as string).slice(0, 4).join('') || '🏷')
+  const id = Categories.newId(n)
+  await A.store.setSetting(`cat:${id}`, `${ic}|${n}`)
+  Categories.setCustom([...Categories.custom, { id, name: n, icon: ic, keywords: [] }])
+  return id
+}
+
+const treatHelp = 'Not in the Spielraum: e.g. a tax refund — it stays in your balance, but does not raise what you can spend.\n\nMoney you lay out and get back (deposit, business trip, returned goods, friends paying their share): open the payment → “Expect money back…”. The part that comes back stays out of the Spielraum, and so does the money when it comes.\n\nMoney that came in as a gift: open the booking → “Plan this money…” to put it aside.'
+const treats: Treat[] = ['COUNT', 'IGNORE']
+
+export async function treatDialog(s: State, t: Tx) {
+  const cur = s.treat.of(t)
+  const i = await choose('In the Spielraum', [...treats.map((x) => (x === cur ? '● ' : '○ ') + TREAT_LABEL[x]), '↺ Default (category / rule)'], { neutral: 'Help' })
+  if (i === -1) return message('In the Spielraum', treatHelp)
+  if (i === undefined) return
+  const chosen = treats[i] ?? null
+  const dir = t.amount < 0 ? 'payments to' : 'money from'
+  const k = await choose(chosen ? TREAT_LABEL[chosen] : 'Default', ['Only this booking', `All ${dir} “${Keys.display(t)}” (also future ones)`])
+  if (k === undefined) return
+  await write(async () => {
+    if (k === 0) await A.store.setTxFlag(t.id, chosen)
+    else { await A.store.setSetting('treat:' + Treatment.ruleKey(t), chosen); await A.store.setTxFlag(t.id, null) }
+  })
+}
+
+export async function categoriesDialog() {
+  const s = A.s; if (!s) return
+  const cats = Categories.all
+  const items = cats.map((c) => { const tr = s.treat.byCategory[c.id]; return `${c.icon} ${c.name}` + (tr && tr !== 'COUNT' ? `   ${TREAT_SHORT[tr]} ${TREAT_LABEL[tr]}` : '') + (c.id.startsWith('c_') ? '   (yours)' : '') })
+  const i = await choose('Categories', items, { neutral: 'Text rules…' })
+  if (i === -1) return textRulesDialog()
+  if (i === undefined) return
+  await categoryOptions(s, cats[i])
+}
+
+async function categoryOptions(s: State, c: Category) {
+  const cur = s.treat.byCategory[c.id] ?? 'COUNT'
+  const acts: [string, () => Promise<void>][] = treats.map((tr) => [(tr === cur ? '● ' : '○ ') + TREAT_LABEL[tr], () => write(() => A.store.setSetting(`cattreat:${c.id}`, (Treatment.DEFAULTS[c.id] ?? 'COUNT') === tr ? null : tr))])
+  if (c.id.startsWith('c_')) {
+    acts.push(['Rename…', async () => {
+      const r = await form('Rename', [{ key: 'n', label: 'Name', value: c.name }, { key: 'i', label: 'Symbol', value: c.icon }])
+      if (r && 'n' in r) await write(() => A.store.setSetting(`cat:${c.id}`, `${(r.i as string).trim() || c.icon}|${(r.n as string).trim() || c.name}`))
+    }])
+    acts.push(['Delete', async () => { if (await confirmDialog(`Delete ${c.name}?`, 'Its bookings go back to automatic categories; rules and budgets for it are removed.', 'Delete', true)) await write(() => A.store.deleteCategory(c.id)) }])
+  }
+  const i = await choose(`${c.icon} ${c.name}`, acts.map((a) => a[0]), { neutral: 'Help' })
+  if (i === -1) return message('In the Spielraum', treatHelp)
+  if (i !== undefined) await acts[i][1]()
+}
+
+export async function changeCategory(t: Tx) {
+  const c = await pickCategory('Category', true)
+  if (c === undefined) return
+  if (c === null) return write(async () => { await A.store.setTxCategory(t.id, null); await A.store.setRule(Keys.group(t), null) })
+  await applyCategory(t, c)
+}
+
+/** set category [c] for this booking, all from its counterparty, or all similar ones (text rule) */
+export async function applyCategory(t: Tx, c: string) {
+  const i = await choose(Categories.name(c), ['Only this booking', `All bookings from “${Keys.display(t)}” (also future ones)`, 'All similar bookings (text rule)…'])
+  if (i === undefined) return
+  if (i === 0) return write(() => A.store.setTxCategory(t.id, c))
+  if (i === 1) return write(async () => { await A.store.setRule(Keys.group(t), c); await A.store.setTxCategory(t.id, null) })
+  if (A.s) await patternDialog(A.s, c, t, null)
+}
+
+/** create or edit a text rule: a pattern (suggested from [sample]) with a live count and preview */
+export async function patternDialog(s: State, category: string, sample: Tx | null, existing: PatternRule | null) {
+  const init = existing?.pattern ?? (sample ? Patterns.suggest(sample, s.data.txs) : '')
+  const initSign = existing?.sign ?? (sample ? (sample.amount < 0 ? -1 : 1) : 0)
+  const r = await showDialog<{ p: string; sign: number } | 'delete'>((close) => <PatternBody s={s} category={category} init={init} initSign={initSign} existing={existing} close={close} />)
+  if (!r) return
+  if (r === 'delete') return write(() => A.store.setSetting(`prule:${existing!.id}`, null))
+  const id = existing?.id ?? `r${Date.now()}`
+  await write(async () => { await A.store.setSetting(`prule:${id}`, `${category}\t${r.sign}\t${r.p}`); if (sample) await A.store.setTxCategory(sample.id, null) })
+}
+function PatternBody(p: { s: State; category: string; init: string; initSign: number; existing: PatternRule | null; close: (v?: any) => void }) {
+  const [pat, setPat] = useState(p.init), [sign, setSign] = useState(p.initSign)
+  const err = Patterns.error(pat)
+  const hits = err ? [] : p.s.txs.filter((t) => patternMatches({ id: 'x', pattern: pat, category: p.category, sign }, t))
+  return (
+    <>
+      <h3>Similar bookings → {Categories.name(p.category)}</h3>
+      <div class="body plain">
+        <div class="sub big">Bookings whose counterparty, purpose or type match this pattern get {Categories.name(p.category)} — also future ones. Ignores case; “.*” = anything in between, “a|b” = a or b; umlauts can be written as ae / oe / ue.</div>
+        <input id="pattern-input" type="text" value={pat} onInput={(e) => setPat((e.target as HTMLInputElement).value)} style="margin-top:8px" />
+        <div style="margin:8px 0"><Chip onClick={() => setSign(sign === -1 ? 1 : sign === 1 ? 0 : -1)}>{sign === -1 ? 'Payments only ⇄' : sign === 1 ? 'Incoming only ⇄' : 'Both directions ⇄'}</Chip></div>
+        <div class={err ? 'red' : ''} id="pattern-preview" style="white-space:pre-wrap">{err ? `Invalid pattern: ${err}` : `${hits.length} booking${hits.length === 1 ? '' : 's'} match${hits.length ? ':\n' : ''}${hits.slice(0, 6).map((t) => `${day(t.date)}  ${Keys.display(t).slice(0, 22)}  ${money(t.amount, true)}`).join('\n')}${hits.length > 6 ? '\n…' : ''}`}</div>
+      </div>
+      <div class="btns">{p.existing && <button onClick={() => p.close('delete')}>Delete</button>}<span class="sp" /><button onClick={() => p.close()}>Cancel</button>
+        <button id="dlg-ok" onClick={() => { if (Patterns.error(pat)) return; p.close({ p: pat.trim(), sign }) }}>Save</button></div>
+    </>
+  )
+}
+
+export async function textRulesDialog() {
+  const s = A.s; if (!s) return
+  const rules = s.cat.patterns
+  if (!rules.length) return message('Text rules', 'No text rules yet. Change a booking\'s category and choose “All similar bookings” to create one.')
+  const items = rules.map((r) => `“${r.pattern}”\n→ ${Categories.name(r.category)} · ${r.sign === -1 ? 'payments' : r.sign === 1 ? 'incoming' : 'both'} · ${s.txs.filter((t) => patternMatches(r, t)).length} bookings`)
+  const i = await choose('Text rules (first match wins)', items)
+  if (i !== undefined) await patternDialog(s, rules[i].category, null, rules[i])
+}
+
+// ---------------------------------------------------------------- budgets
+export async function carrySettings(s: State) {
+  const modes: CarryMode[] = ['OFF', 'OVERRUNS', 'BOTH']
+  const cur = Carry.mode(s.settings)
+  const i = await choose('Carry-over of budgets', modes.map((m) => (m === cur ? '● ' : '○ ') + CARRY_LABEL[m]), { neutral: 'Help' })
+  if (i === -1) return message('Carry-over', 'At the end of a cycle, a budget\'s overrun (or leftover) can be carried into the next cycles: an overrun makes the budget smaller and is made up in the Spielraum (line “Budget overruns”), so you end the cycle that much better off; a leftover makes the budget bigger and comes from the earlier cycle (line “Budget leftover”), so it does not cut into the new Spielraum.\n\nOn: applied automatically when a new cycle starts (Undo on the budget\'s page). Off: Spielraum asks you per budget. Each budget can have its own setting (its page → Carry-over).')
+  if (i === undefined) return
+  if (modes[i] === 'OFF') return write(() => A.store.setSetting(Carry.MODE, 'OFF'))
+  const k = await choose('Spread over', ['The next cycle', 'The next 2 cycles', 'The next 3 cycles'])
+  if (k !== undefined) await write(async () => { await A.store.setSetting(Carry.MODE, modes[i]); await A.store.setSetting(Carry.SPREAD, String(k + 1)) })
+}
+
+export async function takeOverBudgets(s: State) {
+  const sugg = suggestBudgets(s.fc.today, s.data.txs, s.recs, new Set(s.fc.accounts.map((a) => a.id)), s.cat.of, 3, s.treat.of, (t) => s.fc.countedPart.get(t.id) ?? t.amount)
+  if (!Object.keys(sugg).length) return message('Budgets', 'Not enough data: the last three complete months are needed.')
+  const lines = Object.entries(sugg).sort((a, b) => b[1] - a[1]).map(([c, v]) => `${Categories.name(c)}   ${money(v)}` + (s.data.budgets[c] !== undefined ? ` (now ${money(s.data.budgets[c])})` : '')).join('\n')
+  const r = await showDialog<string>((close) => <Dialog title="Average spending per month" buttons={<><button onClick={() => close(undefined)}>Cancel</button><button id="budget-replace" onClick={() => close('replace')}>Replace all</button><button id="budget-add" onClick={() => close('add')}>Add missing</button></>}>
+    {`Last 3 complete months, recurring payments included (without transfers). Categories with only recurring payments (rent, insurance …) get no budget here; set one by hand if you want.\n\n${lines}`}</Dialog>)
+  if (r === 'add') await write(async () => { for (const [c, v] of Object.entries(sugg)) if (!(c in s.data.budgets)) await A.store.setBudget(c, v) })
+  if (r === 'replace') await write(async () => { for (const [c, v] of Object.entries(sugg)) await A.store.setBudget(c, v) })
+}
+
+export async function addBudget(s: State) {
+  const cats = Categories.all.filter((c) => !notSpending.has(c.id) && !(c.id in s.data.budgets))
+  const i = await choose('Budget for …', cats.map((c) => `${c.icon} ${c.name}` + (s.avg[c.id] !== undefined ? `   (Ø ${money(s.avg[c.id])})` : '')))
+  if (i !== undefined) await budgetDialog(s, cats[i].id)
+}
+
+/** create / change / delete the budget of [cat]: suggestions (average, this cycle), custom amount, slider, −/+ 10 % */
+export async function budgetDialog(s: State, cat: string) {
+  const avg = s.avg[cat] ?? null
+  const cur = (s.fc.spendByCategory.get(cat) ?? 0) > 0 ? s.fc.spendByCategory.get(cat)! : null
+  const existing = s.data.budgets[cat] ?? null
+  const rec = recurringMonthly(cat, s.recs, s.fc.today)
+  const r = await showDialog<{ v: number } | 'delete' | 'bookings'>((close) => <BudgetBody cat={cat} avg={avg} cur={cur} existing={existing} rec={rec} close={close} />)
+  if (!r) return
+  if (r === 'delete') return write(() => A.store.setBudget(cat, null))
+  if (r === 'bookings') return showTx(cat, s.fc.start, s.fc.end, 'This cycle')
+  const v = r.v
+  if (v < rec) {
+    const i = await choose('Budget below the recurring payments', [`Set ${money(v)}`, `Use ${money(rec)}`], { text: `${Categories.name(cat)} has ${money(rec)} / month in confirmed recurring payments. A budget of ${money(v)} will be exceeded every cycle.` })
+    if (i === undefined) return
+    return write(() => A.store.setBudget(cat, i === 0 ? v : rec))
+  }
+  await write(() => A.store.setBudget(cat, v))
+}
+function BudgetBody(p: { cat: string; avg: number | null; cur: number | null; existing: number | null; rec: number; close: (v?: any) => void }) {
+  const initial = p.existing ?? (p.avg !== null ? Math.ceil(p.avg / 1000) * 1000 : null)
+  const [txt, setTxt] = useState(initial !== null ? eurosInput(initial) : '')
+  const val = (() => { const c = Text.cents(txt); return c === null ? null : abs(c) })()
+  const top = Math.max(p.avg ?? 0, p.cur ?? 0, p.existing ?? 0, p.rec, 30000)
+  const max = Math.max(Math.ceil((top * 3) / 2 / 5000) * 5000, val !== null ? Math.ceil((val * 5) / 4 / 5000) * 5000 : 0)
+  const set = (c: number) => setTxt(eurosInput(c))
+  return (
+    <>
+      <h3>{Categories.name(p.cat)}</h3>
+      <div class="body plain">
+        <div class="sub big" style="white-space:pre-wrap">{`Average: ${p.avg !== null ? money(p.avg) + ' / month' : '–'}\nThis cycle so far: ${money(p.cur ?? 0)}${p.rec > 0 ? `\nRecurring payments: ${money(p.rec)} / month` : ''}${p.existing !== null ? `\nCurrent budget: ${money(p.existing)}` : ''}`}</div>
+        <Chips wrap>{p.avg !== null && <Chip onClick={() => set(p.avg!)}>Ø {money(p.avg)}</Chip>}{p.cur !== null && <Chip onClick={() => set(p.cur!)}>This cycle {money(p.cur)}</Chip>}</Chips>
+        <input class="slider" id="budget-slider" type="range" min="0" max={max} step={max > 200000 ? 1000 : 500} value={val ?? 0} onInput={(e) => set(+(e.target as HTMLInputElement).value)} />
+        <div class="sub">{p.rec > 0 && `recurring ${money(p.rec)} · `}{p.avg !== null && `Ø ${money(p.avg)} · `}{p.cur !== null && `now ${money(p.cur)}`}</div>
+        <input id="budget-amount" type="text" inputMode="decimal" placeholder="Amount per cycle, e.g. 250" value={txt} onInput={(e) => setTxt((e.target as HTMLInputElement).value)} />
+        <Chips><Chip onClick={() => { const b = val ?? p.avg; if (b !== null) set(Math.round(b * 0.9)) }}>−10 %</Chip><Chip onClick={() => { const b = val ?? p.avg; if (b !== null) set(Math.round(b * 1.1)) }}>+10 %</Chip></Chips>
+      </div>
+      <div class="btns">{p.existing !== null ? <button onClick={() => p.close('delete')}>Delete</button> : <button onClick={() => p.close('bookings')}>Bookings</button>}<span class="sp" />
+        <button onClick={() => p.close()}>Cancel</button><button id="dlg-ok" onClick={() => { if (!val) { message('Budget', 'Please enter an amount like 250.'); return } p.close({ v: val }) }}>Save</button></div>
+    </>
+  )
+}
+
+// ---------------------------------------------------------------- plans
+export function planIcon(p: Planned) { return isRefund(p) ? '↺ ' : p.saveUp ? '🐷 ' : '📅 ' }
+
+export function planStatusText(ps: PlanState, today: D): string {
+  const p = ps.plan
+  const received = ps.txs.reduce((a, t) => a + t.amount, 0)
+  const st = ps.plan.closed !== null && !ps.plan.done ? 'closed short' : ps.plan.done ? 'done' : (p.matched.length > 0 && abs(received) * 100 < abs(p.amount) * 95) ? 'partly received' : ps.txs.length > 0 ? 'matched' : p.date < today ? 'overdue' : 'open'
+  switch (st) {
+    case 'closed short': return `closed · ${money(abs(received))} of ${money(abs(p.amount))} came`
+    case 'done': return 'done'
+    case 'partly received': return `${money(abs(received))} of ${money(abs(p.amount))} ${isRefund(p) || p.amount > 0 ? 'received' : 'booked'} · ${money(abs(psRemaining(ps)))} open`
+    case 'matched': return ps.txs.length === 1 ? `booked ${date(ps.txs[0].date)} · ${money(ps.txs[0].amount, true)}` : `${ps.txs.length} bookings · ${money(received, true)}`
+    case 'overdue': return isRefund(p) ? `expected back by ${date(p.date)} — overdue` : `overdue since ${date(p.date)} — not in the data yet`
+    default: return isRefund(p) ? `expected back by ${date(p.date)}` : `due ${date(p.date)}`
+  }
+}
+
+/** form to create or edit a planned payment / expected income */
+export async function planForm(existing: Planned | null) {
+  const s = A.s; if (!s) return
+  const accs = s.data.accounts.filter((a) => a.currency === 'EUR')
+  const r = await form(existing ? 'Edit plan' : 'Plan a payment', [
+    { key: 'name', label: 'What, e.g. Bike', value: existing?.name ?? '' },
+    { key: 'amount', label: 'Amount (€)', type: 'number', value: existing ? eurosInput(abs(existing.amount)) : '' },
+    { key: 'kind', label: 'Kind', type: 'select', value: (existing?.amount ?? -1) > 0 ? 'in' : 'out', options: [['out', 'Payment'], ['in', 'Expected income']] },
+    { key: 'date', label: 'By', type: 'date', value: existing?.date ?? plusMonths(s.today, 1) },
+    { key: 'cat', label: 'Category', type: 'select', value: existing?.category ?? OTHER, options: catOptions() },
+    { key: 'acc', label: 'Expected on account', type: 'select', value: existing?.account ?? '', options: [['', 'Any account'], ...accs.map((a) => [a.id, a.name] as [string, string])] },
+    { key: 'save', label: 'Save up for it (set aside a share every day until the date) — payments only', type: 'checkbox', value: existing?.saveUp ?? false },
+    { key: 'aside', label: 'Put the money aside when it arrives (gift, bonus …) — income only, see Set aside', type: 'checkbox', value: existing?.setAside ?? false },
+    { key: 'hint', label: 'Shop / name in the booking (optional, for matching)', value: existing?.hint ?? '' },
+  ], { ok: 'Save', text: 'It counts in the Spielraum of the cycle it is due in, until a booking with a similar amount around the date is found. Saving up spreads it over the time until the date instead; the purchase is then paid from the savings. Money set aside on arrival never raises the Spielraum.',
+    validate: (v) => ((v.name as string).trim() === '' || !Text.cents(v.amount as string) ? 'Please enter a name and an amount.' : null) })
+  if (!r || !('name' in r)) return
+  const a = abs(Text.cents(r.amount as string)!)
+  const income = r.kind === 'in'
+  const d = (r.date as string) || plusMonths(s.today, 1)
+  const base: Planned = existing ?? planned({ id: `p${Date.now()}`, name: '', amount: 0, date: d, start: appToday() < d ? appToday() : d })
+  const p: Planned = { ...base, name: (r.name as string).trim(), amount: income ? a : -a, date: d, saveUp: !!r.save && !income, setAside: !!r.aside && income, hint: (r.hint as string).trim(), category: r.cat as string, account: r.acc as string }
+  await write(() => A.store.savePlan(p))
+}
+
+/** a payment with money expected back (all or part): deposit, returned goods, friends paying their share */
+export async function expectBackForm(s: State, t: Tx, existing: Planned | null) {
+  const r = await form('Expect money back', [
+    { key: 'amount', label: 'Amount expected back (€)', type: 'number', value: eurosInput(existing?.amount ?? abs(t.amount)) },
+    { key: 'date', label: 'Expected by', type: 'date', value: existing?.date ?? plusMonths(t.date, 1) },
+    { key: 'hint', label: 'From whom / name in the booking (optional)', value: existing?.hint ?? '' },
+  ], { ok: 'Save', text: `${Keys.display(t)} · ${money(t.amount, true)} on ${date(t.date)}\n\nThe part you get back stays out of the Spielraum, and so does the money when it comes. The rest counts as spending. Money that comes back is matched automatically when one booking fits (±15 %); several bookings can be matched by hand. If less comes back, close it: the missing part then counts.`,
+    validate: (v) => (!Text.cents(v.amount as string) ? 'Please enter the amount you expect back.' : null) })
+  if (!r || !('amount' in r)) return
+  const a = Math.min(abs(Text.cents(r.amount as string)!), abs(t.amount))
+  const base = existing ?? planned({ id: `rf:${t.id}`, name: `Back: ${Keys.display(t)}`, amount: a, date: r.date as string, start: t.date, origin: t.id, category: s.cat.of(t) })
+  await write(() => A.store.savePlan({ ...base, amount: a, date: (r.date as string) || base.date, hint: (r.hint as string).trim() }))
+}
+
+// ---------------------------------------------------------------- assets
+export async function updateAsset(a: Asset) {
+  const v = await askAmount(`${a.name} today`, a.value, 'Current value, e.g. from the broker\'s app.')
+  if (typeof v === 'number') await write(() => A.store.saveAsset({ ...a, value: v, asOf: appToday() }))
+}
+export async function assetOptions(a: Asset) {
+  const i = await choose(a.name, ['Update value (today)…', 'Edit…', 'Delete'])
+  if (i === 0) await updateAsset(a)
+  else if (i === 1) await assetForm(a)
+  else if (i === 2 && await confirmDialog(`Delete ${a.name}?`, 'Its value history is deleted too.', 'Delete', true)) await write(() => A.store.deleteAsset(a.id))
+}
+export async function assetForm(existing: Asset | null) {
+  const kinds = Object.keys(ASSET_LABEL) as AssetKind[]
+  const r = await form(existing ? `Edit ${existing.name}` : 'Add investment or savings', [
+    { key: 'name', label: 'Name, e.g. Scalable portfolio', value: existing?.name ?? '' },
+    { key: 'value', label: 'Current value (€), e.g. 8400', type: 'number', value: existing ? eurosInput(existing.value) : '' },
+    { key: 'kind', label: 'Available …', type: 'select', value: existing?.kind ?? 'SECURITIES', options: kinds.map((k) => [k, `${ASSET_LABEL[k]} — ${ASSET_HINT[k]}`]) },
+    { key: 'note', label: 'Note (optional), e.g. Tagesgeld 2.5 %', value: existing?.note ?? '' },
+  ], { ok: 'Save', validate: (v) => ((v.name as string).trim() === '' || Text.cents(v.value as string) === null ? 'Please enter a name and a value.' : null) })
+  if (!r || !('name' in r)) return
+  const v = Text.cents(r.value as string)!
+  const changed = !existing || existing.value !== v
+  await write(() => A.store.saveAsset({ id: existing?.id ?? `a${Date.now()}`, name: (r.name as string).trim(), kind: r.kind as AssetKind, value: v, asOf: changed ? appToday() : existing!.asOf, note: (r.note as string).trim() }))
+}
+
+// ---------------------------------------------------------------- AI review, links
+export async function shareForAi(s: State) {
+  const items = reviewItems(s.txs, s.cat.of)
+  if (!items.length) return message('Review', 'Nothing in “Other”.')
+  const [text, n] = exportReview(items, Categories.all)
+  const r = await showDialog<string>((close) => <Dialog title="Categorise with an AI" plain buttons={<><button onClick={() => close(undefined)}>Close</button><button id="ai-copy" onClick={() => close('copy')}>Copy text</button></>}>
+    <div class="sub big">{`Shares ${n < items.length ? `the ${n} largest of ${items.length}` : `all ${n}`} counterparties in “Other” as text: names, short purposes (without IBANs and reference numbers) and amounts, plus the answer format. Paste it into your AI app (e.g. Claude or Gemini). Then copy its answer and use “Import AI answer”.`}</div>
+    <textarea readOnly style="margin-top:8px;min-height:140px;font-size:12px" value={text} /></Dialog>)
+  if (r === 'copy') { try { await navigator.clipboard.writeText(text); toast('Copied') } catch { toast('Copy failed — select the text and copy it by hand') } }
+}
+export async function importAiAnswer(prefill?: string) {
+  let text = prefill
+  if (text === undefined) {
+    const r = await form('Import AI answer', [{ key: 't', label: 'Paste the AI\'s answer (JSON) here', type: 'area' }], { ok: 'Check', neutral: 'Paste' })
+    if (!r) return
+    if ('neutral' in r) { try { text = await navigator.clipboard.readText() } catch { return message('Paste', 'The clipboard could not be read — paste the text into the field instead.') } }
+    else text = r.t as string
+  }
+  const s = A.s; if (!s) return
+  const items = new Map(reviewItems(s.txs, s.cat.of).map((i) => [i.id, i]))
+  let ans
+  try { ans = parseReview(text!, items, new Set(Categories.all.map((c) => c.id))) } catch (e) { return message('Import AI answer', `The answer could not be read: ${(e as Error).message}`) }
+  if (!Object.keys(ans.assignments).length) return message('Import AI answer', 'No usable assignments.' + ans.problems.slice(0, 5).map((p) => '\n' + p).join(''))
+  const byKey = new Map([...items.values()].map((i) => [i.key, i]))
+  const newNames = new Map(ans.newCategories.map((c) => [c.id, `${c.icon} ${c.name}`]))
+  const entries = Object.entries(ans.assignments)
+  const lines = entries.slice(0, 40).map(([k, c]) => `${byKey.get(k)?.name.slice(0, 28) ?? k} → ${newNames.get(c) ?? Categories.name(c)}`).join('\n')
+  const msg = (ans.newCategories.length ? `New categories: ${ans.newCategories.map((c) => `${c.icon} ${c.name}`).join(', ')}\n\n` : '') + lines + (entries.length > 40 ? `\n… and ${entries.length - 40} more` : '') +
+    (ans.problems.length ? '\n\nSkipped: ' + ans.problems.slice(0, 5).join('; ') : '') + '\n\nEach applies to all bookings of that counterparty, also future ones.'
+  if (!(await confirmDialog(`Apply ${entries.length} categories?`, msg, 'Apply'))) return
+  await write(async () => {
+    for (const c of ans.newCategories) await A.store.setSetting(`cat:${c.id}`, `${c.icon}|${c.name}`)
+    for (const [k, c] of entries) await A.store.setRule(k, c)
+  })
+}
+
+export async function linksHelp() {
+  const r = await showDialog<string>((close) => <Dialog title="Links for AI assistants" buttons={<><button onClick={() => close(undefined)}>Close</button><button onClick={() => close('copy')}>Copy format</button></>}>
+    {LINK_FORMAT + '\n\nOpen such a link in this app (the address bar of the installed app, or paste text with links via ⋮ → Add from a link), and you always see what will be added first. In the PWA the links look like https://<this site>/#add=spielraum%3A%2F%2Fplan%3F… — or use the “spielraum://” text as it is.'}</Dialog>)
+  if (r === 'copy') { try { await navigator.clipboard.writeText(LINK_FORMAT); toast('Copied') } catch { /* ignore */ } }
+}
+export async function pasteLinks() {
+  const r = await form('Add from a link', [{ key: 't', label: 'Paste text with spielraum:// links', type: 'area' }], { ok: 'Check' })
+  if (r && 't' in r) await confirmLinks(r.t as string)
+}
+/** entries from spielraum:// links: shown first, added only after "Add" */
+export async function confirmLinks(text: string) {
+  const s = A.s; if (!s) return
+  const r = parseLinks(text, appToday(), s.data.accounts)
+  const msg = r.actions.map((a) => '• ' + a.summary).join('\n') + (r.warnings.length ? '\n\n' + r.warnings.join('\n') : '') + (r.errors.length ? '\n\nNot added:\n' + r.errors.join('\n') : '')
+  if (!r.actions.length) return message('Spielraum link', 'Nothing to add.\n\n' + msg.trim())
+  const profiles = Profiles.list()
+  if (!(await confirmDialog(profiles.length > 1 ? `Add to “${Profiles.active().name}”?` : 'Add from the link?', msg.trim(), r.actions.length === 1 ? 'Add' : `Add all ${r.actions.length}`))) return
+  await write(async () => {
+    for (const a of r.actions) {
+      if (a.kind === 'plan') await A.store.savePlan(a.plan)
+      else { if (a.tx.account === CASH && !(await A.store.load()).accounts.some((x) => x.id === CASH)) await A.store.saveAccount(cashAccount()); await A.store.addManualTx(a.tx) }
+    }
+  })
+}
+
+// ---------------------------------------------------------------- recurring bookings
+export async function linkToRecurring(s: State, t: Tx) {
+  const sign = t.amount < 0 ? -1 : 1
+  if (!s.recs.some((r) => r.status !== 'REJECTED' && r.sign === sign)) return message('Recurring payments', `There are no recurring ${sign < 0 ? 'payments' : 'incomes'} yet.`)
+  open({ t: 'linkRec', txId: t.id })
+}
+export async function moveBookings(s: State, from: RecItem, l: Tx[]) {
+  const cands = s.recs.filter((r) => r.id !== from.id && r.status !== 'REJECTED' && r.sign === from.sign).sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1))
+  if (!cands.length) return message('Move', 'There is no other recurring payment in this direction. Use “New recurring payment from them…”.')
+  const i = await choose(`Move ${l.length} booking${l.length === 1 ? '' : 's'} to …`, cands.map((r) => `${r.name} · ${money(effAmount(r), true)} ${period(r.period).label}`))
+  if (i === undefined) return
+  A.recSel = null
+  await write(async () => { for (const t of l) await A.store.setSetting(`rlink:${t.id}`, cands[i].id) })
+}
+export async function newRecFrom(s: State, l: Tx[]) {
+  const sorted = l.slice().sort((a, b) => (a.date < b.date ? -1 : 1))
+  const last = sorted[sorted.length - 1]
+  const guess = sorted.length >= 2 ? series(sorted, s.cat.of) : null
+  let per: PeriodName | undefined
+  if (guess) {
+    const i = await choose('New recurring payment', [guess.label, 'Other period…'], { text: `${l.length} bookings, ${guess.label}. Use this period?` })
+    if (i === undefined) return
+    per = i === 0 ? guess.name : await pickPeriod()
+  } else per = await pickPeriod()
+  if (!per) return
+  const pd = period(per)
+  const a = await askAmount(`${Keys.display(last)} · ${pd.label}`, abs(last.amount), `Expected amount (next date ≈ ${date(stepPeriod(pd, last.date, 1))}).`)
+  if (typeof a !== 'number') return
+  const nr = fromBooking(last, per, abs(a), s.cat.of(last))
+  A.recSel = null
+  await write(async () => { await A.store.addRec(nr); for (const t of l) await A.store.setSetting(`rlink:${t.id}`, nr.id) })
+}
+
+// ---------------------------------------------------------------- automatic backup into a folder
+const profilePrefix = () => { const p = activeProfile(); return p.id === MAIN ? 'spielraum-backup' : `spielraum-${Text.squash(p.name, 20)}-backup` }
+
+/** a backup into the chosen folder, at most once a day (after an import, and when the app starts) */
+export async function autoBackup(force = false): Promise<boolean> {
+  const s = A.s; if (!s || activeProfile().demo) return false
+  const pw = s.settings[K.BACKUP_PW]; if (!pw) return false
+  if (!force && s.settings[K.LAST_AUTO_BACKUP] === appToday()) return false
+  const h = await AB.folder()
+  if ((await AB.permission(h)) !== 'granted') return false
+  try {
+    const { bytes } = await makeBackup(pw)
+    await AB.writeBackup(h!, profilePrefix(), appToday(), bytes)
+    await A.store.setSetting(K.LAST_AUTO_BACKUP, appToday()); await A.store.setSetting(K.LAST_BACKUP, appToday())
+    A.s = { ...s, settings: { ...s.settings, [K.LAST_AUTO_BACKUP]: appToday(), [K.LAST_BACKUP]: appToday() } }; notify()
+    return true
+  } catch (e) { console.warn('auto backup failed', e); return false }
+}
+
+export async function backupFolderDialog() {
+  const s = A.s; if (!s) return
+  if (!AB.supported()) return message('Backup folder', 'This browser cannot write into a folder of your choice (Chrome and Edge can). Use ⋮ → Back up data to download a backup file.')
+  let h = await AB.folder()
+  const perm = await AB.permission(h)
+  const choice = await choose('Automatic backup into a folder', [h ? `Folder: ${h.name} (${perm === 'granted' ? 'allowed' : 'needs your permission'})` : 'Choose a folder…', ...(h ? ['Back up now', 'Stop using this folder'] : [])],
+    { text: 'The app saves an encrypted backup into this folder once a day (after an import and when it starts), and keeps the last 10 days. Put the folder in a synced place (e.g. a cloud drive) to have an off-device copy. Needs a backup password (⋮ → Back up data).' })
+  if (choice === undefined) return
+  if (choice === 0) {
+    if (!h || perm !== 'granted') {
+      h = (h && (await AB.permission(h, true)) === 'granted') ? h : await AB.chooseFolder()
+      if (!h) return
+    } else { h = await AB.chooseFolder() ?? h }
+  }
+  if (!s.settings[K.BACKUP_PW]) { if (!(await askNewPassword())) return }
+  if (choice === 2) { await AB.forgetFolder(); toast('Folder forgotten'); notify(); return }
+  const ok = await autoBackup(true)
+  toast(ok ? `Backup saved in ${h!.name}` : 'Backup could not be written')
+}
+
+/** to-do chip when the folder needs permission again */
+export async function backupFolderTodo(): Promise<[string, () => void] | null> {
+  const h = await AB.folder()
+  if (!h) return null
+  if ((await AB.permission(h)) === 'granted') return null
+  return ['🔒 Allow the backup folder', async () => { if ((await AB.permission(h, true)) === 'granted') { await autoBackup(true); toast('Backup saved') } }]
+}
+
+// ---------------------------------------------------------------- menu
+export function menuItems(): [string, () => void][] {
+  return [
+    ['Accounts & balances', accountsDialog], ['Cycle (what a “month” is)', cycleDialog], ['Categories & text rules', categoriesDialog],
+    ['Set aside & deficit', () => open({ t: 'reserve' })],
+    ['Profiles (e.g. demo data)…', profilesDialog], ['Back up data', backupDialog], ['Automatic backup into a folder…', backupFolderDialog], ['Restore backup', restoreBackup],
+    ['How to export from your bank', () => { message('How to export', HELP) }], ['How the Spielraum is calculated', () => { message('The Spielraum', EXPLAIN) }],
+    ['Links for AI assistants', linksHelp], ['Add from a link…', pasteLinks], ['Install / about', about],
+    ['Delete all data', async () => { if (await confirmDialog('Delete all data?', 'All imported transactions, accounts, budgets, plans and decisions are deleted from this device. Settings and the backup password stay.', 'Delete', true)) await write(() => A.store.wipe()) }],
+  ]
+}
+
+declare const __APP_VERSION__: string
+export async function about() {
+  const v = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.6'
+  const persisted = (await navigator.storage?.persisted?.().catch(() => false)) ? 'yes' : 'not (yet) — install the app to your home screen / desktop to keep it safe'
+  let usage = ''
+  try { const e = await navigator.storage.estimate(); usage = `\nStorage used: ${((e.usage ?? 0) / 1048576).toFixed(1)} MB of ${((e.quota ?? 0) / 1048576).toFixed(0)} MB` } catch { /* ignore */ }
+  await message(`Spielraum ${v} (web)`, `Tracks your fixed costs and shows how much you can still spend in this cycle.\n\nAll data stays in this browser (IndexedDB on this device). Nothing is sent anywhere: the app has no server. Data comes only from bank exports you import (Volksbank CSV, Revolut CSV, CAMT XML).\n\nStorage is protected from automatic clean-up: ${persisted}.${usage}\n\nBackups: ⋮ → Back up data (password-protected ZIP, the same format as the Android app). Make one regularly — a browser can lose its data (cleared site data, a lost device).`)
+}
+
+// ---------------------------------------------------------------- set aside & deficit: see reserve.tsx
+export { ReserveOverview, reserveTodo, PlanMoneyRow } from './reserve'
+export type { VNode }

@@ -1,0 +1,17 @@
+# Public example values that look like private data (substring match per line).
+# example IBAN used in many bank docs (own account of the demo)
+DE44500105175407324931
+DE44 5001 0517 5407 3249 31
+# PayPal's public IBAN and creditor id (appear on every PayPal SEPA debit)
+LU89751000135104200E
+LU96ZZZ0000000000000000058
+# made-up IBANs of the demo (check digits 00 are never valid)
+DE00
+LT123250000000000000
+# the public certificate fingerprint of the app's signing key (a public value, needed to verify updates)
+DD:17:66:D9:DF:BD:E3:C8:14:84:6C:A0:6F:BD:BD:F7
+# package / author notation of git
+users.noreply.github.com
+# well-known example IBANs of bank documentation (invalid for payments)
+DE89370400440532013000
+DE11111111111111111111
