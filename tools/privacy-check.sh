@@ -13,12 +13,17 @@ HIST=1; [ "${1:-}" = "--no-history" ] && HIST=0
 FAILFILE="$(mktemp)"; trap 'rm -f "$FAILFILE"' EXIT
 report() { echo "FOUND [$1] $2"; echo x >> "$FAILFILE"; }
 
+# a secret assigned to a name: one token with a digit or symbol (not a sentence like a translated label)
+SECRET_RE=$(cat <<'RE'
+(password|passwd|passphrase|secret|token|api[_-]?key)["' ]*[:=] *(["'][^"' ]*[0-9!@#$%^&*_+/=][^"' ]*["']|[^"' ]*[0-9!@#$%^&*_+/=][^"' ]{6,}$)
+RE
+)
 GENERIC=(
   'secret|BEGIN [A-Z ]*PRIVATE KEY'
   'secret|(ghp|gho|ghu|ghs|github_pat)_[A-Za-z0-9_]{20,}'
   'secret|AKIA[0-9A-Z]{16}'
   'secret|xox[baprs]-[A-Za-z0-9-]{10,}'
-  'secret|(password|passwd|passphrase|secret|token|api[_-]?key)["'"'"' ]*[:=] *(["'"'"'][^"'"'"' ]{8,}["'"'"']|[^"'"'"' ]{8,}$)'
+  "secret|$SECRET_RE"
   'email|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.(com|de|org|net|io|eu|me)'
   'home path|/home/[a-z][a-z0-9_-]*/|/Users/[A-Za-z][A-Za-z0-9_-]*/|C:\\Users\\'
   'private address|\b(10\.[0-9]+\.[0-9]+\.[0-9]+|192\.168\.[0-9]+\.[0-9]+|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]+\.[0-9]+|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+)\b'
