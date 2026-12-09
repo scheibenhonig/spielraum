@@ -62,6 +62,13 @@ Android produce the same booking ids (backups can be moved in both directions wi
    cut would bring per month, how long the deficit would take to disappear, and sets the budgets.
    Core: `core/deficit.ts`.
 
+## Languages
+
+The web app speaks German and English. It follows the browser's language; ⋮ → Language / Sprache chooses one (kept on this device).
+The English text in the code is the key (`t('…')`, ``t`…${x}…` ``); the German texts are in `src/de.ts`.
+`tools/i18n-wrap.cjs` marks new UI texts, `tools/i18n-keys.cjs` lists them, and `test/i18n.test.ts` fails when a text has no German version.
+`e2e/german.py` checks every screen for English left-overs. (The Android app is English only for now.)
+
 ## Known differences to the Android app
 
 - Share log, haptic ticks of the budget slider and Android intents are not there; `spielraum://` links work

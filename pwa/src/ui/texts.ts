@@ -1,4 +1,6 @@
-export const EXPLAIN = `
+import { lang } from '../i18n'
+
+const EXPLAIN_EN = `
 The Spielraum is what you can still spend in this cycle and end it no poorer than you started it. It comes from the cycle's income, not from your balance:
 
   Income received
@@ -23,7 +25,7 @@ The cycle runs from your main income to the day before the next one (or a calend
 Liquidity is shown separately: the balance at the start of the cycle, today, the lowest point until the cycle's end (fixed costs on their days, budgets spread over the days) and the expected balance at the end. A positive Spielraum with a negative lowest point means the money comes in too late.
 `.trim()
 
-export const HELP = `
+const HELP_EN = `
 Spielraum reads exports from your online banking. Export as long a period as possible (6–12 months) so recurring payments can be recognised. Overlapping exports are fine: bookings that are already there are skipped.
 
 VOLKSBANK / VR BANK
@@ -49,3 +51,57 @@ Not supported: PDF statements, MT940, Excel .xlsx.
 `.trim()
 
 export const STALE_DAYS = 7
+
+const EXPLAIN_DE = `
+Der Spielraum ist das, was du in diesem Zyklus noch ausgeben kannst und ihn trotzdem nicht ärmer beendest, als du ihn begonnen hast. Er ergibt sich aus den Einnahmen des Zyklus, nicht aus deinem Kontostand:
+
+  Erhaltene Einnahmen
++ Noch erwartete Einnahmen (bestätigte wiederkehrende Einnahmen)
+− Bezahlte Fixkosten
+− Noch offene Fixkosten (bestätigte wiederkehrende Zahlungen)
+− Variable Ausgaben bisher
+− Umbuchungen auf Konten, die nicht mitzählen
+− Was von deinen Budgets übrig ist (ein Budget umfasst seine ganze Kategorie, auch wiederkehrende Zahlungen; noch offene zählen nur einmal, als Fixkosten)
+− Zurückgelegtes Geld (siehe Übersicht → Zurückgelegt)
+− Budget-Überschreitungen aus früheren Zyklen (werden jetzt ausgeglichen) / + übertragene Budget-Reste
+= Spielraum
+
+Gibst du genau den Spielraum aus, ist dein Kontostand am Ende des Zyklus so hoch wie zu Beginn.
+
+Geplante Zahlungen (Übersicht → Geplant) zählen in dem Zyklus, in dem sie fällig sind, bis eine passende Buchung auftaucht. „Dafür ansparen“ verteilt den Betrag stattdessen auf die Tage bis zum Termin: Jeder Zyklus legt seinen Anteil zurück, und der Kauf wird dann aus diesem Ersparten bezahlt.
+
+Manche Buchungen bleiben außerhalb des Spielraums (Buchung öffnen → „Im Spielraum“), z. B. Steuererstattungen (Standard für die Kategorie Steuererstattungen). Geld, das du für eine Zahlung zurückerwartest (Kaution, Dienstreise, Rücksendung, Freunde zahlen ihren Anteil: Zahlung öffnen → „Rückzahlung erwarten…“), bleibt ebenfalls draußen — nur der Teil, der nicht zurückkommt, zählt, und das zurückkommende Geld zählt nicht. Kommt weniger zurück und du schließt es ab, zählt der fehlende Teil in diesem Zyklus. Alles bleibt im Kontostand und in der Liquidität, die auch zeigt, was noch zurückkommt.
+
+Der Zyklus läuft von deiner Haupteinnahme bis zum Tag vor der nächsten (oder ein Kalendermonat / ein fester Starttag: ⋮ → Zyklus).
+
+Die Liquidität wird getrennt gezeigt: der Kontostand zu Beginn des Zyklus, heute, der Tiefpunkt bis zum Zyklusende (Fixkosten an ihren Tagen, Budgets über die Tage verteilt) und der erwartete Kontostand am Ende. Ein positiver Spielraum mit negativem Tiefpunkt heißt: Das Geld kommt zu spät.
+`.trim()
+
+const HELP_DE = `
+Spielraum liest Exporte aus deinem Online-Banking. Exportiere einen möglichst langen Zeitraum (6–12 Monate), damit wiederkehrende Zahlungen erkannt werden. Überlappende Exporte sind kein Problem: Buchungen, die schon da sind, werden übersprungen.
+
+VOLKSBANK / VR BANK
+Im Online-Banking im Browser:
+1. Girokonto → Umsätze öffnen.
+2. Den Zeitraum einstellen (z. B. die letzten 12 Monate), über Filter / Suche.
+3. Über den Export-/Download-Knopf CSV wählen. CAMT (XML oder ZIP) geht auch.
+4. Die Datei in Spielraum öffnen (＋ Import oder ins Fenster ziehen).
+Die VR-Banking-App bietet den Export eventuell auch im Menü des Kontos an.
+
+REVOLUT
+In der Revolut-App:
+1. Das EUR-Konto auf dem Startbildschirm öffnen.
+2. ⋯ (Mehr) → Kontoauszug.
+3. „Excel“ wählen (das ergibt eine CSV-Datei), nicht PDF, und den Zeitraum.
+4. Die Datei speichern und ＋ Import nutzen.
+Jede Währung / jeder Pocket wird ein eigenes Konto; nur EUR-Konten zählen.
+
+ANDERE BANKEN
+Die meisten deutschen Banken können CAMT.053 (XML) oder eine CSV mit „Buchungstag“ und „Betrag“ exportieren; beides funktioniert meist.
+
+Nicht unterstützt: PDF-Kontoauszüge, MT940, Excel (.xlsx).
+`.trim()
+
+/** the help texts in the current language (the page reloads when the language changes) */
+export const EXPLAIN = lang === 'de' ? EXPLAIN_DE : EXPLAIN_EN
+export const HELP = lang === 'de' ? HELP_DE : HELP_EN

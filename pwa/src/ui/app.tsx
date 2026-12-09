@@ -1,3 +1,4 @@
+import { t as T, tr as TR } from '../i18n'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { A, back, goTab, notify, open, reload, useApp, write, appToday, openStore } from './ctx'
 import { DialogHost, PopupMenu, ToastHost, message } from './kit'
@@ -10,7 +11,7 @@ import { Profiles } from '../data/store'
 import { hasLinks } from '../core/links'
 import { date } from './format'
 
-const TABS: [string, string][] = [['◎', 'Overview'], ['↻', 'Recurring'], ['◔', 'Budgets'], ['≡', 'Transactions']]
+const TABS: [string, string][] = [['◎', T('Overview')], ['↻', T('Recurring')], ['◔', T('Budgets')], ['≡', T('Transactions')]]
 
 function PageView({ s }: { s: NonNullable<typeof A.s> }) {
   const p = A.pages[A.pages.length - 1]
@@ -60,25 +61,25 @@ export function App() {
   }, [])
 
   const profiles = Profiles.list()
-  const title = profiles.length > 1 ? `Spielraum · ${Profiles.active().name}` : 'Spielraum'
-  const addLabel = ['＋ Plan', '＋ Recurring', '＋ Budget', '＋ Booking'][A.tab]
+  const title = profiles.length > 1 ? T`Spielraum · ${Profiles.active().name}` : T('Spielraum')
+  const addLabel = [T('＋ Plan'), T('＋ Recurring'), T('＋ Budget'), T('＋ Booking')][A.tab]
   const add = () => { if (!s) return; [() => X.planForm(null), () => X.addRecurringDialog(s), () => X.addBudget(s), () => X.manualBookingForm(s)][A.tab]() }
   return (
     <div class={`shell ${inPage ? 'inpage' : ''}`} data-tab={A.tab} data-page={inPage ? A.pages[A.pages.length - 1].t : ''}>
       {!inPage && <div class="topbar">
         <h1 id="title" onClick={() => profiles.length > 1 && X.profilesDialog()}>{title}</h1>
         <button class="iconbtn" id="add" onClick={add} style="border:1px solid var(--accent);font-size:15px;border-radius:22px;padding:6px 14px">{addLabel}</button>
-        <button class="iconbtn" id="import" title="Import" aria-label="Import" onClick={X.importFiles}>⤓</button>
-        <button class="iconbtn more" id="more" title="More" aria-label="More" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.right - 250, y: r.bottom }) }}>⋮</button>
+        <button class="iconbtn" id="import" title={T('Import')} aria-label={T('Import')} onClick={X.importFiles}>⤓</button>
+        <button class="iconbtn more" id="more" title={T('More')} aria-label={T('More')} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.right - 250, y: r.bottom }) }}>⋮</button>
       </div>}
       <div class="main" ref={mainRef} id="main">
-        {!s ? <div class="empty">{A.loading ? 'Loading …' : 'Nothing to show.'}</div> : inPage ? <PageView s={s} /> : [<Overview s={s} />, <RecurringTab s={s} />, <BudgetsTab s={s} />, <TransactionsTab s={s} />][A.tab]}
+        {!s ? <div class="empty">{A.loading ? T('Loading …') : T('Nothing to show.')}</div> : inPage ? <PageView s={s} /> : [<Overview s={s} />, <RecurringTab s={s} />, <BudgetsTab s={s} />, <TransactionsTab s={s} />][A.tab]}
       </div>
-      <nav class="nav" aria-label="Main">
-        <span class="brand">Spielraum</span>
+      <nav class="nav" aria-label={T('Main')}>
+        <span class="brand">{T('Spielraum')}</span>
         {TABS.map(([ic, l], i) => <button class={!inPage && A.tab === i ? 'on' : ''} data-tab={i} onClick={() => goTab(i)}><span class="ic">{ic}</span> {l}</button>)}
         <span style="flex:1" class="desk-sp" />
-        <button class="desk-only" id="nav-import" onClick={X.importFiles} style="display:none"><span class="ic">⤓</span> Import</button>
+        <button class="desk-only" id="nav-import" onClick={X.importFiles} style="display:none"><span class="ic">⤓</span> {T('Import')}</button>
       </nav>
       {menu && <PopupMenu items={X.menuItems()} anchor={menu} onClose={() => setMenu(null)} />}
       <DialogHost /><ToastHost />

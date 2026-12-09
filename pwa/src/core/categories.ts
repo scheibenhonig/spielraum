@@ -67,8 +67,10 @@ export const Categories = {
     Categories.byId = new Map(Categories.all.map((c) => [c.id, c]))
   },
 
-  name(id: string): string { const c = Categories.byId.get(id); return c ? `${c.icon} ${c.name}` : id },
-  plain(id: string): string { return Categories.byId.get(id)?.name ?? id },
+  /** set by the UI to translate the built-in names */
+  tr: (s: string) => s,
+  name(id: string): string { const c = Categories.byId.get(id); return c ? `${c.icon} ${Categories.tr(c.name)}` : id },
+  plain(id: string): string { const c = Categories.byId.get(id); return c ? Categories.tr(c.name) : id },
   icon(id: string): string { return Categories.byId.get(id)?.icon ?? '•' },
 
   newId(name: string): string {

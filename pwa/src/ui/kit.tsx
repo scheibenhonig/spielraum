@@ -1,3 +1,4 @@
+import { t as T, tr as TR } from '../i18n'
 import { type ComponentChildren, type JSX, type VNode } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type D, daysBetween, epoch } from '../core/dates'
@@ -77,12 +78,12 @@ export const message = (title: string, text: string) => showDialog<void>((close)
 
 export const confirmDialog = async (title: string, text: string, ok = 'OK', danger = false): Promise<boolean> =>
   (await showDialog<boolean>((close) =>
-    <Dialog title={title} buttons={<><button onClick={() => close(false)}>Cancel</button><button style={danger ? 'color:var(--red)' : ''} id="dlg-ok" onClick={() => close(true)}>{ok}</button></>}>{text}</Dialog>)) === true
+    <Dialog title={title} buttons={<><button onClick={() => close(false)}>{T('Cancel')}</button><button style={danger ? 'color:var(--red)' : ''} id="dlg-ok" onClick={() => close(true)}>{ok}</button></>}>{text}</Dialog>)) === true
 
 /** a list of choices; resolves with the chosen index (or undefined) */
 export const choose = (title: string, labels: string[], opts: { text?: string; neutral?: string } = {}) =>
   showDialog<number>((close) =>
-    <Dialog title={title} plain buttons={<><button onClick={() => close(undefined)}>{opts.neutral ? 'Close' : 'Cancel'}</button>{opts.neutral && <button onClick={() => close(-1)}>{opts.neutral}</button>}</>}>
+    <Dialog title={title} plain buttons={<><button onClick={() => close(undefined)}>{opts.neutral ? T('Close') : T('Cancel')}</button>{opts.neutral && <button onClick={() => close(-1)}>{opts.neutral}</button>}</>}>
       {opts.text && <div class="sub big" style="margin-bottom:8px;white-space:pre-wrap">{opts.text}</div>}
       <div class="items" style="margin:0 -20px">{labels.map((l, i) => <button key={i} onClick={() => close(i)}>{l}</button>)}</div>
     </Dialog>)
@@ -133,7 +134,7 @@ function FormBody(p: { title: string; fields: Field[]; opts: { ok?: string; text
       <div class="btns">
         {p.opts.neutral && <button type="button" onClick={() => p.close({ neutral: true })}>{p.opts.neutral}</button>}
         <span class="sp" />
-        <button type="button" onClick={() => p.close(undefined)}>Cancel</button>
+        <button type="button" onClick={() => p.close(undefined)}>{T('Cancel')}</button>
         <button type="submit" id="dlg-ok">{p.opts.ok ?? 'OK'}</button>
       </div>
     </form>
@@ -141,7 +142,7 @@ function FormBody(p: { title: string; fields: Field[]; opts: { ok?: string; text
 }
 
 export const askText = async (title: string, label: string, value = '', ok = 'OK'): Promise<string | undefined> => {
-  const r = await form(title, [{ key: 'v', label, value }], { ok, validate: (v) => ((v.v as string).trim() === '' ? 'Please enter a text.' : null) })
+  const r = await form(title, [{ key: 'v', label, value }], { ok, validate: (v) => ((v.v as string).trim() === '' ? T('Please enter a text.') : null) })
   return r && 'v' in r ? (r.v as string).trim() : undefined
 }
 
@@ -176,18 +177,18 @@ export function Ring(p: { free: number; income: number }) {
   const pt = (deg: number) => { const a = ((deg - 90) * Math.PI) / 180; return [c + r * Math.cos(a), c + r * Math.sin(a)] }
   const [x0, y0] = pt(0), [x1, y1] = pt(eff)
   const large = Math.abs(eff) > 180 ? 1 : 0
-  const arc = eff === 0 ? '' : Math.abs(eff) >= 359.9 ? `M ${x0} ${y0} A ${r} ${r} 0 1 ${eff > 0 ? 1 : 0} ${c} ${c + r} A ${r} ${r} 0 1 ${eff > 0 ? 1 : 0} ${x0} ${y0}` : `M ${x0} ${y0} A ${r} ${r} 0 ${large} ${eff > 0 ? 1 : 0} ${x1} ${y1}`
+  const arc = eff === 0 ? '' : Math.abs(eff) >= 359.9 ? T`M ${x0} ${y0} A ${r} ${r} 0 1 ${eff > 0 ? 1 : 0} ${c} ${c + r} A ${r} ${r} 0 1 ${eff > 0 ? 1 : 0} ${x0} ${y0}` : T`M ${x0} ${y0} A ${r} ${r} 0 ${large} ${eff > 0 ? 1 : 0} ${x1} ${y1}`
   let fs = size * 0.13
   const txt = money(p.free)
   while (txt.length * fs * 0.55 > r * 1.6 && fs > 10) fs -= 1
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Spielraum ${txt}`}>
+    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={T`Spielraum ${txt}`}>
       <circle cx={c} cy={c} r={size / 2} fill="#1E3A8A" />
       <circle cx={c} cy={c} r={r} fill="none" stroke="#5577C8" stroke-width={stroke} />
       {arc && <path d={arc} fill="none" stroke={p.free >= 0 ? '#4ADE80' : '#FF6B6B'} stroke-width={stroke} stroke-linecap="round" />}
-      {p.income > 0 && <text x={c} y={c - size * 0.13 + size * 0.02} text-anchor="middle" font-size={size * 0.055} fill="#B9C7EE">{Math.round(share * 100)} % of income</text>}
+      {p.income > 0 && <text x={c} y={c - size * 0.13 + size * 0.02} text-anchor="middle" font-size={size * 0.055} fill="#B9C7EE">{T`${Math.round(share * 100)} % of income`}</text>}
       <text x={c} y={c + fs * 0.2 + size * 0.01} text-anchor="middle" font-size={fs} font-weight="600" fill="#fff" id="ring-amount">{txt}</text>
-      <text x={c} y={c + size * 0.13 + size * 0.04} text-anchor="middle" font-size={size * 0.055} fill="#B9C7EE">of {money(p.income)} income</text>
+      <text x={c} y={c + size * 0.13 + size * 0.04} text-anchor="middle" font-size={Math.min(size * 0.055, (r * 1.75) / (T`of ${money(p.income)} income`.length * 0.52))} fill="#B9C7EE">{T`of ${money(p.income)} income`}</text>
     </svg>
   )
 }
@@ -242,7 +243,7 @@ export function LineChart(p: { points: [D, number][]; color?: string; dots?: boo
         <line x1={x(epoch(s[0]))} x2={x(epoch(s[0]))} y1={top} y2={bottom} stroke="var(--sub)" />
         <circle cx={x(epoch(s[0]))} cy={y(s[1])} r="5" fill={color} />
         <text x={left} y="15" font-size="12.5" fill="var(--text)">{fmtDate(s[0])}   {money(s[1])}</text></g>
-        : <text x={left} y="15" font-size="11" fill="var(--sub)">max {money(Math.max(...pts.map((v) => v[1])))} · min {money(Math.min(...pts.map((v) => v[1])))}</text>}
+        : <text x={left} y="15" font-size="11" fill="var(--sub)">{T`max ${money(Math.max(...pts.map((v) => v[1])))} · min ${money(Math.min(...pts.map((v) => v[1])))}`}</text>}
     </svg>
   )
 }
