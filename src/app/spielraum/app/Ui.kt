@@ -152,9 +152,9 @@ object Ui {
         val b = AlertDialog.Builder(act).setTitle(title).setView(box)
             .setPositiveButton("OK") { _, _ ->
                 val c = app.spielraum.core.Text.cents(input.text.toString())
-                if (c == null) message(act, title, "Please enter an amount like 12,50.") else onOk(c)
+                if (c == null) message(act, title, L("Please enter an amount like 12,50.")) else onOk(c)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(L("Cancel"), null)
         if (neutral != null) b.setNeutralButton(neutral.first) { _, _ -> neutral.second() }
         b.show()
         input.requestFocus()

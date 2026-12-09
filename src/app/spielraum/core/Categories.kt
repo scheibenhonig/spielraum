@@ -52,7 +52,10 @@ object Categories {
     @Volatile var byId: Map<String, Category> = builtIn.associateBy { it.id }
         private set
 
-    fun name(id: String): String = byId[id]?.let { "${it.icon} ${it.name}" } ?: id
+    /** set by the UI to translate the built-in names */
+    @Volatile var tr: (String) -> String = { it }
+
+    fun name(id: String): String = byId[id]?.let { "${it.icon} ${tr(it.name)}" } ?: id
 
     /** a new id for a user category named [name] */
     fun newId(name: String): String = "c_" + Text.squash(name, 24).ifEmpty { "cat" } + "_" + (System.currentTimeMillis() % 100000)

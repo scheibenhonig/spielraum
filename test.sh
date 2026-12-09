@@ -15,3 +15,5 @@ if command -v 7z >/dev/null; then
   rm -rf "$OUT/7z" && 7z x -y -ptest123 -o"$OUT/7z" "$OUT/aes.zip" >/dev/null
   cmp "$OUT/7z/spielraum.db" "$OUT/payload.bin" && echo "7-Zip opens the AES zip: OK"
 fi
+# every text of the app has a German version
+python3 tools/i18n-check.py

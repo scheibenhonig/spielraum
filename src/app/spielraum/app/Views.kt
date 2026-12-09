@@ -63,7 +63,7 @@ class RingView(ctx: Context) : View(ctx) {
         paint.textSize = size * 0.055f
         paint.color = 0xFFB9C7EE.toInt()
         c.drawText(subtitle, cx, cy + size * 0.13f, paint)
-        if (income > 0) c.drawText("${Math.round(share * 100)} % of income", cx, cy - size * 0.13f, paint)
+        if (income > 0) c.drawText(L("{0} % of income", Math.round(share * 100)), cx, cy - size * 0.13f, paint)
     }
 }
 
@@ -166,7 +166,7 @@ class LineChart(ctx: Context) : View(ctx) {
         val sel = if (touchX >= 0) points.minByOrNull { abs(x(it.first.toEpochDay()) - touchX) } else null
         paint.textAlign = Paint.Align.LEFT
         if (sel == null) {
-            c.drawText("max ${Ui.money(points.maxOf { it.second })} · min ${Ui.money(points.minOf { it.second })}", left, 14 * d, paint)
+            c.drawText(L("max {0} · min {1}", Ui.money(points.maxOf { it.second }), Ui.money(points.minOf { it.second })), left, 14 * d, paint)
         } else {
             val sx = x(sel.first.toEpochDay())
             paint.color = Ui.SUB
@@ -329,7 +329,7 @@ class BudgetSlider(ctx: Context) : View(ctx) {
             paint.style = Paint.Style.FILL; paint.color = Ui.SUB; paint.textSize = 10.5f * d
             val rx = x(recurring)
             paint.textAlign = if (rx < width * 0.3f) Paint.Align.LEFT else Paint.Align.RIGHT
-            c.drawText("recurring ${Ui.money(recurring).replace(",00", "")}", if (rx < width * 0.3f) left else rx, y + 24 * d, paint)
+            c.drawText(L("recurring {0}", Ui.money(recurring).replace(",00", "")), if (rx < width * 0.3f) left else rx, y + 24 * d, paint)
         }
         // thumb
         paint.style = Paint.Style.FILL; paint.color = if (recurring > 0 && value < recurring) Ui.RED else Ui.ACCENT
