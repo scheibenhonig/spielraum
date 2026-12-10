@@ -102,6 +102,6 @@ Die meisten deutschen Banken können CAMT.053 (XML) oder eine CSV mit „Buchung
 Nicht unterstützt: PDF-Kontoauszüge, MT940, Excel (.xlsx).
 `.trim()
 
-/** the help texts in the current language (the page reloads when the language changes) */
-export const EXPLAIN = lang === 'de' ? EXPLAIN_DE : EXPLAIN_EN
-export const HELP = lang === 'de' ? HELP_DE : HELP_EN
+/** the help texts in the current language */
+export const explain = () => (lang === 'de' ? EXPLAIN_DE : EXPLAIN_EN)
+export const help = () => (lang === 'de' ? HELP_DE : HELP_EN)

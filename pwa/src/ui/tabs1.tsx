@@ -12,7 +12,7 @@ import { type State, K, cycleText, modeOf } from '../data/compute'
 import { A, goTab, notify, open, write } from './ctx'
 import { Btn, Card, Chip, Chips, Divider, LineChart, Note, Progress, Ring, Row, Section, amountClass, choose, confirmDialog, message, showDialog, Dialog } from './kit'
 import { date, day, money, moneyShort, monthName } from './format'
-import { EXPLAIN, HELP, STALE_DAYS } from './texts'
+import { explain, help, STALE_DAYS } from './texts'
 import * as X from './actions'
 
 export const planIcon = (p: Planned) => (isRefund(p) ? '↺ ' : p.saveUp ? '🐷 ' : '📅 ')
@@ -29,7 +29,7 @@ export function Overview({ s }: { s: State }) {
           <p class="sub big" style="margin:0 0 12px">{T('Tip: export 6–12 months so recurring payments can be recognised.')}</p>
           <div style="display:grid;gap:8px">
             <Btn id="welcome-import" onClick={X.importFiles}>{T('Import bank export')}</Btn>
-            <Btn ghost onClick={() => message(T('How to export'), HELP)}>{T('How to export from my bank')}</Btn>
+            <Btn ghost onClick={() => message(T('How to export'), help())}>{T('How to export from my bank')}</Btn>
             <Btn ghost onClick={X.restoreBackup}>{T('Restore a backup')}</Btn>
             <Btn ghost id="welcome-demo" onClick={X.createDemo}>{T('Try with demo data')}</Btn>
           </div>
@@ -49,7 +49,7 @@ export function Overview({ s }: { s: State }) {
   return (
     <div class="col wide">
       <div class="full"><TodoStrip s={s} /></div>
-      <Card class="hero full" onClick={() => message(T('The Spielraum'), EXPLAIN)} id="hero">
+      <Card class="hero full" onClick={() => message(T('The Spielraum'), explain())} id="hero">
         <div class="sub big">{T`Spielraum until ${day(fc.end)}`}</div>
         <Ring free={fc.free} income={fc.income} />
         <div style="font-weight:600" class={fc.free > 0 ? '' : 'red'}>{fc.free > 0 ? T`≈ ${money(fc.perDay)} per day for ${fc.daysLeft} days` : T('This cycle costs more than it brings in')}</div>

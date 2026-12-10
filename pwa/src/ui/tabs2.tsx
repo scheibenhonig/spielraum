@@ -12,8 +12,8 @@ import { Card, Chip, Chips, Row, amountClass, choose } from './kit'
 import { date, money } from './format'
 import * as X from './actions'
 
-const MONTHS = [T('January'), T('February'), T('March'), T('April'), T('May'), T('June'), T('July'), T('August'), T('September'), T('October'), T('November'), T('December')]
-const SORTS = [T('Newest first'), T('Oldest first'), T('Amount: lowest first'), T('Amount: highest first'), T('Name A–Z'), T('Name Z–A')]
+const MONTHS = () => [T('January'), T('February'), T('March'), T('April'), T('May'), T('June'), T('July'), T('August'), T('September'), T('October'), T('November'), T('December')]
+const SORTS = () => [T('Newest first'), T('Oldest first'), T('Amount: lowest first'), T('Amount: highest first'), T('Name A–Z'), T('Name Z–A')]
 
 export function TransactionsTab({ s }: { s: State }) {
   const f = A.tx
@@ -27,7 +27,7 @@ export function TransactionsTab({ s }: { s: State }) {
       <Chips>
         <Chip on={f.cat !== null} onClick={async () => { if (f.cat !== null) set({ cat: null }); else { const c = await X.pickCategory(T('Show category'), false); if (c) set({ cat: c }) } }}>{f.cat === null ? T('Category ▾') : `✕ ${Categories.name(f.cat)}`}</Chip>
         {any && <Chip kind="accent" onClick={() => set({ cat: null, dir: 0, treat: 0, bucket: null, range: null, query: '', plans: 0, rangeLabel: '' })}>{T('✕ Clear all')}</Chip>}
-        <Chip onClick={async () => { const i = await choose(T('Sort'), SORTS); if (i !== undefined) set({ sort: i }) }}>⇅ {SORTS[f.sort]}</Chip>
+        <Chip onClick={async () => { const i = await choose(T('Sort'), SORTS()); if (i !== undefined) set({ sort: i }) }}>⇅ {SORTS()[f.sort]}</Chip>
         {f.bucket && <Chip kind="accent" onClick={() => set({ bucket: null })}>✕ {TR(BUCKET_LABEL[f.bucket])}</Chip>}
         <Chip on={f.dir !== 0} onClick={async () => { if (f.dir !== 0) set({ dir: 0 }); else { const i = await choose(T('Show'), [T('Incoming payments'), T('Outgoing payments')]); if (i !== undefined) set({ dir: i === 0 ? 1 : -1 }) } }}>{f.dir === 1 ? T('✕ Incoming') : f.dir === -1 ? T('✕ Outgoing') : T('In / out ▾')}</Chip>
         <Chip on={f.plans !== 0} onClick={async () => { if (f.plans !== 0) set({ plans: 0 }); else { const i = await choose(T('Planned & expected (all dates)'), [T('Open (still expected)'), T('Matched, done or closed'), T('All')]); if (i !== undefined) set({ plans: i + 1 }) } }}>{[T('📅 Planned ▾'), T('✕ Planned: open'), T('✕ Planned: matched / done'), T('✕ Planned & expected')][f.plans]}</Chip>
@@ -35,7 +35,7 @@ export function TransactionsTab({ s }: { s: State }) {
         <Chip on={f.range !== null} onClick={async () => {
           if (f.range) return set({ range: null })
           const months = [...new Set(s.txs.map((t) => t.date.slice(0, 7)))]
-          const labels = [T`This cycle (${cycleText(s.fc.cycle)})`, ...months.map((m) => `${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}`)]
+          const labels = [T`This cycle (${cycleText(s.fc.cycle)})`, ...months.map((m) => `${MONTHS()[+m.slice(5) - 1]} ${m.slice(0, 4)}`)]
           const i = await choose(T('Period'), labels); if (i === undefined) return
           if (i === 0) set({ range: [s.fc.cycle.start, s.fc.cycle.end], rangeLabel: T('This cycle') })
           else { const m = months[i - 1]; const y = +m.slice(0, 4), mo = +m.slice(5); const last = new Date(y, mo, 0).getDate(); set({ range: [`${m}-01`, `${m}-${String(last).padStart(2, '0')}`], rangeLabel: labels[i] }) }

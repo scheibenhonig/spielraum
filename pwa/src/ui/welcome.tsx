@@ -7,9 +7,8 @@ export const welcomed = (): boolean => { try { return localStorage.getItem(KEY) 
 /** First start: what Spielraum is, the language, and off you go (shown once, while there is no data yet). */
 export function Welcome() {
   const choose = (l: 'de' | 'en') => {
-    if (l === lang) return
-    setLangPref(l === browserLang() && langPref() === 'auto' ? 'auto' : l)
-    location.reload()
+    setLangPref(l === browserLang() ? 'auto' : l)
+    notify()
   }
   const start = () => { try { localStorage.setItem(KEY, '1') } catch { /* ignore */ } notify() }
   return (

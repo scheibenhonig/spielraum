@@ -26,7 +26,7 @@ import * as AB from '../data/autobackup'
 import { A, appToday, notify, open, openStore, reload, resetFilters, write, back, goTab, replacePage } from './ctx'
 import { Btn, Card, Chip, Chips, Dialog, Divider, Row, Section, amountClass, askText, choose, confirmDialog, form, message, showDialog, toast, type Field } from './kit'
 import { date, day, eurosInput, money, monthName } from './format'
-import { EXPLAIN, HELP, STALE_DAYS } from './texts'
+import { explain, help, STALE_DAYS } from './texts'
 
 export const activeProfile = (): Profile => Profiles.active()
 const abs = Math.abs
@@ -390,13 +390,13 @@ export async function newCategory(): Promise<string | null> {
   return id
 }
 
-const treatHelp = T('Not in the Spielraum: e.g. a tax refund — it stays in your balance, but does not raise what you can spend.\n\nMoney you lay out and get back (deposit, business trip, returned goods, friends paying their share): open the payment → “Expect money back…”. The part that comes back stays out of the Spielraum, and so does the money when it comes.\n\nMoney that came in as a gift: open the booking → “Plan this money…” to put it aside.')
+const treatHelp = () => T('Not in the Spielraum: e.g. a tax refund — it stays in your balance, but does not raise what you can spend.\n\nMoney you lay out and get back (deposit, business trip, returned goods, friends paying their share): open the payment → “Expect money back…”. The part that comes back stays out of the Spielraum, and so does the money when it comes.\n\nMoney that came in as a gift: open the booking → “Plan this money…” to put it aside.')
 const treats: Treat[] = ['COUNT', 'IGNORE']
 
 export async function treatDialog(s: State, t: Tx) {
   const cur = s.treat.of(t)
   const i = await choose(T('In the Spielraum'), [...treats.map((x) => (x === cur ? '● ' : '○ ') + TR(TREAT_LABEL[x])), T('↺ Default (category / rule)')], { neutral: T('Help') })
-  if (i === -1) return message(T('In the Spielraum'), treatHelp)
+  if (i === -1) return message(T('In the Spielraum'), treatHelp())
   if (i === undefined) return
   const chosen = treats[i] ?? null
   const dir = t.amount < 0 ? T('payments to') : T('money from')
@@ -429,7 +429,7 @@ async function categoryOptions(s: State, c: Category) {
     acts.push([T('Delete'), async () => { if (await confirmDialog(T`Delete ${c.name}?`, T('Its bookings go back to automatic categories; rules and budgets for it are removed.'), T('Delete'), true)) await write(() => A.store.deleteCategory(c.id)) }])
   }
   const i = await choose(Categories.name(c.id), acts.map((a) => a[0]), { neutral: T('Help') })
-  if (i === -1) return message(T('In the Spielraum'), treatHelp)
+  if (i === -1) return message(T('In the Spielraum'), treatHelp())
   if (i !== undefined) await acts[i][1]()
 }
 
@@ -786,7 +786,7 @@ export function menuItems(): [string, () => void][] {
     [T('Accounts & balances'), accountsDialog], [T('Cycle (what a “month” is)'), cycleDialog], [T('Categories & text rules'), categoriesDialog],
     [T('Set aside & deficit'), () => open({ t: 'reserve' })],
     [T('Profiles (e.g. demo data)…'), profilesDialog], [T('Back up data'), backupDialog], [T('Automatic backup into a folder…'), backupFolderDialog], [T('Restore backup'), restoreBackup],
-    [T('How to export from your bank'), () => { message(T('How to export'), HELP) }], [T('How the Spielraum is calculated'), () => { message(T('The Spielraum'), EXPLAIN) }],
+    [T('How to export from your bank'), () => { message(T('How to export'), help()) }], [T('How the Spielraum is calculated'), () => { message(T('The Spielraum'), explain()) }],
     [T('Links for AI assistants'), linksHelp], [T('Add from a link…'), pasteLinks], [T('Install / about'), about],
     [T('Delete all data'), async () => { if (await confirmDialog(T('Delete all data?'), T('All imported transactions, accounts, budgets, plans and decisions are deleted from this device. Settings and the backup password stay.'), T('Delete'), true)) await write(() => A.store.wipe()) }],
   ]
@@ -801,7 +801,7 @@ export async function languageDialog() {
   const i = await choose(T('Language'), labels)
   if (i === undefined || opts[i] === cur) return
   setLangPref(opts[i])
-  location.reload()
+  notify()
 }
 
 declare const __APP_VERSION__: string
