@@ -45,6 +45,9 @@ export function categoryByName(raw: string): string | null {
     ?? all.find((c) => Text.fold(c.name).startsWith(q)))?.id ?? null
 }
 
+/** 2027-03-01 → 01.03.2027, as the app shows dates */
+const dmy = (d: D) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`
+
 const dec = (s: string) => { try { return decodeURIComponent(s.replace(/\+/g, ' ')) } catch { return s } }
 
 export function parseLinks(text: string, today: D, accounts: Account[] = [], idBase: number = Date.now()): LinkResult {
@@ -56,6 +59,8 @@ export function parseLinks(text: string, today: D, accounts: Account[] = [], idB
       const q: Record<string, string> = {}
       const qs = rest.includes('?') ? rest.slice(rest.indexOf('?') + 1) : ''
       for (const part of qs.split('&')) if (part.includes('=')) q[Text.fold(part.slice(0, part.indexOf('=')))] = dec(part.slice(part.indexOf('=') + 1)).trim()
+      const isPlan = kind === 'plan' || kind === 'expect' || kind === 'expected'
+      if (!isPlan && kind !== 'booking') throw new Error(`unknown kind “${kind}” (plan or booking)`)
       const need = (k: string): string => { const v = q[k]; if (!v) throw new Error(`“${k}” is missing`); return v }
       const name = need('name')
       const amount = Text.cents(need('amount'))
@@ -65,21 +70,21 @@ export function parseLinks(text: string, today: D, accounts: Account[] = [], idB
       let cat: string | null = null
       if (q['category']) cat = categoryByName(q['category']) ?? (warnings.push(`${name}: category “${q['category']}” is unknown, using Other`), OTHER)
       const findAcc = (a: string) => accounts.find((x) => Text.fold(x.name) === Text.fold(a) || x.id === a || x.iban === a.replace(/ /g, ''))?.id
-      if (kind === 'plan' || kind === 'expect' || kind === 'expected') {
+      if (isPlan) {
         const sv = q['saveup']
         const save = !!sv && (sv === '1' || Text.fold(sv) === 'true' || Text.fold(sv) === 'yes') && amount < 0
         let acc = ''
         if (q['account']) acc = findAcc(q['account']) ?? (warnings.push(`${name}: account “${q['account']}” not found, any account`), '')
         const p = planned({ id: `p${idBase}_${i}`, name, amount, date, start: minD(today, date), saveUp: save, hint: q['hint'] ?? '', category: cat ?? OTHER, account: acc })
-        actions.push({ kind: 'plan', plan: p, summary: `${amount < 0 ? 'Plan' : 'Expected'}: ${name} ${Text.euro(amount)} on ${date}` + (save ? ' (save up)' : '') })
-      } else if (kind === 'booking') {
+        actions.push({ kind: 'plan', plan: p, summary: `${amount < 0 ? 'Plan' : 'Expected'}: ${name} ${Text.euro(amount)} on ${dmy(date)}` + (save ? ' (save up)' : '') })
+      } else {
         const raw = q['account']
         let acc: string
         if (!raw || Text.fold(raw) === 'cash') acc = CASH
         else acc = findAcc(raw) ?? (warnings.push(`${name}: account “${raw}” not found, using Cash`), CASH)
         const t = { ...manualBooking(acc, date, amount, name, q['note'] ?? '', cat), id: MANUAL_PREFIX + idBase + '_' + i }
-        actions.push({ kind: 'booking', tx: t, summary: `Booking: ${name} ${Text.euro(amount)} on ${date}` + (acc === CASH ? ' (cash)' : '') })
-      } else throw new Error(`unknown kind “${kind}” (plan or booking)`)
+        actions.push({ kind: 'booking', tx: t, summary: `Booking: ${name} ${Text.euro(amount)} on ${dmy(date)}` + (acc === CASH ? ' (cash)' : '') })
+      }
     } catch (e) {
       errors.push(`Link ${i + 1}: ${(e as Error).message}`)
     }

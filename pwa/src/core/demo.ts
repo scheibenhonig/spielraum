@@ -79,17 +79,20 @@ export const demoFiles = (today: D): [string, Uint8Array][] => [['demo-volksbank
 
 export interface DemoSetup { budgets: Record<string, number>; plans: Planned[]; manual: Tx[] }
 
-/** budgets, plans and money expected back, for the imported demo bookings [txs] */
-export function demoSetup(today: D, txs: Tx[]): DemoSetup {
+/** names of the demo's plans and cash booking (English); [tr] gives them in the user's language */
+export const DEMO_NAMES = ['Bike', 'Sofa', 'Return: Zalando', 'Birthday dinner: friends pay back', 'Flea market'] as const
+
+/** budgets, plans and money expected back, for the imported demo bookings [txs]; names through [tr] (ids and amounts stay the same) */
+export function demoSetup(today: D, txs: Tx[], tr: (s: string) => string = (s) => s): DemoSetup {
   const plans: Planned[] = []
-  plans.push(planned({ id: 'demo-bike', name: 'Bike', amount: -85000, date: plusMonths(today, 6), start: minusDays(today, 20), saveUp: true, category: 'leisure' }))
-  plans.push(planned({ id: 'demo-sofa', name: 'Sofa', amount: -39000, date: plusDays(today, 9), start: minusDays(today, 3), hint: 'ikea', category: 'shopping' }))
+  plans.push(planned({ id: 'demo-bike', name: tr('Bike'), amount: -85000, date: plusMonths(today, 6), start: minusDays(today, 20), saveUp: true, category: 'leisure' }))
+  plans.push(planned({ id: 'demo-sofa', name: tr('Sofa'), amount: -39000, date: plusDays(today, 9), start: minusDays(today, 3), hint: 'ikea', category: 'shopping' }))
   const sixt = txs.find((t) => t.counterparty.startsWith('Zalando'))
-  if (sixt) plans.push(planned({ id: 'demo-return', name: 'Return: Zalando', amount: 8990, date: plusDays(today, 10), start: sixt.date, origin: sixt.id, hint: 'zalando', category: 'shopping' }))
+  if (sixt) plans.push(planned({ id: 'demo-return', name: tr('Return: Zalando'), amount: 8990, date: plusDays(today, 10), start: sixt.date, origin: sixt.id, hint: 'zalando', category: 'shopping' }))
   const dinner = txs.find((t) => t.counterparty.startsWith('Gasthaus'))
   const anna = txs.find((t) => t.counterparty === 'Anna Beispiel')
-  if (dinner) plans.push(planned({ id: 'demo-dinner', name: 'Birthday dinner: friends pay back', amount: 6400, date: plusDays(dinner.date, 14), start: dinner.date, origin: dinner.id, category: 'dining', matched: anna ? [anna.id] : [] }))
-  const cash = { ...manualBooking(CASH, minusDays(today, 2), -850, 'Flea market', '', 'shopping'), id: MANUAL_PREFIX + 'demo-cash' }
+  if (dinner) plans.push(planned({ id: 'demo-dinner', name: tr('Birthday dinner: friends pay back'), amount: 6400, date: plusDays(dinner.date, 14), start: dinner.date, origin: dinner.id, category: 'dining', matched: anna ? [anna.id] : [] }))
+  const cash = { ...manualBooking(CASH, minusDays(today, 2), -850, tr('Flea market'), '', 'shopping'), id: MANUAL_PREFIX + 'demo-cash' }
   return { budgets: { groceries: 38000, dining: 7000, shopping: 9000 }, plans, manual: [cash] }
 }
 export { make, daysBetween }

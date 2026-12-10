@@ -17,7 +17,7 @@ import { assetKinds, wealthHistory, wealthSummary, ASSET_LABEL, STALE_DAYS as AS
 import { type State, K, cycleText } from '../data/compute'
 import { A, back, notify, open, goTab, write, replacePage } from './ctx'
 import { Btn, BarChart, type Bar, Card, Chip, Chips, Divider, LineChart, type Marker, Note, Progress, Row, Section, amountClass, choose, confirmDialog, form, message, toast } from './kit'
-import { date, day, money, moneyShort, monthName, monthShort } from './format'
+import { accountLabel, date, day, money, moneyShort, monthLong, monthName, monthShort } from './format'
 import * as X from './actions'
 import { DueRow } from './tabs1'
 
@@ -70,22 +70,22 @@ export function SearchableTxList(p: { s: State; hint: string; empty: string; lis
 export function BookingPage({ s, t }: { s: State; t: Tx }) {
   const name = Keys.display(t)
   const cat = s.cat.of(t)
-  const how = t.categoryOverride !== null ? T('set by you for this booking') : s.cat.pattern(t) ? T`text rule “${s.cat.pattern(t)!.pattern}”` : Keys.group(t) in s.data.rules ? T`your rule for “${name}”` : 'automatic'
+  const how = t.categoryOverride !== null ? T('set by you for this booking') : s.cat.pattern(t) ? T`text rule “${s.cat.pattern(t)!.pattern}”` : Keys.group(t) in s.data.rules ? T`your rule for “${name}”` : T('automatic')
   const tr = s.treat.of(t)
   const rec = s.recs.find((r) => r.status !== 'REJECTED' && matches(t, r))
   const link = RecState.links[t.id]
   const ps = s.planOf.get(t.id)
   const same = s.txs.filter((x) => Keys.group(x) === Keys.group(t) && x.amount < 0 === t.amount < 0)
-  const details: [string, string][] = [[T('Counterparty'), t.counterparty], ['IBAN', t.iban], [T('Type'), t.bookingText], [T('Purpose'), t.purpose], [T('Bank\'s category'), t.bankCategory], [T('Creditor ID'), t.creditorId], [T('Mandate'), t.mandateRef], [T('Currency'), t.currency !== 'EUR' ? t.currency : '']]
+  const details: [string, string][] = [[T('Counterparty'), t.counterparty], ['IBAN', t.iban], [T('Type'), isManual(t) ? T('added by hand') : t.bookingText], [T('Purpose'), t.purpose], [T('Bank\'s category'), t.bankCategory], [T('Creditor ID'), t.creditorId], [T('Mandate'), t.mandateRef], [T('Currency'), t.currency !== 'EUR' ? t.currency : '']]
   const openMoney = s.fc.plans.filter((p) => psOpen(p) && p.plan.amount > 0)
   return (
     <PageFrame title={name}>
       <Header title={name} amount={t.amount} sub={`${date(t.date)} · ${s.accountName.get(t.account) ?? t.account}`} />
       <Card>
         <ActionRow label={Categories.name(cat)} sub={T`category · ${how} · tap to change`} color="" onClick={() => X.changeCategory(t)} />
-        <ActionRow label={(tr === 'COUNT' ? '' : TREAT_SHORT[tr] + ' ') + TR(TREAT_LABEL[tr])} sub={T`${s.treat.source(t)} · tap to change`} color={tr === 'COUNT' ? '' : 'accent'} onClick={() => X.treatDialog(s, t)} />
+        <ActionRow label={(tr === 'COUNT' ? '' : TREAT_SHORT[tr] + ' ') + TR(TREAT_LABEL[tr])} sub={T`${TR(s.treat.source(t))} · tap to change`} color={tr === 'COUNT' ? '' : 'accent'} onClick={() => X.treatDialog(s, t)} />
         {rec ? <>
-          <ActionRow label={T`Recurring: ${rec.name}`} sub={`${TR(period(rec.period).label)} · ${rec.status === 'CONFIRMED' ? T('confirmed') : T('to review')}${link === rec.id ? ' · added by you' : ''}`} onClick={() => open({ t: 'rec', id: rec.id })} />
+          <ActionRow label={T`Recurring: ${rec.name}`} sub={`${TR(period(rec.period).label)} · ${rec.status === 'CONFIRMED' ? T('confirmed') : T('to review')}${link === rec.id ? ' · ' + T('added by you') : ''}`} onClick={() => open({ t: 'rec', id: rec.id })} />
           <ActionRow label={T`Not part of ${rec.name}`} sub={T('take this booking out of the recurring payment')} color="muted" onClick={() => write(() => A.store.setSetting(`rlink:${t.id}`, UNLINKED))} />
         </> : <>
           <ActionRow label={T('Make recurring…')} sub={T('a new recurring payment from this booking')} onClick={() => X.makeRecurring(s, t)} />
@@ -117,7 +117,7 @@ export function RecPage({ s, r }: { s: State; r: RecItem }) {
   const txs = s.txs.filter((t) => matches(t, r))
   const isMain = r.id === s.fc.cycle.salary?.id
   const per = period(r.period)
-  const status = r.status === 'CONFIRMED' ? 'confirmed' : r.status === 'SUGGESTED' ? T('suggested — please review') : T('not recurring')
+  const status = r.status === 'CONFIRMED' ? T('confirmed') : r.status === 'SUGGESTED' ? T('suggested — please review') : T('not recurring')
   const myDues = s.fc.dues.filter((d) => d.item.id === r.id && d.state !== 'PAID')
   const prof = RecState.profiles.get(r.id)
   const parts = prof ? [prof.amount !== null ? T`amount ${money(prof.amount)}` : null, prof.day !== null ? (r.period === 'MONTHLY' ? T`one a month around day ${prof.day}` : T`one per period around day ${prof.day}`) : null, prof.word ? T`text “${prof.word}”` : null].filter(Boolean) : []
@@ -138,8 +138,8 @@ export function RecPage({ s, r }: { s: State; r: RecItem }) {
         }} />
         <Row label={T('Account')} value={s.accountName.get(r.account) ?? r.account} />
         <Row label={T('Last booking')} value={date(r.lastDate)} />
-        <Row label={T('Next expected')} value={endsBefore(r, recNextDate(r)) ? 'ended' : r.active ? `≈ ${date(recNextDate(r))}` : T('overdue — ended?')} color={!r.active && r.status === 'CONFIRMED' ? 'red' : ''} />
-        <Row label={T('Ends')} value={r.endDate ? date(r.endDate) : 'open-ended'} />
+        <Row label={T('Next expected')} value={endsBefore(r, recNextDate(r)) ? T('ended') : r.active ? `≈ ${date(recNextDate(r))}` : T('overdue — ended?')} color={!r.active && r.status === 'CONFIRMED' ? 'red' : ''} />
+        <Row label={T('Ends')} value={r.endDate ? date(r.endDate) : T('open-ended')} />
         {parts.length > 0 && <Row label={T('Recognised by')} sub={parts.join(' · ') + T(' — learned from its bookings')} />}
         {r.userAmount !== null && <Row label={T('Last booked amount')} value={money(r.amount, true)} color="muted" />}
       </Card>
@@ -199,7 +199,7 @@ export function RecAddPage({ s, r }: { s: State; r: RecItem }) {
     <SearchableTxList s={s} hint={T('Search name, purpose, amount')} empty={T('Nothing to add — search for the booking.')} list={(q) => q === ''
       ? s.txs.filter((t) => sameDir(t) && t.date > since && !active.some((x) => matches(t, x))).sort((a, b) => abs(abs(a.amount) - abs(effAmount(r))) - abs(abs(b.amount) - abs(effAmount(r))) || (a.date < b.date ? 1 : -1)).slice(0, 100)
       : s.txs.filter((t) => sameDir(t) && !matches(t, r) && searchMatches(t, q, Categories.name(s.cat.of(t))))}
-      sub={(t) => date(t.date) + (active.find((x) => x.id !== r.id && matches(t, x)) ? T` · now part of ${active.find((x) => x.id !== r.id && matches(t, x))!.name}` : '') + ` · ${t.purpose.slice(0, 50)}`}
+      sub={(t) => date(t.date) + (active.find((x) => x.id !== r.id && matches(t, x)) ? T` · now part of ${active.find((x) => x.id !== r.id && matches(t, x))!.name}` : '') + (t.purpose.trim() ? ` · ${t.purpose.slice(0, 50)}` : '')}
       onPick={(t) => write(() => A.store.setSetting(`rlink:${t.id}`, r.id))} />
   </PageFrame>
 }
@@ -210,9 +210,9 @@ export function LinkRecPage({ s, t }: { s: State; t: Tx }) {
   const cands = s.recs.filter((r) => r.status !== 'REJECTED' && r.sign === sign).sort((a, b) => Number(a.key.split('#m:')[0] !== Keys.group(t)) - Number(b.key.split('#m:')[0] !== Keys.group(t)) || abs(abs(effAmount(a)) - abs(t.amount)) - abs(abs(effAmount(b)) - abs(t.amount)))
   const items = cands.filter((r) => q.trim() === '' || Text.fold(r.name + ' ' + Categories.name(r.category)).includes(Text.fold(q.trim())) || amountMatches(effAmount(r), q))
   return <PageFrame title={T('Add to a recurring payment')}>
-    <div class="sub big" style="padding:4px 16px">{Keys.display(t)} · {money(t.amount, true)} on {date(t.date)}</div>
+    <div class="sub big" style="padding:4px 16px">{T`${Keys.display(t)} · ${money(t.amount, true)} on ${date(t.date)}`}</div>
     <div style="padding:6px 12px 4px"><input type="search" id="page-search" placeholder={T('Search name, category, amount')} value={q} onInput={(e) => { const v = (e.target as HTMLInputElement).value; A.pageQuery = v; setQ(v) }} /></div>
-    {items.length === 0 ? <div class="sub big" style="padding:8px 16px">{T('Nothing found.')}</div> : <Card>{items.map((r) => <Row label={r.name} value={money(effAmount(r), true)} color={amountClass(effAmount(r))} sub={`${TR(period(r.period).label)} · ${Categories.name(r.category)} · ${r.status === 'CONFIRMED' ? 'confirmed' : 'to review'}`}
+    {items.length === 0 ? <div class="sub big" style="padding:8px 16px">{T('Nothing found.')}</div> : <Card>{items.map((r) => <Row label={r.name} value={money(effAmount(r), true)} color={amountClass(effAmount(r))} sub={`${TR(period(r.period).label)} · ${Categories.name(r.category)} · ${r.status === 'CONFIRMED' ? T('confirmed') : T('to review')}`}
       onClick={() => { A.pages.pop(); write(() => A.store.setSetting(`rlink:${t.id}`, r.id)) }} />)}</Card>}
   </PageFrame>
 }
@@ -244,7 +244,7 @@ export function PlanPage({ s, ps }: { s: State; ps: PlanState }) {
         {origin && <div class="sub big" style="margin-top:6px">{T`Counts in the Spielraum: ${money(abs(origin.amount + p.amount))} of ${money(abs(origin.amount))} (the part that does not come back).${(psShortfall(ps) > 0) ? T` Did not come back: ${money(psShortfall(ps))}, counted in the cycle of ${date(p.closed)}.` : ''}`}</div>}
       </Card>}
       {p.saveUp && psOpen(ps) && <><Section>{T('Saving up')}</Section><Card>
-        <Row label={T('Set aside by today')} value={`${money(saved)} of ${money(abs(p.amount))}`} /><Progress value={saved} max={abs(p.amount)} color="var(--green)" />
+        <Row label={T('Set aside by today')} value={T`${money(saved)} of ${money(abs(p.amount))}`} /><Progress value={saved} max={abs(p.amount)} color="var(--green)" />
         <div class="sub big">{T`≈ ${money(Math.trunc((abs(p.amount) * 3044) / 100 / totalDays(p)))} per month from ${date(p.start)} to ${date(p.date)}. This cycle: ${money(savingIn(p, s.fc.start, s.fc.end))} less Spielraum.`}</div></Card></>}
       {ps.txs.length > 0 && <><Section>{ps.txs.length === 1 ? T('Matched booking') : T`Matched bookings (${ps.txs.length})`}</Section><Card>
         {ps.txs.map((t, i) => <>{i > 0 && <Divider />}<div class="row" style="padding:0"><Row label={Keys.display(t)} value={money(t.amount, true)} color={amountClass(t.amount)} sub={date(t.date) + (p.matched.includes(t.id) ? T(' · matched by you') : T(' · found automatically'))} onClick={() => open({ t: 'booking', id: t.id })} />
@@ -267,7 +267,8 @@ export function PlanMatchPage({ s, ps }: { s: State; ps: PlanState }) {
   const want = abs(psOpen(ps) && psRemaining(ps) !== 0 ? psRemaining(ps) : p.amount)
   const used = new Set(s.fc.plans.filter((o) => o.plan.id !== p.id).flatMap((o) => [...o.txs.map((t) => t.id), o.plan.origin]))
   return <PageFrame title={T`Match: ${p.name}`}>
-    <div class="sub big" style="padding:4px 16px">Suggestions: {p.amount < 0 ? 'payments' : T('money in')} within 5 % of {money(want)} around {date(p.date)}. Search to find any other booking. Several bookings can be matched (e.g. friends paying back one by one).</div>
+    <div class="sub big" style="padding:4px 16px">{p.amount < 0 ? T`Suggestions: payments within 5 % of ${money(want)} around ${date(p.date)}. Search to find any other booking. Several bookings can be matched (e.g. friends paying back one by one).`
+      : T`Suggestions: money in within 5 % of ${money(want)} around ${date(p.date)}. Search to find any other booking. Several bookings can be matched (e.g. friends paying back one by one).`}</div>
     <SearchableTxList s={s} hint={T('Search name, purpose, amount')} empty={T('No booking within 5 % — search for it.')} list={(q) => q === '' ? candidates(ps, s.txs, used)
       : s.txs.filter((t) => t.amount < 0 === p.amount < 0 && t.id !== p.origin && !p.matched.includes(t.id) && searchMatches(t, q, Categories.name(s.cat.of(t))))}
       sub={(t) => date(t.date) + (s.planOf.get(t.id) ? T` · now in ${s.planOf.get(t.id)!.plan.name}` : '') + ' · ' + t.purpose.slice(0, 40)}
@@ -291,7 +292,7 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
   const bars: Bar[] = [...History.cycles(fc.cycle, s.data.txs, day0, 6).filter((c) => first !== null && c.end >= first).map((c) => {
     const sp = History.split(c, cat, s.data.txs, s.recs, counted, s.cat.of, s.treat.of, part)
     return { label: monthShort(c.start), value: sp.variable, current: false, fixed: sp.fixed }
-  }), { label: 'now', value: spent - fixedNow, current: true, fixed: fixedNow }]
+  }), { label: T('now'), value: spent - fixedNow, current: true, fixed: fixedNow }]
   const inBudget = s.txs.filter((t) => { const bk = fc.buckets.get(t.id); return (bk === 'VARIABLE' || bk === 'MONEY_IN' || bk === 'FIXED_PAID') && s.cat.of(t) === cat })
   const byId = new Map(s.data.txs.map((t) => [t.id, t]))
   const refunds = fc.plans.filter((ps) => { const o = byId.get(ps.plan.origin); return isRefund(ps.plan) && o && s.cat.of(o) === cat && (psOpen(ps) || o.date >= fc.start || ps.txs.some((t) => t.date >= fc.start) || (ps.plan.closed !== null && ps.plan.closed >= fc.start)) })
@@ -352,7 +353,7 @@ export function BudgetAddPage({ s, cat }: { s: State; cat: string }) {
 export function CarryReviewPage({ s }: { s: State }) {
   return <PageFrame title={T('Budgets of the last cycle')}>
     {s.carryPending.length === 0 ? <div class="sub big" style="padding:8px 16px">{T('Nothing to decide.')}</div> : <>
-      <div class="sub big" style="padding:4px 16px">{T`Cycle ${cycleText({ start: s.carryPending[0].start, end: s.carryPending[0].end, mode: 'SALARY', salary: null })}. An overrun carried makes the next budgets smaller and is made up in the Spielraum; a leftover carried makes them bigger.`}</div>
+      <div class="sub big" style="padding:4px 16px">{T`Cycle ${cycleText({ start: s.carryPending[0].start, end: s.carryPending[0].end, mode: 'SALARY', salary: null })}: an overrun carried makes the next budgets smaller and is made up in the Spielraum; a leftover carried makes them bigger.`}</div>
       <Card>{s.carryPending.map((r) => {
         const result = r.limit - r.spent, over = result < 0
         return <Row label={Categories.name(r.category)} value={over ? T`${money(-result)} over` : T`${money(result)} left`} color={over ? 'red' : 'green'} sub={T`spent ${money(r.spent)} of ${money(r.limit)} · tap to decide`} onClick={async () => {
@@ -395,7 +396,7 @@ export function WealthPage({ s }: { s: State }) {
       if (!assets.length && !accs.length) return null
       const sum = assets.reduce((a, x) => a + x.value, 0) + accs.reduce((a, x) => a + (x.balance ?? 0), 0)
       return <><Section>{TR(ASSET_LABEL[kind])} · {money(sum)}</Section><Card>
-        {accs.map((a) => <Row label={a.name} value={a.balance !== null ? money(a.balance) : '–'} sub={T`bank account · ${a.include ? T('in the Spielraum') : T('not in the Spielraum')} · ${date(a.balanceDate)}`} onClick={() => X.accountOptions(a)} />)}
+        {accs.map((a) => <Row label={accountLabel(a)} value={a.balance !== null ? money(a.balance) : '–'} sub={T`account · ${a.include ? T('in the Spielraum') : T('not in the Spielraum')}${a.balanceDate ? T` · as of ${date(a.balanceDate)}` : ''}`} onClick={() => X.accountOptions(a)} />)}
         {assets.map((a) => { const age = daysBetween(a.asOf, s.fc.today); return <Row label={a.name} value={money(a.value)} sub={<span class={age > ASSET_STALE ? 'red' : ''}>{T`as of ${date(a.asOf)}${age > ASSET_STALE ? T(' · please update') : ''}${a.note.trim() ? ` · ${a.note}` : ''}`}</span>} onClick={() => X.assetOptions(a)} /> })}</Card></>
     })}
     <Card><ActionRow label={T('＋ Add investment or savings')} sub={T('e.g. Scalable cash, Scalable portfolio, Quirion')} onClick={() => X.assetForm(null)} /></Card>
@@ -411,7 +412,7 @@ export function LiquidityPage({ s }: { s: State }) {
   const net = fc.fixedMonthlyIn + fc.fixedMonthlyOut - proj.monthlyBudgets
   return <PageFrame title={T('Liquidity forecast')}>
     <Card><Row label={T('Balance today')} value={money(fc.balance)} color={fc.balance < 0 ? 'red' : ''} sub={T`data as of ${date(fc.asOf)}`} />
-      <Row label={T('Lowest point')} value={money(proj.low.balance)} color={proj.low.balance < 0 ? 'red' : ''} sub={`on ${date(proj.low.date)}`} />
+      <Row label={T('Lowest point')} value={money(proj.low.balance)} color={proj.low.balance < 0 ? 'red' : ''} sub={T`on ${date(proj.low.date)}`} />
       <Row label={T('In 6 months')} value={money(last.balance)} color={amountClass(last.balance - fc.balance)} sub={date(last.date)} /></Card>
     <ChartCard title={T('Balance, next 6 months')} pts={proj.points.map((p) => [p.date, p.balance] as [D, number])} markers={markers} color={proj.low.balance < 0 ? 'var(--red)' : 'var(--accent)'} zero dots={false} />
     <Section>{T('Assumptions per month')}</Section>
@@ -419,9 +420,9 @@ export function LiquidityPage({ s }: { s: State }) {
       <Row label={T('Fixed costs')} value={money(fc.fixedMonthlyOut, true)} color="red" sub={T('confirmed, until their end date')} />
       <Row label={T('Budgets')} value={money(-proj.monthlyBudgets, true)} color="red" sub={proj.monthlyBudgets === 0 ? T('none set — variable spending is missing') : T('beyond their recurring payments, spent evenly over the days')} /><Divider />
       <Row label={T('Per month')} value={money(net, true)} color={amountClass(net)} bold />
-      <ActionRow label={T('Budgets')} sub={proj.monthlyBudgets === 0 ? 'tip: “Use average spending as budgets”' : T('change them')} onClick={() => goTab(2)} /></Card>
+      <ActionRow label={T('Budgets')} sub={proj.monthlyBudgets === 0 ? T('tip: “Use average spending as budgets”') : T('change them')} onClick={() => goTab(2)} /></Card>
     <Section>{T('End of month')}</Section>
-    <Card>{monthEnds(proj).map((p) => <Row label={`${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+p.date.slice(5, 7) - 1]} ${p.date.slice(0, 4)}`} value={money(p.balance)} color={p.balance < 0 ? 'red' : ''} sub={date(p.date)} />)}</Card>
+    <Card>{monthEnds(proj).map((p) => <Row label={`${monthLong(+p.date.slice(5, 7))} ${p.date.slice(0, 4)}`} value={money(p.balance)} color={p.balance < 0 ? 'red' : ''} sub={date(p.date)} />)}</Card>
     <div class="sub big" style="padding:8px 16px">{T('Only confirmed recurring items and your budgets are projected; other income and spending are not. Overdue items count today.')}</div>
   </PageFrame>
 }

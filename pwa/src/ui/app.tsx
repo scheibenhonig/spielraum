@@ -10,7 +10,7 @@ import { ReservePage, DeficitPage } from './reserve'
 import * as X from './actions'
 import { Profiles } from '../data/store'
 import { hasLinks } from '../core/links'
-import { date } from './format'
+import { date, profileLabel } from './format'
 import { InstallPill, useInstallWay } from './install'
 
 const TABS = (): [string, string][] => [['◎', T('Overview')], ['↻', T('Recurring')], ['◔', T('Budgets')], ['≡', T('Transactions')]]
@@ -66,7 +66,7 @@ export function App() {
   }, [])
 
   const profiles = Profiles.list()
-  const title = profiles.length > 1 ? T`Spielraum · ${Profiles.active().name}` : T('Spielraum')
+  const title = profiles.length > 1 ? T`Spielraum · ${profileLabel(Profiles.active())}` : T('Spielraum')
   const addLabel = [T('＋ Plan'), T('＋ Recurring'), T('＋ Budget'), T('＋ Booking')][A.tab]
   const add = () => { if (!s) return; [() => X.planForm(null), () => X.addRecurringDialog(s), () => X.addBudget(s), () => X.manualBookingForm(s)][A.tab]() }
   if (s && !welcomed() && s.data.txs.length === 0 && !inPage) return <><Welcome /><DialogHost /><ToastHost /></>
@@ -74,7 +74,7 @@ export function App() {
     <div class={`shell ${inPage ? 'inpage' : ''} ${pill ? 'with-pill' : ''}`} data-tab={A.tab} data-page={inPage ? A.pages[A.pages.length - 1].t : ''}>
       {!inPage && <div class="topbar">
         <h1 id="title" onClick={() => profiles.length > 1 && X.profilesDialog()}>{title}</h1>
-        <button class="iconbtn" id="add" onClick={add} style="border:1px solid var(--accent);font-size:15px;border-radius:22px;padding:6px 14px">{addLabel}</button>
+        <button class="iconbtn addbtn" id="add" onClick={add}>{addLabel}</button>
         <button class="langbtn" id="lang" title="Language / Sprache" aria-label="Language / Sprache" onClick={X.languageDialog}>{lang === 'de' ? 'DE' : 'EN'} ▾</button>
         <button class="iconbtn" id="import" title={T('Import')} aria-label={T('Import')} onClick={X.importFiles}>⤓</button>
         <button class="iconbtn more" id="more" title={T('More')} aria-label={T('More')} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.right - 250, y: r.bottom }) }}>⋮</button>

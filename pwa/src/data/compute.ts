@@ -11,6 +11,7 @@ import { type DeficitPlan, parseDeficitPlans, repaymentNow } from '../core/defic
 import { averageSpending } from '../core/projection'
 import { RecState, applyProfiles, detect, merge, withCategories } from '../core/recurring'
 import type { Data, Store } from './store'
+import { accountLabel } from '../ui/format'
 
 /** Setting keys (table "setting"). */
 export const K = { CYCLE_MODE: 'cycle_mode', CYCLE_DAY: 'cycle_day', MAIN_INCOME: 'main_income', BACKUP_PW: 'backup_pw', LAST_AUTO_BACKUP: 'last_auto_backup', LAST_BACKUP: 'last_backup' }
@@ -36,6 +37,7 @@ export interface State {
   prevStarts: D[]
   /** bookings, newest first */
   txs: Tx[]
+  /** account names by id, for display */
   accountName: Map<string, string>
   planOf: Map<string, PlanState>
   today: D
@@ -162,7 +164,7 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   const planOf = new Map<string, PlanState>()
   for (const ps of fc.plans) { for (const t of ps.txs) planOf.set(t.id, ps); if (isRefund(ps.plan)) planOf.set(ps.plan.origin, ps) }
   const txs = data.txs.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.sortKey - a.sortKey))
-  return { data, settings, cat, recs, fc, avg, treat, accounts, carryPending: pending, reserves, deficitPlans, prevStarts: startsAll, txs, accountName: new Map(data.accounts.map((a) => [a.id, a.name])), planOf, today }
+  return { data, settings, cat, recs, fc, avg, treat, accounts, carryPending: pending, reserves, deficitPlans, prevStarts: startsAll, txs, accountName: new AccountNames(data.accounts), planOf, today }
 }
 
 /** after the first computation of a fresh demo: confirm its usual recurring payments */
@@ -171,6 +173,12 @@ async function confirmDemo(store: Store, settings: Record<string, string>, recs:
   for (const r of recs) if (['Hausverwaltung', 'ACME', 'Disney', 'Telekom', 'Spotify'].some((n) => r.name.startsWith(n))) await store.setRec(r.id, 'CONFIRMED', null)
   await store.setSetting('demo_confirm', null)
   return true
+}
+
+/** account names by id; get() gives the name to show (the cash account's default name in the current language) */
+class AccountNames extends Map<string, string> {
+  constructor(accounts: Account[]) { super(accounts.map((a) => [a.id, a.name] as [string, string])) }
+  override get(id: string): string | undefined { const n = super.get(id); return n === undefined ? n : accountLabel({ id, name: n }) }
 }
 
 export const cycleText = (c: Cycle) => `${c.start.slice(8)}.${c.start.slice(5, 7)}. – ${c.end.slice(8)}.${c.end.slice(5, 7)}.`

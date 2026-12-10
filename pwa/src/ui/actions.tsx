@@ -24,8 +24,8 @@ import { type Profile, Profiles, MAIN, profileDb, Store } from '../data/store'
 import { seedDemo } from '../data/seed'
 import * as AB from '../data/autobackup'
 import { A, appToday, notify, open, openStore, reload, resetFilters, write, back, goTab, replacePage } from './ctx'
-import { Btn, Card, Chip, Chips, Dialog, Divider, Row, Section, amountClass, askText, choose, confirmDialog, form, message, showDialog, toast, type Field } from './kit'
-import { date, day, eurosInput, money, monthName } from './format'
+import { Btn, Card, Chip, Chips, Dialog, Divider, Row, Section, amountClass, askText, choose, confirmDialog, form, hideToast, message, showDialog, toast, type Field } from './kit'
+import { accountLabel, date, day, eurosInput, money, monthName, num, profileLabel } from './format'
 import { explain, help, STALE_DAYS } from './texts'
 
 export const activeProfile = (): Profile => Profiles.active()
@@ -76,7 +76,7 @@ export async function importFileList(files: File[]) {
       manualDups.push(...dups.keys())
       total += added
       const dates = r.txs.map((t) => t.date).sort()
-      lines.push(T`${f.name}\n${r.format}: ${r.txs.length} bookings, ${added} new` + (r.txs.length > added ? T` (${r.txs.length - added} already there)` : '') +
+      lines.push(T`${f.name}\n${r.format}: ${r.txs.length} booking${r.txs.length === 1 ? '' : 's'}, ${added} new` + (r.txs.length > added ? T` (${r.txs.length - added} already there)` : '') +
         (r.skipped > 0 ? T`, ${r.skipped} pending/declined skipped` : '') + (dates.length ? `\n${date(dates[0])} – ${date(dates[dates.length - 1])}` : ''))
     } catch (e) {
       lines.push(`${f.name}\n✕ ${e instanceof ImportError ? TR(e.message) : T('Could not read the file: ') + ((e as Error).message ?? e)}`)
@@ -91,7 +91,7 @@ export async function importFileList(files: File[]) {
   }
   const sugg = s ? s.recs.filter((r) => r.status === 'SUGGESTED' && r.active).length : 0
   let msg = lines.join('\n\n')
-  if (total > 0 && sugg > 0) msg += T`\n\n${sugg} possible recurring payments to review.`
+  if (total > 0 && sugg > 0) msg += T`\n\n${sugg} possible recurring payment${sugg === 1 ? '' : 's'} to review.`
   const r = await showDialog<string>((close) => <Dialog title={total > 0 ? T('Imported') : T('Import')} buttons={<>{total > 0 && sugg > 0 && <button onClick={() => close('review')}>{T('Review')}</button>}<button id="dlg-ok" onClick={() => close('ok')}>OK</button></>}>{msg}</Dialog>)
   if (r === 'review') goTab(1)
   const st = A.s
@@ -135,7 +135,7 @@ export async function backupDialog() {
   if (!pw) { pw = (await askNewPassword()) ?? undefined; if (!pw) return }
   const choice = await showDialog<string>((close) => (
     <Dialog title={T('Backup')} plain buttons={<><button onClick={() => close('pw')}>{T('Change password')}</button><span class="sp" /><button onClick={() => close(undefined)}>{T('Close')}</button><button id="backup-now" onClick={() => close('now')}>{T('Back up now')}</button></>}>
-      Saves all data of this profile as an AES-encrypted ZIP download. It opens here (⋮ → Restore backup), in the Android app, or in 7-Zip with your backup password.
+      {T('Saves all data of this profile as an AES-encrypted ZIP download. It opens here (⋮ → Restore backup), in the Android app, or in 7-Zip with your backup password.')}
       {A.s?.settings[K.LAST_BACKUP] && <div class="sub" style="margin-top:8px">{T`Last backup: ${date(A.s.settings[K.LAST_BACKUP])}`}</div>}
     </Dialog>))
   if (choice === 'pw') { await askNewPassword(); return }
@@ -198,7 +198,8 @@ export async function createDemo() {
   }
   const p = Profiles.add(T('Demo'), true, today)
   toast(T('Creating demo data …'))
-  await switchProfile(p, async () => { await seedDemo(A.store, today) })
+  await switchProfile(p, async () => { await seedDemo(A.store, today, T) })
+  hideToast()
 }
 
 export async function resetDemo(p: Profile) {
@@ -208,12 +209,12 @@ export async function resetDemo(p: Profile) {
   A.s = null; notify()
   A.store?.close?.()
   await new Promise<void>((res) => { const r = indexedDB.deleteDatabase(profileDb(np)); r.onsuccess = r.onerror = r.onblocked = () => res() })
-  await switchProfile(np, async () => { await seedDemo(A.store, today) })
+  await switchProfile(np, async () => { await seedDemo(A.store, today, T) })
 }
 
 export async function profilesDialog() {
   const list = Profiles.list(), act = Profiles.active()
-  const labels = [...list.map((p) => (p.id === act.id ? '● ' : '○ ') + p.name + (p.demo ? T('  (demo)') : '')), T('＋ New empty profile…'), T('＋ Demo profile (test data)')]
+  const labels = [...list.map((p) => (p.id === act.id ? '● ' : '○ ') + profileLabel(p) + (p.demo && p.name !== 'Demo' && p.name !== T('Demo') ? T('  (demo)') : '')), T('＋ New empty profile…'), T('＋ Demo profile (test data)')]
   const i = await choose(T('Profiles'), labels, { neutral: T('Help') })
   if (i === -1) return message(T('Profiles'), T('Each profile has its own data (bookings, decisions, budgets, plans, backup password). The demo profile is filled with test data relative to the day it was made; “Reset demo data” makes it current again. Use it to try things out, or to describe a problem so it can be reproduced. Your own data is never touched.'))
   if (i === undefined) return
@@ -224,15 +225,15 @@ export async function profilesDialog() {
 
 async function profileOptions(p: Profile, active: boolean) {
   const acts: [string, () => Promise<void>][] = []
-  if (!active) acts.push([T`Switch to ${p.name}`, () => switchProfile(p)])
-  acts.push([T('Rename…'), async () => { const n = await askText(T('Rename'), T('Name'), p.name); if (n) { Profiles.update({ ...p, name: n }); notify() } }])
+  if (!active) acts.push([T`Switch to ${profileLabel(p)}`, () => switchProfile(p)])
+  acts.push([T('Rename…'), async () => { const n = await askText(T('Rename'), T('Name'), profileLabel(p)); if (n) { Profiles.update({ ...p, name: n }); notify() } }])
   if (p.demo) acts.push([T('Reset demo data to today'), () => resetDemo(p)])
   if (p.id !== MAIN) acts.push([T('Delete…'), async () => {
-    if (!(await confirmDialog(T`Delete the profile ${p.name}?`, T('All its data is deleted from this device.'), T('Delete'), true))) return
+    if (!(await confirmDialog(T`Delete the profile ${profileLabel(p)}?`, T('All its data is deleted from this device.'), T('Delete'), true))) return
     if (active) await switchProfile(Profiles.list().find((x) => x.id === MAIN)!, async () => { await Profiles.remove(p.id) })
     else { await Profiles.remove(p.id); notify() }
   }])
-  const i = await choose(p.name, acts.map((a) => a[0]))
+  const i = await choose(profileLabel(p), acts.map((a) => a[0]))
   if (i !== undefined) await acts[i][1]()
 }
 
@@ -274,18 +275,18 @@ export async function accountsDialog() {
   if (!accs.length) return message(T('Accounts'), T('No accounts yet. Import a bank export first.'))
   const sourceOf = new Map<string, Source>()
   for (const src of s.fc.sources) for (const a of src.accounts) sourceOf.set(a.id, src)
-  const items = accs.map((a) => { const src = sourceOf.get(a.id); return T`${a.name}\n${a.balance !== null ? money(a.balance) : T('no balance')}${a.manualBalance ? T` · set by you ${date(a.balanceDate)}` : ''} · ${src?.name ?? '?'} data as of ${date(src?.asOf)}${!a.include ? T(' · not counted') : ''}${a.currency !== 'EUR' ? ` · ${a.currency}` : ''}` })
+  const items = accs.map((a) => { const src = sourceOf.get(a.id); return `${accountLabel(a)}\n${a.balance !== null ? money(a.balance) : T('no balance')}${a.manualBalance ? T` · set by you ${date(a.balanceDate)}` : ''}${src ? T` · ${src.name} data as of ${date(src.asOf)}` : ''}${!a.include ? T(' · not counted') : ''}${a.currency !== 'EUR' ? ` · ${a.currency}` : ''}` })
   const i = await choose(T('Accounts & balances'), items)
   if (i !== undefined) await accountOptions(accs[i])
 }
 
 export async function accountOptions(a: Account) {
-  const i = await choose(a.name, [T('Set today\'s balance'), a.include ? T('Don\'t count in Spielraum') : T('Count in Spielraum'), T('Rename'), T('Delete account and its bookings')])
+  const i = await choose(accountLabel(a), [T('Set today\'s balance'), a.include ? T('Don\'t count in Spielraum') : T('Count in Spielraum'), T('Rename'), T('Delete account and its bookings')])
   if (i === undefined) return
-  if (i === 0) { const c = await askAmount(T('Balance today'), a.balance, T`Current balance of ${a.name} (negative with a minus). Payments expected before today are then assumed to be in it.`); if (typeof c === 'number') await write(() => A.store.saveAccount({ ...a, balance: c, balanceDate: appToday(), manualBalance: true })) }
+  if (i === 0) { const c = await askAmount(T('Balance today'), a.balance, T`Current balance of ${accountLabel(a)} (negative with a minus). Payments expected before today are then assumed to be in it.`); if (typeof c === 'number') await write(() => A.store.saveAccount({ ...a, balance: c, balanceDate: appToday(), manualBalance: true })) }
   else if (i === 1) await write(() => A.store.saveAccount({ ...a, include: !a.include }))
-  else if (i === 2) { const n = await askText(T('Rename'), T('Name'), a.name); if (n) await write(() => A.store.saveAccount({ ...a, name: n })) }
-  else if (await confirmDialog(T`Delete ${a.name}?`, T('Its bookings are removed from Spielraum. You can import them again later.'), T('Delete'), true)) await write(() => A.store.deleteAccount(a.id))
+  else if (i === 2) { const n = await askText(T('Rename'), T('Name'), accountLabel(a)); if (n) await write(() => A.store.saveAccount({ ...a, name: n })) }
+  else if (await confirmDialog(T`Delete ${accountLabel(a)}?`, T('Its bookings are removed from Spielraum. You can import them again later.'), T('Delete'), true)) await write(() => A.store.deleteAccount(a.id))
 }
 
 // ---------------------------------------------------------------- recurring: skip, by hand
@@ -294,7 +295,7 @@ export function skipDue(s: State, d: Due, skip: boolean) {
   const next = skip ? [...new Set([...cur, d.date])] : cur.filter((x) => x !== d.date)
   const go = () => write(() => A.store.setSetting(`skip:${d.item.id}`, next.sort().join(',') || null))
   if (!skip) return go()
-  confirmDialog(T`${d.item.name}: skipped on ${date(d.date)}?`, T('This payment will not come for this date; it is no longer counted. Later dates are still expected. If it was booked under another name, open the item and use “＋ Add a missing booking” instead.'), T('Skipped')).then((ok) => { if (ok) go() })
+  confirmDialog(T`${d.item.name}: skipped on ${date(d.date)}?`, T('This payment will not come for this date; it is no longer counted. Later dates are still expected. If it was booked under another name, open the item and use “＋ Add a missing booking” instead.'), T('Skip')).then((ok) => { if (ok) go() })
 }
 
 export const pickPeriod = async (): Promise<PeriodName | undefined> => {
@@ -322,11 +323,11 @@ export async function recurringForm(s: State) {
   const r = await form(T('Recurring payment without a booking'), [
     { key: 'name', label: T('Name, e.g. Rent new flat') }, { key: 'hint', label: T('Name in the booking (to find it later), e.g. Wohnbau') },
     { key: 'amount', label: T('Amount (€)'), type: 'number' },
-    { key: 'kind', label: T('Kind'), type: 'select', value: 'out', options: [['out', T('Payment')], ['in', T('Income')]] },
+    { key: 'kind', label: T('Kind'), type: 'select', value: 'out', options: [['out', T('Payment')], ['in', T('Money in')]] },
     { key: 'per', label: T('How often'), type: 'select', value: 'MONTHLY', options: PERIODS.map((p) => [p.name, TR(p.label)]) },
     { key: 'first', label: T('First date'), type: 'date', value: first },
     { key: 'cat', label: T('Category'), type: 'select', value: OTHER, options: Categories.all.map((c) => [c.id, Categories.name(c.id)]) },
-    { key: 'acc', label: T('Account'), type: 'select', value: defAcc, options: [...accounts.map((a) => [a.id, a.name] as [string, string]), [CASH, T('Cash')]] },
+    { key: 'acc', label: T('Account'), type: 'select', value: defAcc, options: [...accounts.filter((a) => a.id !== CASH).map((a) => [a.id, accountLabel(a)] as [string, string]), [CASH, T('Cash')]] },
   ], { ok: T('Save'), validate: (v) => ((v.name as string).trim() === '' || !Text.cents(v.amount as string) ? T('Please enter a name and an amount.') : null) })
   if (!r || !('name' in r)) return
   const a = abs(Text.cents(r.amount as string)!)
@@ -343,7 +344,7 @@ export async function manualBookingForm(s: State, existing?: Tx) {
     { key: 'date', label: T('Date'), type: 'date', value: existing?.date ?? s.today },
     { key: 'purpose', label: T('Note (optional)'), value: existing?.purpose ?? '' },
     { key: 'cat', label: T('Category'), type: 'select', value: existing?.categoryOverride ?? '', options: [['', T('Automatic')], ...Categories.all.map((c) => [c.id, Categories.name(c.id)] as [string, string])] },
-    { key: 'acc', label: T('Account'), type: 'select', value: existing?.account ?? CASH, options: accounts.map((a) => [a.id, a.name]) },
+    { key: 'acc', label: T('Account'), type: 'select', value: existing?.account ?? CASH, options: accounts.map((a) => [a.id, accountLabel(a)]) },
   ], { ok: T('Save'), text: T('On a bank account: for a booking that is not in the export yet; when an import contains it, Spielraum offers to replace yours. Cash: the cash withdrawal itself already counts as spending (category Cash). A date in the future makes it an expected entry (in the forecast on its date, not in today\'s balance).'),
     validate: (v) => ((v.who as string).trim() === '' || !Text.cents(v.amount as string) ? T('Please enter who / where and an amount.') : null) })
   if (!r || !('who' in r)) return
@@ -365,7 +366,7 @@ export async function manualBookingForm(s: State, existing?: Tx) {
 }
 
 // ---------------------------------------------------------------- categories
-export const catOptions = (withAuto = false, extra: [string, string][] = []): [string, string][] => [...(withAuto ? [['', T('↺ Automatic')] as [string, string]] : []), ...extra, ...Categories.all.map((c) => [c.id, `${c.icon} ${c.name}`] as [string, string])]
+export const catOptions = (withAuto = false, extra: [string, string][] = []): [string, string][] => [...(withAuto ? [['', T('↺ Automatic')] as [string, string]] : []), ...extra, ...Categories.all.map((c) => [c.id, Categories.name(c.id)] as [string, string])]
 
 /** pick a category; null = "Automatic" (only when [withAuto]) */
 export async function pickCategory(title: string, withAuto: boolean): Promise<string | null | undefined> {
@@ -470,7 +471,7 @@ function PatternBody(p: { s: State; category: string; init: string; initSign: nu
         <div class="sub big">{T`Bookings whose counterparty, purpose or type match this pattern get ${Categories.name(p.category)} — also future ones. Ignores case; “.*” = anything in between, “a|b” = a or b; umlauts can be written as ae / oe / ue.`}</div>
         <input id="pattern-input" type="text" value={pat} onInput={(e) => setPat((e.target as HTMLInputElement).value)} style="margin-top:8px" />
         <div style="margin:8px 0"><Chip onClick={() => setSign(sign === -1 ? 1 : sign === 1 ? 0 : -1)}>{sign === -1 ? T('Payments only ⇄') : sign === 1 ? T('Incoming only ⇄') : T('Both directions ⇄')}</Chip></div>
-        <div class={err ? 'red' : ''} id="pattern-preview" style="white-space:pre-wrap">{err ? T`Invalid pattern: ${err}` : T`${hits.length} booking${hits.length === 1 ? '' : 's'} match${hits.length ? ':\n' : ''}${hits.slice(0, 6).map((t) => `${day(t.date)}  ${Keys.display(t).slice(0, 22)}  ${money(t.amount, true)}`).join('\n')}${hits.length > 6 ? '\n…' : ''}`}</div>
+        <div class={err ? 'red' : ''} id="pattern-preview" style="white-space:pre-wrap">{err ? patternError(err) : T`${hits.length} booking${hits.length === 1 ? '' : 's'} match${hits.length ? ':\n' : ''}${hits.slice(0, 6).map((t) => `${day(t.date)}  ${Keys.display(t).slice(0, 22)}  ${money(t.amount, true)}`).join('\n')}${hits.length > 6 ? '\n…' : ''}`}</div>
       </div>
       <div class="btns">{p.existing && <button onClick={() => p.close('delete')}>{T('Delete')}</button>}<span class="sp" /><button onClick={() => p.close()}>{T('Cancel')}</button>
         <button id="dlg-ok" onClick={() => { if (Patterns.error(pat)) return; p.close({ p: pat.trim(), sign }) }}>{T('Save')}</button></div>
@@ -478,11 +479,23 @@ function PatternBody(p: { s: State; category: string; init: string; initSign: nu
   )
 }
 
+/** what is wrong with a pattern, in the user's language (the browser's message is English) */
+function patternError(err: string): string {
+  if (err === 'empty') return T('Please enter a pattern.')
+  const hint = /unterminated group|unterminated parenthetical|missing \)/i.test(err) ? T('a “(” is not closed')
+    : /unmatched|parenthes/i.test(err) ? T('a “)” without “(”')
+    : /nothing to repeat/i.test(err) ? T('nothing before “*”, “+” or “?”')
+    : /character class|missing \]/i.test(err) ? T('a “[” is not closed')
+    : /at end of pattern/i.test(err) ? T('“\\” at the end')
+    : null
+  return hint ? T`Invalid pattern: ${hint}` : T('Invalid pattern')
+}
+
 export async function textRulesDialog() {
   const s = A.s; if (!s) return
   const rules = s.cat.patterns
   if (!rules.length) return message(T('Text rules'), T('No text rules yet. Change a booking\'s category and choose “All similar bookings” to create one.'))
-  const items = rules.map((r) => T`“${r.pattern}”\n→ ${Categories.name(r.category)} · ${r.sign === -1 ? T('payments') : r.sign === 1 ? T('incoming') : T('both')} · ${s.txs.filter((t) => patternMatches(r, t)).length} bookings`)
+  const items = rules.map((r) => { const n = s.txs.filter((t) => patternMatches(r, t)).length; return T`“${r.pattern}”\n→ ${Categories.name(r.category)} · ${r.sign === -1 ? T('payments') : r.sign === 1 ? T('incoming') : T('both')} · ${n} booking${n === 1 ? '' : 's'}` })
   const i = await choose(T('Text rules (first match wins)'), items)
   if (i !== undefined) await patternDialog(s, rules[i].category, null, rules[i])
 }
@@ -566,7 +579,7 @@ export function planStatusText(ps: PlanState, today: D): string {
   const st = ps.plan.closed !== null && !ps.plan.done ? 'closed short' : ps.plan.done ? 'done' : (p.matched.length > 0 && abs(received) * 100 < abs(p.amount) * 95) ? 'partly received' : ps.txs.length > 0 ? 'matched' : p.date < today ? 'overdue' : 'open'
   switch (st) {
     case 'closed short': return T`closed · ${money(abs(received))} of ${money(abs(p.amount))} came`
-    case 'done': return 'done'
+    case 'done': return T('done')
     case 'partly received': return T`${money(abs(received))} of ${money(abs(p.amount))} ${isRefund(p) || p.amount > 0 ? T('received') : T('booked')} · ${money(abs(psRemaining(ps)))} open`
     case 'matched': return ps.txs.length === 1 ? T`booked ${date(ps.txs[0].date)} · ${money(ps.txs[0].amount, true)}` : T`${ps.txs.length} bookings · ${money(received, true)}`
     case 'overdue': return isRefund(p) ? T`expected back by ${date(p.date)} — overdue` : T`overdue since ${date(p.date)} — not in the data yet`
@@ -582,9 +595,9 @@ export async function planForm(existing: Planned | null) {
     { key: 'name', label: T('What, e.g. Bike'), value: existing?.name ?? '' },
     { key: 'amount', label: T('Amount (€)'), type: 'number', value: existing ? eurosInput(abs(existing.amount)) : '' },
     { key: 'kind', label: T('Kind'), type: 'select', value: (existing?.amount ?? -1) > 0 ? 'in' : 'out', options: [['out', T('Payment')], ['in', T('Expected income')]] },
-    { key: 'date', label: 'By', type: 'date', value: existing?.date ?? plusMonths(s.today, 1) },
+    { key: 'date', label: T('Due on'), type: 'date', value: existing?.date ?? plusMonths(s.today, 1) },
     { key: 'cat', label: T('Category'), type: 'select', value: existing?.category ?? OTHER, options: catOptions() },
-    { key: 'acc', label: T('Expected on account'), type: 'select', value: existing?.account ?? '', options: [['', T('Any account')], ...accs.map((a) => [a.id, a.name] as [string, string])] },
+    { key: 'acc', label: T('Expected on account'), type: 'select', value: existing?.account ?? '', options: [['', T('Any account')], ...accs.map((a) => [a.id, accountLabel(a)] as [string, string])] },
     { key: 'save', label: T('Save up for it (set aside a share every day until the date) — payments only'), type: 'checkbox', value: existing?.saveUp ?? false },
     { key: 'aside', label: T('Put the money aside when it arrives (gift, bonus …) — income only, see Set aside'), type: 'checkbox', value: existing?.setAside ?? false },
     { key: 'hint', label: T('Shop / name in the booking (optional, for matching)'), value: existing?.hint ?? '' },
@@ -629,7 +642,7 @@ export async function assetForm(existing: Asset | null) {
   const r = await form(existing ? T`Edit ${existing.name}` : T('Add investment or savings'), [
     { key: 'name', label: T('Name, e.g. Scalable portfolio'), value: existing?.name ?? '' },
     { key: 'value', label: T('Current value (€), e.g. 8400'), type: 'number', value: existing ? eurosInput(existing.value) : '' },
-    { key: 'kind', label: T('Available …'), type: 'select', value: existing?.kind ?? 'SECURITIES', options: kinds.map((k) => [k, `${TR(ASSET_LABEL[k])} — ${TR(ASSET_HINT[k])}`]) },
+    { key: 'kind', label: T('Available …'), type: 'select', value: existing?.kind ?? 'SECURITIES', options: kinds.map((k) => [k, T`${TR(ASSET_LABEL[k])} — ${TR(ASSET_HINT[k])}`]) },
     { key: 'note', label: T('Note (optional), e.g. Tagesgeld 2.5 %'), value: existing?.note ?? '' },
   ], { ok: T('Save'), validate: (v) => ((v.name as string).trim() === '' || Text.cents(v.value as string) === null ? T('Please enter a name and a value.') : null) })
   if (!r || !('name' in r)) return
@@ -659,7 +672,7 @@ export async function importAiAnswer(prefill?: string) {
   const s = A.s; if (!s) return
   const items = new Map(reviewItems(s.txs, s.cat.of).map((i) => [i.id, i]))
   let ans
-  try { ans = parseReview(text!, items, new Set(Categories.all.map((c) => c.id))) } catch (e) { return message(T('Import AI answer'), T`The answer could not be read: ${(e as Error).message}`) }
+  try { ans = parseReview(text!, items, new Set(Categories.all.map((c) => c.id))) } catch (e) { return message(T('Import AI answer'), T`The answer could not be read: ${TR((e as Error).message)}`) }
   if (!Object.keys(ans.assignments).length) return message(T('Import AI answer'), T('No usable assignments.') + ans.problems.slice(0, 5).map((p) => '\n' + TR(p)).join(''))
   const byKey = new Map([...items.values()].map((i) => [i.key, i]))
   const newNames = new Map(ans.newCategories.map((c) => [c.id, `${c.icon} ${c.name}`]))
@@ -676,7 +689,7 @@ export async function importAiAnswer(prefill?: string) {
 
 export async function linksHelp() {
   const r = await showDialog<string>((close) => <Dialog title={T('Links for AI assistants')} buttons={<><button onClick={() => close(undefined)}>{T('Close')}</button><button onClick={() => close('copy')}>{T('Copy format')}</button></>}>
-    {LINK_FORMAT + T('\n\nOpen such a link in this app (the address bar of the installed app, or paste text with links via ⋮ → Add from a link), and you always see what will be added first. In the PWA the links look like https://<this site>/#add=spielraum%3A%2F%2Fplan%3F… — or use the “spielraum://” text as it is.')}</Dialog>)
+    {T('Give this description to your AI assistant:\n\n') + LINK_FORMAT + T('\n\nOpen such a link in this app (the address bar of the installed app, or paste text with links via ⋮ → Add from a link), and you always see what will be added first. In the PWA the links look like https://<this site>/#add=spielraum%3A%2F%2Fplan%3F… — or use the “spielraum://” text as it is.')}</Dialog>)
   if (r === 'copy') { try { await navigator.clipboard.writeText(LINK_FORMAT); toast(T('Copied')) } catch { /* ignore */ } }
 }
 export async function pasteLinks() {
@@ -690,7 +703,7 @@ export async function confirmLinks(text: string) {
   const msg = r.actions.map((a) => '• ' + TR(a.summary)).join('\n') + (r.warnings.length ? '\n\n' + r.warnings.map(TR).join('\n') : '') + (r.errors.length ? T('\n\nNot added:\n') + r.errors.map(TR).join('\n') : '')
   if (!r.actions.length) return message(T('Spielraum link'), T('Nothing to add.\n\n') + msg.trim())
   const profiles = Profiles.list()
-  if (!(await confirmDialog(profiles.length > 1 ? T`Add to “${Profiles.active().name}”?` : T('Add from the link?'), msg.trim(), r.actions.length === 1 ? T('Add') : T`Add all ${r.actions.length}`))) return
+  if (!(await confirmDialog(profiles.length > 1 ? T`Add to “${profileLabel(Profiles.active())}”?` : T('Add from the link?'), msg.trim(), r.actions.length === 1 ? T('Add') : T`Add all ${r.actions.length}`))) return
   await write(async () => {
     for (const a of r.actions) {
       if (a.kind === 'plan') await A.store.savePlan(a.plan)
@@ -756,7 +769,7 @@ export async function backupFolderDialog() {
   if (!AB.supported()) return message(T('Backup folder'), T('This browser cannot write into a folder of your choice (Chrome and Edge can). Use ⋮ → Back up data to download a backup file.'))
   let h = await AB.folder()
   const perm = await AB.permission(h)
-  const choice = await choose(T('Automatic backup into a folder'), [h ? T`Folder: ${h.name} (${perm === 'granted' ? 'allowed' : T('needs your permission')})` : T('Choose a folder…'), ...(h ? [T('Back up now'), T('Stop using this folder')] : [])],
+  const choice = await choose(T('Automatic backup into a folder'), [h ? T`Folder: ${h.name} (${perm === 'granted' ? T('allowed') : T('needs your permission')})` : T('Choose a folder…'), ...(h ? [T('Back up now'), T('Stop using this folder')] : [])],
     { text: T('The app saves an encrypted backup into this folder once a day (after an import and when it starts), and keeps the last 10 days. Put the folder in a synced place (e.g. a cloud drive) to have an off-device copy. Needs a backup password (⋮ → Back up data).') })
   if (choice === undefined) return
   if (choice === 0) {
@@ -767,6 +780,7 @@ export async function backupFolderDialog() {
   }
   if (!s.settings[K.BACKUP_PW]) { if (!(await askNewPassword())) return }
   if (choice === 2) { await AB.forgetFolder(); toast(T('Folder forgotten')); notify(); return }
+  if (activeProfile().demo) { toast(T('There are no automatic backups in the demo profile.')); return }
   const ok = await autoBackup(true)
   toast(ok ? T`Backup saved in ${h!.name}` : T('Backup could not be written'))
 }
@@ -807,9 +821,9 @@ export async function languageDialog() {
 declare const __APP_VERSION__: string
 export async function about() {
   const v = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.6'
-  const persisted = (await navigator.storage?.persisted?.().catch(() => false)) ? 'yes' : T('not (yet) — install the app to your home screen / desktop to keep it safe')
+  const persisted = (await navigator.storage?.persisted?.().catch(() => false)) ? T('yes') : T('not (yet) — install the app to your home screen / desktop to keep it safe')
   let usage = ''
-  try { const e = await navigator.storage.estimate(); usage = T`\nStorage used: ${((e.usage ?? 0) / 1048576).toFixed(1)} MB of ${((e.quota ?? 0) / 1048576).toFixed(0)} MB` } catch { /* ignore */ }
+  try { const e = await navigator.storage.estimate(); usage = T`\nStorage used: ${num((e.usage ?? 0) / 1048576, 1)} MB of ${num((e.quota ?? 0) / 1048576)} MB` } catch { /* ignore */ }
   await message(T`Spielraum ${v} (web)`, T`Tracks your fixed costs and shows how much you can still spend in this cycle.\n\nAll data stays in this browser (IndexedDB on this device). Nothing is sent anywhere: the app has no server. Data comes only from bank exports you import (Volksbank CSV, Revolut CSV, CAMT XML).\n\nStorage is protected from automatic clean-up: ${persisted}.${usage}\n\nBackups: ⋮ → Back up data (password-protected ZIP, the same format as the Android app). Make one regularly — a browser can lose its data (cleared site data, a lost device).`)
 }
 

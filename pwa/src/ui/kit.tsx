@@ -150,6 +150,8 @@ export const askText = async (title: string, label: string, value = '', ok = 'OK
 let toastTimer: number | undefined
 const toastSubs = new Set<(m: string | null) => void>()
 export function toast(msg: string) { toastSubs.forEach((f) => f(msg)); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => toastSubs.forEach((f) => f(null)), 3500) }
+/** hides the toast now (e.g. when what it announced is done) */
+export function hideToast() { clearTimeout(toastTimer); toastSubs.forEach((f) => f(null)) }
 export function ToastHost() {
   const [m, setM] = useState<string | null>(null)
   useEffect(() => { toastSubs.add(setM); return () => { toastSubs.delete(setM) } }, [])
@@ -222,6 +224,21 @@ export function LineChart(p: { points: [D, number][]; color?: string; dots?: boo
   const s = sel !== null ? pts[sel] : null
   const byDate = new Map(pts)
   const marks = (p.markers ?? []).filter((m) => epoch(m.date) >= t0 && epoch(m.date) <= t1).sort((a, b) => (a.date < b.date ? -1 : 1))
+  // marker labels: 8, 19 or 30 above the dot, the first that does not overlap a label drawn before; no room: only the dot
+  const MFS = 10.5
+  const placed: { x0: number; x1: number; y: number }[] = []
+  const markerLabels = marks.map((m) => {
+    const v = byDate.get(m.date) ?? pts.reduce((a, b) => (Math.abs(epoch(b[0]) - epoch(m.date)) < Math.abs(epoch(a[0]) - epoch(m.date)) ? b : a))[1]
+    const mx = x(epoch(m.date)), my = y(v)
+    const text = m.label.length > 14 ? m.label.slice(0, 13) + '…' : m.label
+    const anchor = mx < W * 0.2 ? 'start' : mx > W * 0.8 ? 'end' : 'middle'
+    const w = text.length * MFS * 0.58
+    const x0 = anchor === 'start' ? mx : anchor === 'end' ? mx - w : mx - w / 2
+    const box = [0, 1, 2].map((r) => ({ x0, x1: x0 + w, y: Math.max(top + 2, my - (8 + r * 11)) }))
+      .find((b) => !placed.some((o) => b.x0 < o.x1 + 4 && o.x0 < b.x1 + 4 && Math.abs(b.y - o.y) < MFS + 1))
+    if (box) placed.push(box)
+    return { mx, my, text, anchor, ly: box?.y ?? null }
+  })
   return (
     <svg class="chart" id={p.id} viewBox={`0 0 ${W} ${H}`} onMouseMove={onMove} onMouseLeave={() => setSel(null)} onTouchStart={onMove} onTouchMove={onMove} onTouchEnd={() => setSel(null)}>
       <line x1={left} x2={right} y1={bottom} y2={bottom} stroke="var(--line)" />
@@ -230,13 +247,9 @@ export function LineChart(p: { points: [D, number][]; color?: string; dots?: boo
       {p.dots !== false && pts.length <= 60 && pts.map(([d, v]) => <circle cx={x(epoch(d))} cy={y(v)} r="3.2" fill={color} />)}
       {p.today && epoch(p.today) >= t0 && epoch(p.today) <= t1 && <g>
         <line x1={x(epoch(p.today))} x2={x(epoch(p.today))} y1={top} y2={bottom} stroke="var(--sub)" stroke-dasharray="3 3" />
-        <text x={x(epoch(p.today))} y={bottom + 12} text-anchor="middle" font-size="10" fill="var(--sub)">today</text></g>}
-      {marks.map((m, i) => {
-        const v = byDate.get(m.date) ?? pts.reduce((a, b) => (Math.abs(epoch(b[0]) - epoch(m.date)) < Math.abs(epoch(a[0]) - epoch(m.date)) ? b : a))[1]
-        const mx = x(epoch(m.date)), my = y(v)
-        const anchor = mx < W * 0.2 ? 'start' : mx > W * 0.8 ? 'end' : 'middle'
-        return <g><circle cx={mx} cy={my} r="4.5" fill="#E0A100" /><text x={mx} y={Math.max(top + 2, my - (8 + (i % 2) * 11))} text-anchor={anchor} font-size="10.5" fill="var(--text)">{m.label.length > 14 ? m.label.slice(0, 13) + '…' : m.label}</text></g>
-      })}
+        <text x={x(epoch(p.today))} y={bottom + 12} text-anchor="middle" font-size="10" fill="var(--sub)">{T('today')}</text></g>}
+      {markerLabels.map((m) => <g class="marker"><circle cx={m.mx} cy={m.my} r="4.5" fill="#E0A100" />
+        {m.ly !== null && <text x={m.mx} y={m.ly} text-anchor={m.anchor} font-size={MFS} fill="var(--text)">{m.text}</text>}</g>)}
       <text x={left} y={H - 5} font-size="11" fill="var(--sub)">{fmtDate(pts[0][0])}</text>
       <text x={right} y={H - 5} font-size="11" fill="var(--sub)" text-anchor="end">{fmtDate(pts[pts.length - 1][0])}</text>
       {s ? <g>
@@ -267,7 +280,7 @@ export function BarChart(p: { bars: Bar[]; limit?: number | null }) {
           {base > 0 && <rect x={x0} y={y(base)} width={w} height={bottom - y(base)} rx="3" fill="var(--sub)" opacity={b.current ? 0.35 : 0.6} />}
           {b.value > 0 && <rect x={x0} y={y(base + b.value)} width={w} height={y(base) - y(base + b.value)} rx="3" fill={over ? 'var(--red)' : 'var(--green)'} opacity={b.current ? 0.55 : 1} />}
           <text x={x0 + w / 2} y={H - 4} text-anchor="middle" font-size="10.5" fill="var(--sub)">{b.label}</text>
-          <text x={x0 + w / 2} y={y(total(b)) - 3} text-anchor="middle" font-size="10" fill="var(--text)">{moneyShort(total(b)).replace(' €', '€')}</text>
+          <text x={x0 + w / 2} y={y(total(b)) - 3} text-anchor="middle" font-size="10" fill="var(--text)">{moneyShort(total(b))}</text>
         </g>
       })}
       {p.limit != null && <line x1="0" x2={W} y1={y(p.limit)} y2={y(p.limit)} stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="6 4" />}
