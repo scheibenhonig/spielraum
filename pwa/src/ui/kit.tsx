@@ -183,6 +183,9 @@ export function Ring(p: { free: number; income: number }) {
   let fs = size * 0.13
   const txt = money(p.free)
   while (txt.length * fs * 0.55 > r * 1.6 && fs > 10) fs -= 1
+  // line below the amount: fit it into the inner circle at its height (German is longer than English)
+  const sub = T`of ${money(p.income)} income`, subY = size * 0.155
+  const subW = 2 * Math.sqrt((r - stroke / 2 - 2) ** 2 - subY ** 2)
   return (
     <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={T`Spielraum ${txt}`}>
       <circle cx={c} cy={c} r={size / 2} fill="#1E3A8A" />
@@ -190,7 +193,7 @@ export function Ring(p: { free: number; income: number }) {
       {arc && <path d={arc} fill="none" stroke={p.free >= 0 ? '#4ADE80' : '#FF6B6B'} stroke-width={stroke} stroke-linecap="round" />}
       {p.income > 0 && <text x={c} y={c - size * 0.13 + size * 0.02} text-anchor="middle" font-size={size * 0.055} fill="#B9C7EE">{T`${Math.round(share * 100)} % of income`}</text>}
       <text x={c} y={c + fs * 0.2 + size * 0.01} text-anchor="middle" font-size={fs} font-weight="600" fill="#fff" id="ring-amount">{txt}</text>
-      <text x={c} y={c + size * 0.13 + size * 0.04} text-anchor="middle" font-size={Math.min(size * 0.055, (r * 1.75) / (T`of ${money(p.income)} income`.length * 0.52))} fill="#B9C7EE">{T`of ${money(p.income)} income`}</text>
+      <text x={c} y={c + subY} text-anchor="middle" font-size={Math.min(size * 0.055, subW / (sub.length * 0.52))} fill="#B9C7EE">{sub}</text>
     </svg>
   )
 }

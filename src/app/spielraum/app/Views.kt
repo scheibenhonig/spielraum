@@ -62,8 +62,13 @@ class RingView(ctx: Context) : View(ctx) {
         paint.typeface = Typeface.DEFAULT
         paint.textSize = size * 0.055f
         paint.color = 0xFFB9C7EE.toInt()
-        c.drawText(subtitle, cx, cy + size * 0.13f, paint)
         if (income > 0) c.drawText(L("{0} % of income", Math.round(share * 100)), cx, cy - size * 0.13f, paint)
+        // line below the amount: fit it into the inner circle at its height (German is longer than English)
+        val subY = size * 0.13f
+        val inner = r - stroke / 2f - 2f * d
+        val subW = 2f * kotlin.math.sqrt(inner * inner - subY * subY)
+        while (paint.measureText(subtitle) > subW && paint.textSize > 8f * d) paint.textSize -= 0.5f
+        c.drawText(subtitle, cx, cy + subY, paint)
     }
 }
 
