@@ -64,9 +64,10 @@ object Profiles {
         for ((name, bytes) in Demo.files(today)) store.addImport(Importers.read(bytes, name))
         val setup = Demo.setup(today, store.load().txs)
         for ((c, v) in setup.budgets) store.setBudget(c, v)
-        for (p in setup.plans) store.savePlan(p)
+        // the names of plans and the cash booking in the app's language (ids and amounts stay the same)
+        for (p in setup.plans) store.savePlan(p.copy(name = De.demoName(p.name)))
         if (setup.manual.isNotEmpty()) store.saveAccount(Manual.cashAccount())
-        for (t in setup.manual) store.addManualTx(t)
+        for (t in setup.manual) store.addManualTx(t.copy(counterparty = De.demoName(t.counterparty)))
         store.setSetting("demo_confirm", "1")
     }
 

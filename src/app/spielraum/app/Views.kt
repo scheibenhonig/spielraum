@@ -140,7 +140,7 @@ class LineChart(ctx: Context) : View(ctx) {
                 c.drawLine(tx, top, tx, bottom, paint)
                 paint.pathEffect = null
                 paint.style = Paint.Style.FILL; paint.textSize = 10 * d; paint.textAlign = Paint.Align.CENTER
-                c.drawText("today", tx, bottom + 12 * d, paint)
+                c.drawText(L("today"), tx, bottom + 12 * d, paint)
             }
         }
         // planned payments: an amber dot on the line and the name above it (alternating heights)
@@ -221,7 +221,7 @@ class BarChart(ctx: Context) : View(ctx) {
             paint.color = Ui.SUB; paint.textSize = 10.5f * d; paint.textAlign = Paint.Align.CENTER
             c.drawText(b.label, (x0 + x1) / 2, height - 4 * d, paint)
             paint.color = Ui.TEXT; paint.textSize = 10f * d
-            c.drawText(Ui.money(b.total).replace(",00", "").replace(" €", "€"), (x0 + x1) / 2, y(b.total) - 3 * d, paint)
+            c.drawText(Ui.money(b.total).replace(",00", "").replace(" €", "\u202F€"), (x0 + x1) / 2, y(b.total) - 3 * d, paint)
         }
         limit?.let { l ->
             paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * d; paint.color = Ui.ACCENT
@@ -375,7 +375,7 @@ class NetBarChart(ctx: Context) : View(ctx) {
             paint.color = Ui.SUB; paint.textSize = 10.5f * d
             c.drawText(labels.getOrElse(i) { "" }, (x0 + x1) / 2, height - 5 * d, paint)
             paint.color = Ui.TEXT; paint.textSize = 10f * d
-            val t = Ui.money(n.net).replace(",00", "").replace(" €", "€")
+            val t = Ui.money(n.net).replace(",00", "").replace(" €", "\u202F€")
             c.drawText(t, (x0 + x1) / 2, if (n.net >= 0) y - 3 * d else y + 12 * d, paint)
         }
         paint.style = Paint.Style.STROKE; paint.strokeWidth = 2 * d; paint.color = Ui.ACCENT

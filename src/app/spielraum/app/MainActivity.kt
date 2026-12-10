@@ -116,6 +116,12 @@ object Keys2 {
     const val LAST_AUTO_BACKUP = "last_auto_backup"
 }
 
+/** an account's name for display: the cash account keeps its stored English name "Cash" unless renamed */
+fun accountLabel(a: Account): String = if (a.id == Manual.CASH && a.name == "Cash") L("Cash") else a.name
+
+/** a profile's name for display: the main profile is stored as "My data" unless renamed */
+fun profileName(p: Profiles.Profile): String = if (p.id == Profiles.MAIN && p.name == "My data") L("My data") else p.name
+
 /** Everything computed from the database for one screen state. */
 class State(val data: Data, val settings: Map<String, String>, val cat: Categorizer, val recs: List<RecItem>, val fc: Forecast,
             /** average spending per month and category, recurring payments included (last 3 complete months) */
@@ -129,7 +135,7 @@ class State(val data: Data, val settings: Map<String, String>, val cat: Categori
             /** money put aside, plans to pay a deficit back, starts of the previous cycles (newest first) */
             val reserves: List<Reserve> = emptyList(), val deficitPlans: List<DeficitPlan> = emptyList(), val prevStarts: List<LocalDate> = emptyList()) {
     val txs: List<Tx> = data.txs.sortedWith(compareByDescending<Tx> { it.date }.thenByDescending { it.sortKey })
-    val accountName: Map<String, String> = data.accounts.associate { it.id to it.name }
+    val accountName: Map<String, String> = mapOf(Manual.CASH to L("Cash")) + data.accounts.associate { it.id to accountLabel(it) }
     /** booking id → the plan it fulfils, or the refund it is money back for, or the refund expected for it (outlay) */
     val planOf: Map<String, PlanState> by lazy {
         val m = HashMap<String, PlanState>()
@@ -443,7 +449,7 @@ class MainActivity : Activity() {
     private fun profilesDialog() {
         val list = Profiles.list(this)
         val act = Profiles.active(this)
-        val labels = list.map { (if (it.id == act.id) "● " else "○ ") + it.name + (if (it.demo) L("  (demo)") else "") } +
+        val labels = list.map { (if (it.id == act.id) "● " else "○ ") + profileName(it) + (if (it.demo && !it.name.contains("demo", ignoreCase = true)) L("  (demo)") else "") } +
             listOf(L("＋ New empty profile…"), L("＋ Demo profile (test data)"))
         AlertDialog.Builder(this).setTitle(L("Profiles"))
             .setItems(labels.toTypedArray()) { _, i ->
@@ -462,11 +468,11 @@ class MainActivity : Activity() {
 
     private fun profileOptions(p: Profiles.Profile, active: Boolean) {
         val acts = ArrayList<Pair<String, () -> Unit>>()
-        if (!active) acts.add(L("Switch to {0}", p.name) to { switchProfile(p) })
-        acts.add(L("Rename…") to { askText(L("Rename"), L("Name"), p.name) { n -> Profiles.update(this, p.copy(name = n)); render() } })
+        if (!active) acts.add(L("Switch to {0}", profileName(p)) to { switchProfile(p) })
+        acts.add(L("Rename…") to { askText(L("Rename"), L("Name"), profileName(p)) { n -> Profiles.update(this, p.copy(name = n)); render() } })
         if (p.demo) acts.add(L("Reset demo data to today") to { resetDemo(p) })
         if (p.id != Profiles.MAIN) acts.add(L("Delete…") to {
-            AlertDialog.Builder(this).setTitle(L("Delete the profile {0}?", p.name))
+            AlertDialog.Builder(this).setTitle(L("Delete the profile {0}?", profileName(p)))
                 .setMessage(L("All its data is deleted from this phone."))
                 .setPositiveButton(L("Delete")) { _, _ ->
                     val main = Profiles.list(this).first { it.id == Profiles.MAIN }
@@ -475,7 +481,7 @@ class MainActivity : Activity() {
                 }.setNegativeButton(L("Cancel"), null).show()
             Unit
         })
-        AlertDialog.Builder(this).setTitle(p.name).setItems(acts.map { it.first }.toTypedArray()) { _, i -> acts[i].second() }.show()
+        AlertDialog.Builder(this).setTitle(profileName(p)).setItems(acts.map { it.first }.toTypedArray()) { _, i -> acts[i].second() }.show()
     }
 
     private fun askText(title: String, hint: String, value: String, onOk: (String) -> Unit) {
@@ -553,7 +559,7 @@ class MainActivity : Activity() {
         if (r.actions.isEmpty()) { Ui.message(this, L("Spielraum link"), L("Nothing to add.\n\n") + msg.toString().trim()); return }
         val profiles = Profiles.list(this)
         AlertDialog.Builder(this)
-            .setTitle(if (profiles.size > 1) L("Add to “{0}”?", Profiles.active(this).name) else L("Add from the link?"))
+            .setTitle(if (profiles.size > 1) L("Add to “{0}”?", profileName(Profiles.active(this))) else L("Add from the link?"))
             .setMessage(msg.toString().trim())
             .setPositiveButton(if (r.actions.size == 1) L("Add") else L("Add all {0}", r.actions.size)) { _, _ ->
                 write {
@@ -577,8 +583,8 @@ class MainActivity : Activity() {
             try {
                 val s = AppLog.timed("compute") { State.compute(store) }
                 AppLog.i("state: ${s.data.txs.size} tx, ${s.data.accounts.size} accounts, ${s.recs.size} recurring (" +
-                    L("{0} confirmed), {1} budgets, ", s.recs.count { it.status == RecStatus.CONFIRMED }, s.data.budgets.size) +
-                    L("cycle {0} {1}..{2}, {3}", s.cycle.mode, s.cycle.start, s.cycle.end, Profiles.active(this).logLine))
+                    "${s.recs.count { it.status == RecStatus.CONFIRMED }} confirmed), ${s.data.budgets.size} budgets, " +
+                    "cycle ${s.cycle.mode} ${s.cycle.start}..${s.cycle.end}, ${Profiles.active(this).logLine}")
                 runOnUiThread {
                     st = s; render(); then?.invoke(s)
                     pendingLinks?.let { pendingLinks = null; confirmLinks(it) }
@@ -604,7 +610,7 @@ class MainActivity : Activity() {
     private fun render() {
         tabViews.forEachIndexed { i, t -> t.setTextColor(if (i == tab) ACCENT else SUB) }
         val profiles = Profiles.list(this)
-        titleView.text = if (profiles.size > 1) L("Spielraum · {0}", Profiles.active(this).name) else L("Spielraum")
+        titleView.text = if (profiles.size > 1) L("Spielraum · {0}", profileName(Profiles.active(this))) else L("Spielraum")
         addBtn.text = when (tab) { 0 -> L("＋ Plan"); 1 -> L("＋ Recurring"); 2 -> L("＋ Budget"); else -> L("＋ Booking") }
         (content.getChildAt(0) as? ScrollView)?.let { sv -> (sv.tag as? Int)?.let { scrollPos[it] = sv.scrollY } }
         content.removeAllViews()
@@ -708,7 +714,7 @@ class MainActivity : Activity() {
         hero.addView(text(L("Spielraum until {0}", day(fc.end)), 14f, SUB))
         hero.addView(RingView(this).apply { free = fc.free; income = fc.income; subtitle = L("of {0} income", money(fc.income)) },
             lp(ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(10), 0, dp(10)) })
-        hero.addView(text(if (fc.free > 0) L("≈ {0} per day for {1} days", money(fc.perDay), fc.daysLeft)
+        hero.addView(text(if (fc.free > 0) L("≈ {0} per day for {1} day{2}", money(fc.perDay), fc.daysLeft, if (fc.daysLeft == 1) "" else "s")
             else L("This cycle costs more than it brings in"), 15f, if (fc.free > 0) TEXT else RED, true))
         hero.addView(text(L("What you can still spend and end the cycle no poorer than you started it."), 12.5f, SUB).apply { setPadding(0, dp(6), 0, 0); gravity = Gravity.CENTER })
         clickable(hero) { Ui.message(this, L("The Spielraum"), EXPLAIN) }
@@ -1038,7 +1044,7 @@ class MainActivity : Activity() {
             val row = row(Categories.name(r.category), (if (over) L("{0} over", money(-r.result)) else L("{0} left", money(r.result))), if (over) RED else GREEN,
                 sub = L("spent {0} of {1} · tap to decide", money(r.spent), money(r.limit)))
             clickable(row) {
-                AlertDialog.Builder(this).setTitle("${Categories.name(r.category)}: ${if (over) "${money(-r.result)} over" else "${money(r.result)} left"}")
+                AlertDialog.Builder(this).setTitle("${Categories.name(r.category)}: ${if (over) L("{0} over", money(-r.result)) else L("{0} left", money(r.result))}")
                     .setItems(arrayOf(L("Carry into the next cycle"), L("Spread over the next 2 cycles"), L("Spread over the next 3 cycles"), L("Don't carry"))) { _, k ->
                         write {
                             store.setSetting(Carry.key(r.category, r.cycle.start), if (k == 3) Carry.value(0, 0) else Carry.value(r.result, k + 1))
@@ -1074,7 +1080,8 @@ class MainActivity : Activity() {
             c.addView(h)
             val over = b.spent > b.effLimit
             c.addView(progress(b.spent, b.effLimit, if (over) RED else if (b.spent * 100 > b.effLimit * 85) 0xFFE0A100.toInt() else GREEN))
-            if (b.carry != 0L) c.addView(text(L("{0} {1} {2} {3} from before", money(b.limit), if (b.carry < 0) "−" else "+", money(abs(b.carry)), if (b.carry < 0) "overrun" else L("left over")), 12.5f, ACCENT))
+            if (b.carry != 0L) c.addView(text(if (b.carry < 0) L("{0} − {1} overrun from before", money(b.limit), money(-b.carry))
+                else L("{0} + {1} left over from before", money(b.limit), money(b.carry)), 12.5f, ACCENT))
             val left = b.effLimit - b.spent
             var info = if (over) L("{0} over", money(-left)) else L("{0} left", money(left))
             if (b.fixedOpen > 0) info += L(" · {0} of it for recurring payments still due", money(b.fixedOpen))
@@ -1116,7 +1123,7 @@ class MainActivity : Activity() {
     private fun addBudget(s: State) {
         val cats = Categories.all.filter { it.id !in Categories.notSpending && it.id !in s.data.budgets }
         AlertDialog.Builder(this).setTitle(L("Budget for …"))
-            .setItems(cats.map { "${it.icon} ${it.name}" + (s.avg[it.id]?.let { v -> "   (Ø ${money(v)})" } ?: "") }.toTypedArray()) { _, i ->
+            .setItems(cats.map { Categories.name(it.id) + (s.avg[it.id]?.let { v -> "   (Ø ${money(v)})" } ?: "") }.toTypedArray()) { _, i ->
                 budgetDialog(s, cats[i].id)
             }.setNegativeButton(L("Cancel"), null).show()
     }
@@ -1290,7 +1297,7 @@ class MainActivity : Activity() {
                 }
             }
             adapter.notifyDataSetChanged()
-            summary.text = L("{0} bookings · sum {1}", adapter.items.size, money(adapter.items.sumOf { it.amount }, true))
+            summary.text = L("{0} booking{1} · sum {2}", adapter.items.size, if (adapter.items.size == 1) "" else "s", money(adapter.items.sumOf { it.amount }, true))
         }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(p0: CharSequence?, p1: Int, p2: Int, p3: Int) {}
@@ -1331,7 +1338,7 @@ class MainActivity : Activity() {
     /** [onPick] gets null for "Automatic" (only offered when [withAuto]); "New category…" creates one */
     private fun pickCategory(title: String, withAuto: Boolean, onPick: (String?) -> Unit) {
         val cats = Categories.all
-        val names = (if (withAuto) listOf(L("↺ Automatic")) else emptyList()) + cats.map { "${it.icon} ${it.name}" } + listOf(L("＋ New category…"))
+        val names = (if (withAuto) listOf(L("↺ Automatic")) else emptyList()) + cats.map { Categories.name(it.id) } + listOf(L("＋ New category…"))
         AlertDialog.Builder(this).setTitle(title).setItems(names.toTypedArray()) { _, i ->
             val k = i - if (withAuto) 1 else 0
             when {
@@ -1394,7 +1401,8 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- Spielraum treatment
 
-    private val treatHelp = L("Not in the Spielraum: e.g. a tax refund — it stays in your balance, but does not raise what you can spend.\n\n") +
+    /** a getter: the language is only known after I18n.init in onCreate */
+    private val treatHelp: String get() = L("Not in the Spielraum: e.g. a tax refund — it stays in your balance, but does not raise what you can spend.\n\n") +
         L("Money you lay out and get back (deposit, business trip, returned goods, friends paying their share): open the payment → ") +
         L("“Expect money back…”. The part that comes back stays out of the Spielraum, and so does the money when it comes.")
 
@@ -1428,7 +1436,7 @@ class MainActivity : Activity() {
         val cats = Categories.all
         val items = cats.map { c ->
             val tr = s.treat.byCategory[c.id]
-            "${c.icon} ${c.name}" + (tr?.takeIf { it != Treat.COUNT }?.let { "   ${it.short} ${L(it.label)}" } ?: "") +
+            Categories.name(c.id) + (tr?.takeIf { it != Treat.COUNT }?.let { "   ${it.short} ${L(it.label)}" } ?: "") +
                 (if (c.id.startsWith("c_")) L("   (yours)") else "")
         }
         AlertDialog.Builder(this).setTitle(L("Categories"))
@@ -1461,7 +1469,7 @@ class MainActivity : Activity() {
                     .setNegativeButton(L("Cancel"), null).show()
             })
         }
-        AlertDialog.Builder(this).setTitle("${c.icon} ${c.name}")
+        AlertDialog.Builder(this).setTitle(Categories.name(c.id))
             .setItems(actions.map { it.first }.toTypedArray()) { _, i -> actions[i].second() }
             .setNegativeButton(L("Help")) { _, _ -> Ui.message(this, L("In the Spielraum"), treatHelp) }
             .show()
@@ -1473,7 +1481,7 @@ class MainActivity : Activity() {
         val p = ps.plan
         return when (ps.status(today)) {
             PlanStatus.CLOSED -> L("closed · {0} of {1} came", money(abs(ps.received)), money(abs(p.amount)))
-            PlanStatus.DONE -> "done"
+            PlanStatus.DONE -> L("done")
             PlanStatus.PARTLY -> L("{0} of {1} {2} · {3} open", money(abs(ps.received)), money(abs(p.amount)), if (p.isRefund || p.amount > 0) L("received") else L("booked"), money(abs(ps.remaining)))
             PlanStatus.MATCHED -> if (ps.txs.size == 1) L("booked {0} · {1}", date(ps.tx!!.date), money(ps.tx!!.amount, true)) else L("{0} bookings · {1}", ps.txs.size, money(ps.received, true))
             PlanStatus.OVERDUE -> if (p.isRefund) L("expected back by {0} — overdue", date(p.date)) else L("overdue since {0} — not in the data yet", date(p.date))
@@ -1537,11 +1545,11 @@ class MainActivity : Activity() {
         val catChip = chip(Categories.name(category)) {}
         val accs = st?.data?.accounts.orEmpty().filter { it.currency == "EUR" }
         var account = existing?.account ?: ""
-        fun accName(id: String) = if (id.isEmpty()) L("Any account ▾") else (accs.firstOrNull { it.id == id }?.name ?: id) + " ▾"
+        fun accName(id: String) = if (id.isEmpty()) L("Any account ▾") else (accs.firstOrNull { it.id == id }?.let { accountLabel(it) } ?: id) + " ▾"
         val accChip = chip(accName(account)) {}
         clickable(accChip) {
             AlertDialog.Builder(this).setTitle(L("Expected on account"))
-                .setItems((listOf(L("Any account")) + accs.map { it.name }).toTypedArray()) { _, i -> account = if (i == 0) "" else accs[i - 1].id; accChip.text = accName(account) }.show()
+                .setItems((listOf(L("Any account")) + accs.map { accountLabel(it) }).toTypedArray()) { _, i -> account = if (i == 0) "" else accs[i - 1].id; accChip.text = accName(account) }.show()
         }
         val save = android.widget.CheckBox(this).apply {
             text = L("Save up for it (set aside a share every day until the date)")
@@ -1663,13 +1671,14 @@ class MainActivity : Activity() {
         val p = ps.plan
         val col = page(L("Match: {0}", p.name))
         val want = abs(if (ps.open && ps.remaining != 0L) ps.remaining else p.amount)
-        col.addView(text(L("Suggestions: {0} within 5 % of {1} around {2}. ", if (p.amount < 0) "payments" else L("money in"), money(want), date(p.date)) +
+        col.addView(text((if (p.amount < 0) L("Suggestions: payments within 5 % of {0} around {1}. ", money(want), date(p.date))
+            else L("Suggestions: money in within 5 % of {0} around {1}. ", money(want), date(p.date))) +
             L("Search to find any other booking. Several bookings can be matched (e.g. friends paying back one by one)."), 13f, SUB).apply { setPadding(dp(16), dp(4), dp(16), dp(4)) })
         val used = s.fc.plans.filter { it.plan.id != p.id }.flatMap { o -> o.txs.map { it.id } + o.plan.origin }.toSet()
         searchableTxList(col, s, L("Search name, purpose, amount"), L("No booking within 5 % — search for it."), { q ->
             if (q.isEmpty()) Plans.candidates(ps, s.txs, used)
             else s.txs.filter { t -> (t.amount < 0) == (p.amount < 0) && t.id != p.origin && t.id !in p.matched && Search.matches(t, q, Categories.name(s.cat.of(t))) }
-        }, { t -> date(t.date) + (s.planOf[t.id]?.let { L(" · now in {0}", it.plan.name) } ?: "") + " · " + t.purpose.take(40) }) { t ->
+        }, { t -> date(t.date) + (s.planOf[t.id]?.let { L(" · now in {0}", it.plan.name) } ?: "") + (t.purpose.takeIf { it.isNotBlank() }?.let { " · " + it.take(40) } ?: "") }) { t ->
             val keep = if (p.matched.isEmpty()) ps.txs.map { it.id } else p.matched
             pages.removeAt(pages.size - 1)
             write { store.savePlan(p.copy(matched = (keep + t.id).distinct(), skip = p.skip - t.id)); AppLog.i("plan: booking matched by hand") }
@@ -1684,7 +1693,7 @@ class MainActivity : Activity() {
             setText("%.2f".format(Locale.GERMANY, (existing?.amount ?: abs(t.amount)) / 100.0))
         }
         val quick = hbox().apply { setPadding(0, dp(4), 0, dp(4)) }
-        for ((label, share) in listOf("All" to 1.0, L("Half") to 0.5)) {
+        for ((label, share) in listOf(L("Full amount") to 1.0, L("Half") to 0.5)) {
             quick.addView(chip(label) { amount.setText("%.2f".format(Locale.GERMANY, abs(t.amount) * share / 100.0)) })
             quick.addView(View(this), lp(dp(8), 1))
         }
@@ -1906,7 +1915,7 @@ class MainActivity : Activity() {
             val t = card()
             t.addView(hbox().apply {
                 addView(text(L("Cycle"), 12f, SUB, true), lp(0, weight = 1f))
-                for (h in listOf("income", "spending", "result")) addView(text(h, 12f, SUB, true).apply { gravity = Gravity.END }, lp(dp(84)))
+                for (h in listOf(L("income"), L("spending"), L("result"))) addView(text(h, 12f, SUB, true).apply { gravity = Gravity.END }, lp(dp(84)))
             })
             for (n in nets) {
                 val r = hbox().apply { setPadding(0, dp(6), 0, dp(6)) }
@@ -2045,7 +2054,8 @@ class MainActivity : Activity() {
         fun update() {
             val p = input.text.toString()
             val err = Patterns.error(p)
-            if (err != null) { preview.text = L("Invalid pattern: {0}", err); preview.setTextColor(RED); return }
+            // the regex engine's message is English only: shown in English
+            if (err != null) { preview.text = L("Invalid pattern") + (if (I18n.de || p.isBlank()) "" else ": $err"); preview.setTextColor(RED); return }
             val rule = PatternRule("x", p, category, sign)
             val hits = s.txs.filter { rule.matches(it) }
             preview.setTextColor(TEXT)
@@ -2086,7 +2096,7 @@ class MainActivity : Activity() {
         }
         val items = rules.map { r ->
             val n = s.txs.count { r.matches(it) }
-            L("“{0}”\n→ {1} · {2} · {3} bookings", r.pattern, Categories.name(r.category), when (r.sign) { -1 -> "payments"; 1 -> "incoming"; else -> "both" }, n)
+            L("“{0}”\n→ {1} · {2} · {3} bookings", r.pattern, Categories.name(r.category), when (r.sign) { -1 -> L("payments"); 1 -> L("incoming"); else -> L("both") }, n)
         }
         AlertDialog.Builder(this).setTitle(L("Text rules (first match wins)"))
             .setItems(items.toTypedArray()) { _, i -> patternDialog(s, rules[i].category, null, rules[i]) }
@@ -2129,8 +2139,8 @@ class MainActivity : Activity() {
                 if (share == 0L) continue
                 val h = hbox()
                 h.addView(row(if (e.amount < 0) L("Overrun of {0}", monthName(e.from)) else L("Left over from {0}", monthName(e.from)), money(share, true), amountColor(share),
-                    sub = "${money(abs(e.amount))} ${if (e.amount < 0) L("over") else L("left")}" + (if (e.cycles > 1) L(" · part {0} of {1}", k, e.cycles) else "") +
-                        " · ${if (share < 0) "budget smaller, made up in the Spielraum" else "budget bigger, from that cycle"}"), lp(0, weight = 1f))
+                    sub = (if (e.amount < 0) L("{0} over", money(-e.amount)) else L("{0} left", money(e.amount))) + (if (e.cycles > 1) L(" · part {0} of {1}", k, e.cycles) else "") +
+                        " · " + (if (share < 0) L("budget smaller, made up in the Spielraum") else L("budget bigger, from that cycle"))), lp(0, weight = 1f))
                 h.addView(chip(L("Undo")) { write { store.setSetting(Carry.key(cat, e.from), Carry.value(0, 0)); AppLog.i("carry-over undone") } },
                     lp(ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(8), 0, 0, 0) })
                 c.addView(h)
@@ -2164,7 +2174,7 @@ class MainActivity : Activity() {
         val bars = past.filter { first != null && !it.end.isBefore(first) }.map { cy ->
             val sp = History.split(cy, cat, s.data.txs, s.recs, counted, s.cat::of, s.treat::of, part)
             BarChart.Bar(cy.start.month.getDisplayName(TextStyle.SHORT, I18n.locale), sp.variable, false, sp.fixed)
-        } + BarChart.Bar("now", spent, true, fixedNow)
+        } + BarChart.Bar(L("now"), spent, true, fixedNow)
         if (bars.size >= 2) {
             col.addView(section(L("Previous cycles")))
             val hc = card()
@@ -2260,7 +2270,7 @@ class MainActivity : Activity() {
         val items = Review.items(s.txs, s.cat::of).associateBy { it.id }
         val ans = try { Review.parse(text, items, Categories.all.map { it.id }.toSet()) } catch (e: Exception) {
             AppLog.w("AI answer not readable: ${e.message}")
-            Ui.message(this, L("Import AI answer"), L("The answer could not be read: {0}", e.message)); return
+            Ui.message(this, L("Import AI answer"), L("The answer could not be read: {0}", I18n.tr(e.message ?: ""))); return
         }
         AppLog.i("AI answer: ${ans.assignments.size} assignments, ${ans.newCategories.size} new categories, ${ans.problems.size} problems")
         if (ans.assignments.isEmpty()) { Ui.message(this, L("Import AI answer"), L("No usable assignments.") + ans.problems.take(5).joinToString("\n", "\n\n") { I18n.tr(it) }); return }
@@ -2376,7 +2386,7 @@ class MainActivity : Activity() {
             if (q.isEmpty()) s.txs.filter { t -> sameDir(t) && t.date.isAfter(since) && active.none { Recurring.matches(t, it) } }
                 .sortedWith(compareBy({ abs(abs(it.amount) - abs(r.effAmount)) }, { -it.date.toEpochDay() })).take(100)
             else s.txs.filter { t -> sameDir(t) && !Recurring.matches(t, r) && Search.matches(t, q, Categories.name(s.cat.of(t))) }
-        }, { t -> date(t.date) + (active.firstOrNull { it.id != r.id && Recurring.matches(t, it) }?.let { L(" · now part of {0}", it.name) } ?: "") + " · ${t.purpose.take(50)}" }) { t ->
+        }, { t -> date(t.date) + (active.firstOrNull { it.id != r.id && Recurring.matches(t, it) }?.let { L(" · now part of {0}", it.name) } ?: "") + (t.purpose.takeIf { it.isNotBlank() }?.let { " · " + it.take(50) } ?: "") }) { t ->
             write { store.setSetting("rlink:${t.id}", r.id); AppLog.i("booking linked to a recurring payment") }
         }
     }
@@ -2418,7 +2428,8 @@ class MainActivity : Activity() {
             col.addView(section("${L(kind.label)} · ${money(sum)}"))
             val c = card()
             for (a in accs) {
-                val r = row(a.name, a.balance?.let { money(it) } ?: "–", sub = L("bank account · {0} · {1}", if (a.include) L("in the Spielraum") else L("not in the Spielraum"), date(a.balanceDate)))
+                val inSr = if (a.include) L("in the Spielraum") else L("not in the Spielraum")
+                val r = row(accountLabel(a), a.balance?.let { money(it) } ?: "–", sub = if (a.id == Manual.CASH) inSr else L("bank account · {0} · {1}", inSr, date(a.balanceDate)))
                 clickable(r) { accountOptions(a) }
                 c.addView(r)
             }
@@ -2520,7 +2531,7 @@ class MainActivity : Activity() {
         val prof = Profiles.active(this)
         if (!prof.demo && (lastBackup == null || lastBackup.isBefore(fc.today.minusDays(7)))) add(L("🔒 Back up")) { backupDialog() }
         if (chips.childCount == 0) chips.addView(chip(L("All up to date ✓")) {}.apply { setTextColor(GREEN) })
-        if (prof.demo) { chips.addView(View(this), lp(dp(8), 1)); chips.addView(chip(L("🧪 Demo data of {0}", prof.demoDate)) { profilesDialog() }.apply { setTextColor(SUB) }) }
+        if (prof.demo) { chips.addView(View(this), lp(dp(8), 1)); chips.addView(chip(L("🧪 Demo data of {0}", runCatching { date(LocalDate.parse(prof.demoDate)) }.getOrDefault(prof.demoDate))) { profilesDialog() }.apply { setTextColor(SUB) }) }
         col.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
     }
 
@@ -2612,7 +2623,7 @@ class MainActivity : Activity() {
         val kind = chip("") {}; val per = chip("") {}; val dateC = chip("") {}; val catC = chip("") {}; val accC = chip("") {}
         fun show() {
             kind.text = if (income) L("Income ⇄") else L("Payment ⇄"); per.text = "${L(period.label)} ▾"; dateC.text = L("First {0}", date(first))
-            catC.text = Categories.name(category); accC.text = (accounts.firstOrNull { it.id == account }?.name ?: account) + " ▾"
+            catC.text = Categories.name(category); accC.text = (s.accountName[account] ?: account) + " ▾"
         }
         show()
         clickable(kind) { income = !income; show() }
@@ -2620,7 +2631,7 @@ class MainActivity : Activity() {
         clickable(dateC) { android.app.DatePickerDialog(this, { _, y, m, d -> first = LocalDate.of(y, m + 1, d); show() }, first.year, first.monthValue - 1, first.dayOfMonth).show() }
         clickable(catC) { pickCategory(L("Category"), false) { c -> if (c != null) { category = c; show() } } }
         clickable(accC) {
-            AlertDialog.Builder(this).setTitle(L("Account")).setItems(accounts.map { it.name }.toTypedArray()) { _, i -> account = accounts[i].id; show() }.show()
+            AlertDialog.Builder(this).setTitle(L("Account")).setItems(accounts.map { accountLabel(it) }.toTypedArray()) { _, i -> account = accounts[i].id; show() }.show()
         }
         box.addView(name); box.addView(hint); box.addView(amount)
         for (row in listOf(listOf(kind, per), listOf(dateC, catC), listOf(accC))) {
@@ -2655,13 +2666,13 @@ class MainActivity : Activity() {
         val kind = chip("") {}; val dateC = chip("") {}; val catC = chip("") {}; val accC = chip("") {}
         fun show() {
             kind.text = if (income) L("Money in ⇄") else L("Payment ⇄"); dateC.text = date(day)
-            catC.text = category?.let { Categories.name(it) } ?: L("Category: automatic ▾"); accC.text = (accounts.firstOrNull { it.id == account }?.name ?: L("Cash")) + " ▾"
+            catC.text = category?.let { Categories.name(it) } ?: L("Category: automatic ▾"); accC.text = (accounts.firstOrNull { it.id == account }?.let { accountLabel(it) } ?: L("Cash")) + " ▾"
         }
         show()
         clickable(kind) { income = !income; show() }
         clickable(dateC) { android.app.DatePickerDialog(this, { _, y, m, d -> day = LocalDate.of(y, m + 1, d); show() }, day.year, day.monthValue - 1, day.dayOfMonth).show() }
         clickable(catC) { pickCategory(L("Category"), true) { c -> category = c; show() } }
-        clickable(accC) { AlertDialog.Builder(this).setTitle(L("Account")).setItems(accounts.map { it.name }.toTypedArray()) { _, i -> account = accounts[i].id; show() }.show() }
+        clickable(accC) { AlertDialog.Builder(this).setTitle(L("Account")).setItems(accounts.map { accountLabel(it) }.toTypedArray()) { _, i -> account = accounts[i].id; show() }.show() }
         box.addView(who); box.addView(amount); box.addView(purpose)
         for (row in listOf(listOf(kind, dateC), listOf(catC), listOf(accC))) {
             val h = hbox().apply { setPadding(0, dp(6), 0, 0) }
@@ -2766,12 +2777,12 @@ class MainActivity : Activity() {
             t.categoryOverride != null -> L("set by you for this booking")
             s.cat.pattern(t) != null -> L("text rule “{0}”", s.cat.pattern(t)!!.pattern)
             s.data.rules.containsKey(Keys.group(t)) -> L("your rule for “{0}”", name)
-            else -> "automatic"
+            else -> L("automatic")
         }
         val c = card()
         actionRow(c, Categories.name(cat), L("category · {0} · tap to change", how), TEXT) { changeCategory(t) }
         val tr = s.treat.of(t)
-        actionRow(c, (if (tr == Treat.COUNT) "" else tr.short + " ") + L(tr.label), L("{0} · tap to change", s.treat.source(t)),
+        actionRow(c, (if (tr == Treat.COUNT) "" else tr.short + " ") + L(tr.label), L("{0} · tap to change", I18n.tr(s.treat.source(t))),
             if (tr == Treat.COUNT) TEXT else ACCENT) { treatDialog(s, t) }
         val rec = s.recs.firstOrNull { it.status != RecStatus.REJECTED && Recurring.matches(t, it) }
         val link = Recurring.links[t.id]
@@ -2825,7 +2836,7 @@ class MainActivity : Activity() {
         fun field(label: String, v: String) { if (v.isNotBlank()) { d.addView(text(label, 12.5f, SUB)); d.addView(text(v, 15f, TEXT).apply { setTextIsSelectable(true); setPadding(0, 0, 0, dp(8)) }) } }
         field(L("Counterparty"), t.counterparty)
         field("IBAN", t.iban)
-        field(L("Type"), t.bookingText)
+        field(L("Type"), if (t.bookingText == "added by hand") L("added by hand") else t.bookingText)
         field(L("Purpose"), t.purpose)
         field(L("Bank's category"), t.bankCategory)
         field(L("Creditor ID"), t.creditorId)
@@ -2861,7 +2872,7 @@ class MainActivity : Activity() {
         val txs = s.txs.filter { Recurring.matches(it, r) }
         val isMain = r.id == s.mainIncomeId
         val status = when (r.status) {
-            RecStatus.CONFIRMED -> "confirmed"
+            RecStatus.CONFIRMED -> L("confirmed")
             RecStatus.SUGGESTED -> L("suggested — please review")
             RecStatus.REJECTED -> L("not recurring")
         }
@@ -2898,9 +2909,9 @@ class MainActivity : Activity() {
         }
         info.addView(row(L("Account"), s.accountName[r.account] ?: r.account))
         info.addView(row(L("Last booking"), date(r.lastDate)))
-        info.addView(row(L("Next expected"), if (r.endsBefore(r.nextDate)) "ended" else if (r.active) "≈ ${date(r.nextDate)}" else L("overdue — ended?"),
+        info.addView(row(L("Next expected"), if (r.endsBefore(r.nextDate)) L("ended") else if (r.active) "≈ ${date(r.nextDate)}" else L("overdue — ended?"),
             if (!r.active && r.status == RecStatus.CONFIRMED) RED else TEXT))
-        info.addView(row(L("Ends"), r.endDate?.let { date(it) } ?: "open-ended"))
+        info.addView(row(L("Ends"), r.endDate?.let { date(it) } ?: L("open-ended")))
         Recurring.profiles[r.id]?.let { p ->
             val parts = listOfNotNull(p.amount?.let { L("amount {0}", money(it)) }, p.day?.let { if (r.period == Period.MONTHLY) L("one a month around day {0}", it) else L("one per period around day {0}", it) },
                 p.word?.let { L("text “{0}”", it) })
@@ -3068,7 +3079,7 @@ class MainActivity : Activity() {
         a.addView(divider())
         val net = fc.fixedMonthlyIn + fc.fixedMonthlyOut - proj.monthlyBudgets
         a.addView(row(L("Per month"), money(net, true), amountColor(net), bold = true))
-        actionRow(a, L("Budgets"), if (proj.monthlyBudgets == 0L) "tip: “Use average spending as budgets”" else L("change them")) { pages.clear(); tab = 2; render() }
+        actionRow(a, L("Budgets"), if (proj.monthlyBudgets == 0L) L("tip: “{0}”", L("Use average spending as budgets")) else L("change them")) { pages.clear(); tab = 2; render() }
         col.addView(a)
 
         col.addView(section(L("End of month")))
@@ -3105,9 +3116,9 @@ class MainActivity : Activity() {
         val sourceOf = s.fc.sources.flatMap { src -> src.accounts.map { it.id to src } }.toMap()
         val items = accs.map { a ->
             val src = sourceOf[a.id]
-            "${a.name}\n${a.balance?.let { money(it) } ?: "no balance"}" +
+            "${accountLabel(a)}\n${a.balance?.let { money(it) } ?: L("no balance")}" +
                 (if (a.manualBalance) L(" · set by you {0}", date(a.balanceDate)) else "") +
-                L(" · {0} data as of {1}", src?.name ?: "?", date(src?.asOf)) +
+                (if (src != null) L(" · {0} data as of {1}", src.name, date(src.asOf)) else "") +
                 (if (!a.include) L(" · not counted") else "") + (if (a.currency != "EUR") " · ${a.currency}" else "")
         }
         AlertDialog.Builder(this).setTitle(L("Accounts & balances"))
@@ -3117,21 +3128,21 @@ class MainActivity : Activity() {
 
     private fun accountOptions(a: Account) {
         val opts = arrayOf(L("Set today's balance"), if (a.include) L("Don't count in Spielraum") else L("Count in Spielraum"), L("Rename"), L("Delete account and its bookings"))
-        AlertDialog.Builder(this).setTitle(a.name).setItems(opts) { _, i ->
+        AlertDialog.Builder(this).setTitle(accountLabel(a)).setItems(opts) { _, i ->
             when (i) {
-                0 -> Ui.askAmount(this, L("Balance today"), a.balance, L("Current balance of {0} (negative with a minus). ", a.name) +
+                0 -> Ui.askAmount(this, L("Balance today"), a.balance, L("Current balance of {0} (negative with a minus). ", accountLabel(a)) +
                     L("Payments expected before today are then assumed to be in it.")) { c ->
                     write { store.saveAccount(a.copy(balance = c, balanceDate = LocalDate.now(), manualBalance = true)) }
                 }
                 1 -> write { store.saveAccount(a.copy(include = !a.include)) }
                 2 -> {
-                    val input = EditText(this).apply { setText(a.name); setSingleLine() }
+                    val input = EditText(this).apply { setText(accountLabel(a)); setSingleLine() }
                     val box = vbox().apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input) }
                     AlertDialog.Builder(this).setTitle(L("Rename")).setView(box)
                         .setPositiveButton("OK") { _, _ -> write { store.saveAccount(a.copy(name = input.text.toString().trim().ifEmpty { a.name })) } }
                         .setNegativeButton(L("Cancel"), null).show()
                 }
-                3 -> AlertDialog.Builder(this).setTitle(L("Delete {0}?", a.name)).setMessage(L("Its bookings are removed from Spielraum. You can import them again later."))
+                3 -> AlertDialog.Builder(this).setTitle(L("Delete {0}?", accountLabel(a))).setMessage(L("Its bookings are removed from Spielraum. You can import them again later."))
                     .setPositiveButton(L("Delete")) { _, _ -> write { store.deleteAccount(a.id) } }
                     .setNegativeButton(L("Cancel"), null).show()
             }
@@ -3183,7 +3194,7 @@ class MainActivity : Activity() {
                 val pw = store.settings()[Keys2.BACKUP_PW] ?: return@execute
                 val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date())
                 val prof = Profiles.active(this)
-                val name = if (prof.id == Profiles.MAIN) L("spielraum-backup-{0}.zip", stamp) else L("spielraum-{0}-backup-{1}.zip", Text.squash(prof.name, 20), stamp)
+                val name = if (prof.id == Profiles.MAIN) "spielraum-backup-$stamp.zip" else "spielraum-${Text.squash(prof.name, 20)}-backup-$stamp.zip"
                 val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "?" }
                 val zip = AppLog.timed("backup") {
                     SecureZip.write(listOf(
@@ -3193,9 +3204,9 @@ class MainActivity : Activity() {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, name)
                     put(MediaStore.Downloads.MIME_TYPE, "application/zip")
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + L("/Spielraum"))
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Spielraum")
                 }
-                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw java.io.IOException(L("cannot create {0}", name))
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw java.io.IOException("cannot create $name")
                 contentResolver.openOutputStream(uri, "w")!!.use { it.write(zip) }
                 store.setSetting(Keys2.LAST_AUTO_BACKUP, LocalDate.now().toString())
                 AppLog.i("backup saved (${zip.size} bytes, auto=$auto)")
@@ -3410,7 +3421,7 @@ In the online banking in the browser:
 1. Open your Girokonto → Umsätze (transactions).
 2. Set the period (e.g. the last 12 months) with the filter / search.
 3. Use the export / download button and choose CSV. CAMT (XML or ZIP) also works.
-4. Open the file with Spielraum (share it or “Open with”), or use ＋ Import.
+4. Open the file with Spielraum (share it or “Open with”), or import it with ⤓ at the top.
 The VR Banking app may also offer the export in the account's menu.
 
 REVOLUT
@@ -3418,7 +3429,7 @@ In the Revolut app:
 1. Open your EUR account on the home screen.
 2. ⋯ (More) → Statement.
 3. Choose “Excel” (this gives a CSV file), not PDF, and the period.
-4. Share the file to Spielraum, or save it and use ＋ Import.
+4. Share the file to Spielraum, or save it and import it with ⤓.
 Each currency / pocket becomes its own account; only EUR accounts are counted.
 
 OTHER BANKS
