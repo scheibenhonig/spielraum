@@ -15,6 +15,7 @@ npm run preview        # serve dist on :4173
 python e2e/run.py            # browser tests (Playwright, Chromium): all main flows, backup/restore
 python e2e/features.py       # browser tests: money set aside, deficit
 python e2e/autobackup.py     # browser tests: automatic backup into a folder
+python e2e/install.py        # browser tests: the floating “Install as app” pill (install prompt faked, iPhone, installed app)
 ```
 
 The e2e scripts need the preview server (`npm run preview`) and `playwright` for Python with Chromium.

@@ -11,6 +11,7 @@ import * as X from './actions'
 import { Profiles } from '../data/store'
 import { hasLinks } from '../core/links'
 import { date } from './format'
+import { InstallPill, useInstallWay } from './install'
 
 const TABS = (): [string, string][] => [['◎', T('Overview')], ['↻', T('Recurring')], ['◔', T('Budgets')], ['≡', T('Transactions')]]
 
@@ -43,6 +44,9 @@ export function App() {
   const mainRef = useRef<HTMLDivElement>(null)
   const s = A.s
   const inPage = A.pages.length > 0
+  const install = useInstallWay()
+  // the install pill floats over the four tabs (not the welcome screen, not the pages)
+  const pill = s && !inPage ? install : null
 
   useEffect(() => {
     // browser back button closes the top page, like the Android back key
@@ -67,7 +71,7 @@ export function App() {
   const add = () => { if (!s) return; [() => X.planForm(null), () => X.addRecurringDialog(s), () => X.addBudget(s), () => X.manualBookingForm(s)][A.tab]() }
   if (s && !welcomed() && s.data.txs.length === 0 && !inPage) return <><Welcome /><DialogHost /><ToastHost /></>
   return (
-    <div class={`shell ${inPage ? 'inpage' : ''}`} data-tab={A.tab} data-page={inPage ? A.pages[A.pages.length - 1].t : ''}>
+    <div class={`shell ${inPage ? 'inpage' : ''} ${pill ? 'with-pill' : ''}`} data-tab={A.tab} data-page={inPage ? A.pages[A.pages.length - 1].t : ''}>
       {!inPage && <div class="topbar">
         <h1 id="title" onClick={() => profiles.length > 1 && X.profilesDialog()}>{title}</h1>
         <button class="iconbtn" id="add" onClick={add} style="border:1px solid var(--accent);font-size:15px;border-radius:22px;padding:6px 14px">{addLabel}</button>
@@ -84,6 +88,7 @@ export function App() {
         <span style="flex:1" class="desk-sp" />
         <button class="desk-only" id="nav-import" onClick={X.importFiles} style="display:none"><span class="ic">⤓</span> {T('Import')}</button>
       </nav>
+      {pill && <InstallPill way={pill} />}
       {menu && <PopupMenu items={X.menuItems()} anchor={menu} onClose={() => setMenu(null)} />}
       <DialogHost /><ToastHost />
     </div>
