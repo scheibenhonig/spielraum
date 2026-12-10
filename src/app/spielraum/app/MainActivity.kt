@@ -3428,7 +3428,7 @@ Not supported: PDF statements, MT940, Excel .xlsx.
 """.trim()
 
         private val EXPLAIN_DE = """
-Der Spielraum ist das, was du in diesem Zyklus noch ausgeben kannst und ihn trotzdem nicht ärmer beendest, als du ihn begonnen hast. Er ergibt sich aus den Einnahmen des Zyklus, nicht aus deinem Kontostand:
+Der Spielraum ist der Betrag, den du in diesem Zyklus noch ausgeben kannst, ohne am Ende schlechter dazustehen als zu Beginn. Er ergibt sich aus den Einnahmen des Zyklus, nicht aus deinem Kontostand:
 
   Erhaltene Einnahmen
 + Noch erwartete Einnahmen (bestätigte wiederkehrende Einnahmen)
@@ -3436,20 +3436,20 @@ Der Spielraum ist das, was du in diesem Zyklus noch ausgeben kannst und ihn trot
 − Noch offene Fixkosten (bestätigte wiederkehrende Zahlungen)
 − Variable Ausgaben bisher
 − Umbuchungen auf Konten, die nicht mitzählen
-− Was von deinen Budgets übrig ist (ein Budget umfasst seine ganze Kategorie, auch wiederkehrende Zahlungen; noch offene zählen nur einmal, als Fixkosten)
+− Was von deinen Budgets noch übrig ist (ein Budget umfasst seine ganze Kategorie, auch wiederkehrende Zahlungen; noch offene zählen nur einmal, nämlich als Fixkosten)
 − Zurückgelegtes Geld (siehe Übersicht → Zurückgelegt)
 − Budget-Überschreitungen aus früheren Zyklen (werden jetzt ausgeglichen) / + übertragene Budget-Reste
 = Spielraum
 
 Gibst du genau den Spielraum aus, ist dein Kontostand am Ende des Zyklus so hoch wie zu Beginn.
 
-Geplante Zahlungen (Übersicht → Geplant) zählen in dem Zyklus, in dem sie fällig sind, bis eine passende Buchung auftaucht. „Dafür ansparen“ verteilt den Betrag stattdessen auf die Tage bis zum Termin: Jeder Zyklus legt seinen Anteil zurück, und der Kauf wird dann aus diesem Ersparten bezahlt.
+Geplante Zahlungen (Übersicht → Geplant) zählen in dem Zyklus, in dem sie fällig sind – bis eine passende Buchung auftaucht. Mit „Dafür ansparen“ wird der Betrag stattdessen auf die Tage bis zum Termin verteilt: Jeder Zyklus legt seinen Anteil zurück, und der Kauf wird später aus dem Angesparten bezahlt.
 
-Manche Buchungen bleiben außerhalb des Spielraums (Buchung öffnen → „Im Spielraum“), z. B. Steuererstattungen (Standard für die Kategorie Steuererstattungen). Geld, das du für eine Zahlung zurückerwartest (Kaution, Dienstreise, Rücksendung, Freunde zahlen ihren Anteil: Zahlung öffnen → „Rückzahlung erwarten…“), bleibt ebenfalls draußen — nur der Teil, der nicht zurückkommt, zählt, und das zurückkommende Geld zählt nicht. Kommt weniger zurück und du schließt es ab, zählt der fehlende Teil in diesem Zyklus. Alles bleibt im Kontostand und in der Liquidität, die auch zeigt, was noch zurückkommt.
+Manche Buchungen zählen nicht zum Spielraum (Buchung öffnen → „Im Spielraum“), z. B. Steuererstattungen (Standard für die Kategorie Steuererstattungen). Auch Geld, das du für eine Zahlung zurückerwartest (Kaution, Dienstreise, Rücksendung, Freunde zahlen ihren Anteil: Zahlung öffnen → „Rückzahlung erwarten…“), bleibt draußen: Es zählt nur der Teil, der nicht zurückkommt, und das zurückgezahlte Geld zählt nicht als Einnahme. Kommt weniger zurück und du schließt die Rückzahlung ab, zählt der fehlende Teil in diesem Zyklus. Im Kontostand und in der Liquidität ist alles enthalten; dort siehst du auch, was noch zurückkommt.
 
-Der Zyklus läuft von deiner Haupteinnahme bis zum Tag vor der nächsten (oder ein Kalendermonat / ein fester Starttag: ⋮ → Zyklus).
+Der Zyklus läuft von deiner Haupteinnahme bis zum Tag vor der nächsten (oder einen Kalendermonat lang bzw. ab einem festen Starttag: ⋮ → Zyklus).
 
-Die Liquidität wird getrennt gezeigt: der Kontostand zu Beginn des Zyklus, heute, der Tiefpunkt bis zum Zyklusende (Fixkosten an ihren Tagen, Budgets über die Tage verteilt) und der erwartete Kontostand am Ende. Ein positiver Spielraum mit negativem Tiefpunkt heißt: Das Geld kommt zu spät.
+Die Liquidität wird getrennt angezeigt: der Kontostand zu Beginn des Zyklus, heute, der Tiefpunkt bis zum Zyklusende (Fixkosten an ihren Tagen, Budgets über die Tage verteilt) und der erwartete Kontostand am Ende. Ist der Spielraum positiv, der Tiefpunkt aber negativ, kommt das Geld zu spät.
 """.trim()
 
         private val HELP_DE = """
@@ -3458,23 +3458,23 @@ Spielraum liest Exporte aus deinem Online-Banking. Exportiere einen möglichst l
 VOLKSBANK / VR BANK
 Im Online-Banking im Browser:
 1. Girokonto → Umsätze öffnen.
-2. Den Zeitraum einstellen (z. B. die letzten 12 Monate), über Filter / Suche.
-3. Über den Export-/Download-Knopf CSV wählen. CAMT (XML oder ZIP) geht auch.
-4. Die Datei mit Spielraum öffnen (teilen oder „Öffnen mit“), oder ⤓ Import nutzen.
-Die VR-Banking-App bietet den Export eventuell auch im Menü des Kontos an.
+2. Über Filter / Suche den Zeitraum einstellen (z. B. die letzten 12 Monate).
+3. Über „Export“ bzw. „Download“ das Format CSV wählen. CAMT (XML oder ZIP) geht auch.
+4. Die Datei mit Spielraum öffnen (teilen oder „Öffnen mit“) oder oben mit ⤓ importieren.
+Auch in der VR-Banking-App gibt es den Export eventuell im Menü des Kontos.
 
 REVOLUT
 In der Revolut-App:
-1. Das EUR-Konto auf dem Startbildschirm öffnen.
+1. Auf dem Startbildschirm dein EUR-Konto öffnen.
 2. ⋯ (Mehr) → Kontoauszug.
-3. „Excel“ wählen (das ergibt eine CSV-Datei), nicht PDF, und den Zeitraum.
-4. Die Datei mit Spielraum teilen, oder speichern und ⤓ Import nutzen.
-Jede Währung / jeder Pocket wird ein eigenes Konto; nur EUR-Konten zählen.
+3. „Excel“ wählen (das ergibt eine CSV-Datei, kein PDF) und den Zeitraum festlegen.
+4. Die Datei mit Spielraum teilen oder speichern und mit ⤓ importieren.
+Jede Währung und jeder Pocket wird ein eigenes Konto; nur EUR-Konten zählen.
 
 ANDERE BANKEN
-Die meisten deutschen Banken können CAMT.053 (XML) oder eine CSV mit „Buchungstag“ und „Betrag“ exportieren; beides funktioniert meist.
+Die meisten deutschen Banken können CAMT.053 (XML) oder eine CSV-Datei mit „Buchungstag“ und „Betrag“ exportieren; beides funktioniert in der Regel.
 
-Nicht unterstützt: PDF-Kontoauszüge, MT940, Excel (.xlsx).
+Nicht unterstützt: PDF-Kontoauszüge, MT940, Excel-Dateien (.xlsx).
 """.trim()
 
     }

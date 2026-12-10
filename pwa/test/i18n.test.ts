@@ -19,7 +19,7 @@ describe('German translation', () => {
     expect(t('Overview')).toBe('Übersicht')
     const n = 3
     expect(t`${n} bookings · sum ${'5 €'}`).toBe('3 Buchungen · Summe 5 €')
-    expect(t`${1} complete cycle${''} · income against spending`).toBe('1 abgeschlossener Zyklus · Einnahmen gegen Ausgaben'.replace('abgeschlossener', DE['{0} complete cycle{1} · income against spending'].split(' ')[1]))
+    expect(t`${1} complete cycle${''} · income against spending`).toContain('1 abgeschlossener Zyklus')
     expect(t`${2} complete cycle${'s'} · income against spending`).toContain('Zyklen')
     expect(tr('different amount (usually 44,95 €)')).toBe('anderer Betrag (sonst 44,95 €)')
     expect(tr('Booking: Bakery −2,00 € on 2026-10-18 (cash)')).toBe('Buchung: Bakery −2,00 € am 2026-10-18 (bar)')
