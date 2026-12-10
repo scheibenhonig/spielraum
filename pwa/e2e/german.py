@@ -73,7 +73,7 @@ async def main():
         check(await pg.locator('#welcome').count() == 1 and 'Los geht’s' in await pg.inner_text('#welcome'), 'back to German, welcome screen stays')
         await pg.evaluate(FAKE_PROMPT)  # the install pill shows on the tabs
         await pg.click('#welcome-start'); await pg.wait_for_selector('#welcome-demo')
-        check(await pg.locator('#lang').inner_text() == 'DE ▾', 'language button in the top bar shows DE')
+        check((await pg.locator('#lang').inner_text()).strip().startswith('DE'), 'language button in the top bar shows DE')
         check(await pg.evaluate('document.documentElement.lang') == 'de', 'html lang is de')
         check('Willkommen bei Spielraum' in await pg.inner_text('#app'), 'welcome screen in German')
         await german_text(pg, 'welcome')

@@ -324,7 +324,7 @@ A budget of {0} will be exceeded every cycle. Set it anyway?	Ein Budget von {0} 
 Set {0}	Trotzdem {0} festlegen
 Use {0}	{0} verwenden
 Bookings	Buchungen
-Search name, purpose, amount	Name, Verwendungszweck oder Betrag suchen
+Search name, purpose, amount	Name, Zweck oder Betrag suchen
 Category ▾	Kategorie ▾
 Show category	Kategorie anzeigen
 Newest first	Neueste zuerst

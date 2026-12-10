@@ -168,3 +168,33 @@ label.f { display: block; margin: 10px 0 4px; font-size: 12.5px; color: var(--su
 .row.idea { flex-wrap: wrap; row-gap: 0; }
 .row.idea > .row { flex: 1 1 220px; min-width: 0; }
 .row.idea > .chip { margin-left: auto; }
+/* ---- phones, round 2 */
+/* title: the profile goes to a small second line on phones, so “Spielraum” is never cut */
+.topbar h1 .prof { font-weight: 500; }
+@media (max-width: 899px) {
+  .topbar h1.with-profile { display: flex; flex-direction: column; line-height: 1.1; }
+  .topbar h1 .app, .topbar h1 .prof { overflow: hidden; text-overflow: ellipsis; }
+  .topbar h1 .prof { font-size: 12.5px; color: var(--sub); margin-top: 1px; }
+  .topbar h1 .prof .dot { display: none; }
+  .nav .desk-sp { display: none; }
+  .nav svg.ic { display: block; margin: 0 auto 1px; }
+}
+@media (min-width: 900px) { .nav svg.ic { display: inline; flex: none; } }
+/* horizontal chip rows scroll without a visible scroll bar */
+.chips, .stripe { scrollbar-width: none; }
+.chips::-webkit-scrollbar, .stripe::-webkit-scrollbar { display: none; }
+@media (max-width: 430px) {
+  .topbar .langbtn { font-size: 12.5px; padding: 4px 6px; }
+  .topbar .iconbtn { padding: 6px 7px; }
+  .nav button { font-size: 12px; }
+}
+/* the update pill: like the install pill, in the page too */
+.update-pill .go { padding-right: 18px; }
+.shell.inpage .update-pill { grid-area: main; }
+@media (max-width: 430px) {
+  .topbar .langbtn .caret { display: none; }
+  .topbar .langbtn { padding: 4px 7px; }
+  .topbar .iconbtn.addbtn { padding: 5px 9px; }
+  .topbar h1 .app { flex: none; }
+}
+@media (max-width: 350px) { .topbar h1 { font-size: 18px; } .topbar .iconbtn.addbtn { font-size: 13px; } }

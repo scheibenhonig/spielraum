@@ -821,11 +821,12 @@ export async function languageDialog() {
 
 declare const __APP_VERSION__: string
 export async function about() {
-  const v = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.6'
+  const full = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '?'
+  const v = full.split(' · ')[0]
   const persisted = (await navigator.storage?.persisted?.().catch(() => false)) ? T('yes') : T('not (yet) — install the app to your home screen / desktop to keep it safe')
   let usage = ''
   try { const e = await navigator.storage.estimate(); usage = T`\nStorage used: ${num((e.usage ?? 0) / 1048576, 1)} MB of ${num((e.quota ?? 0) / 1048576)} MB` } catch { /* ignore */ }
-  await message(T`Spielraum ${v} (web)`, T`Tracks your fixed costs and shows how much you can still spend in this cycle.\n\nAll data stays in this browser (IndexedDB on this device). Nothing is sent anywhere: the app has no server. Data comes only from bank exports you import (Volksbank CSV, Revolut CSV, CAMT XML).\n\nStorage is protected from automatic clean-up: ${persisted}.${usage}\n\nBackups: ⋮ → Back up data (password-protected ZIP, the same format as the Android app). Make one regularly — a browser can lose its data (cleared site data, a lost device).`)
+  await message(T`Spielraum ${v} (web)`, T`Version ${full}\n\n` + T`Tracks your fixed costs and shows how much you can still spend in this cycle.\n\nAll data stays in this browser (IndexedDB on this device). Nothing is sent anywhere: the app has no server. Data comes only from bank exports you import (Volksbank CSV, Revolut CSV, CAMT XML).\n\nStorage is protected from automatic clean-up: ${persisted}.${usage}\n\nBackups: ⋮ → Back up data (password-protected ZIP, the same format as the Android app). Make one regularly — a browser can lose its data (cleared site data, a lost device).`)
 }
 
 // ---------------------------------------------------------------- set aside & deficit: see reserve.tsx

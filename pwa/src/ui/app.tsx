@@ -12,8 +12,19 @@ import { Profiles } from '../data/store'
 import { hasLinks } from '../core/links'
 import { date, profileLabel } from './format'
 import { InstallPill, useInstallWay } from './install'
+import { reloadNow, useUpdateReady } from './update'
 
 const TABS = (): [string, string][] => [['◎', T('Overview')], ['↻', T('Recurring')], ['◔', T('Budgets')], ['≡', T('Transactions')]]
+
+/** tab icons as SVG: the same size and weight on every phone (the text symbols differ a lot between fonts) */
+const NAV_PATHS = [
+  <><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 8 8" stroke-width="3.2" /></>,
+  <><path d="M19.5 9A8 8 0 0 0 5 7.5" /><path d="M4.5 15A8 8 0 0 0 19 16.5" /><path d="M5 3.5v4h4M19 20.5v-4h-4" /></>,
+  <><path d="M12 4a8 8 0 1 0 8 8h-8z" /><path d="M15 3.6A8 8 0 0 1 20.4 9H15z" /></>,
+  <><path d="M5 7h14M5 12h14M5 17h9" /></>,
+]
+const NavIcon = ({ i }: { i: number }) => (
+  <svg class="ic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{NAV_PATHS[i]}</svg>)
 
 function PageView({ s }: { s: NonNullable<typeof A.s> }) {
   const p = A.pages[A.pages.length - 1]
@@ -46,7 +57,8 @@ export function App() {
   const inPage = A.pages.length > 0
   const install = useInstallWay()
   // the install pill floats over the four tabs (not the welcome screen, not the pages)
-  const pill = s && !inPage ? install : null
+  const update = useUpdateReady()
+  const pill = s && !inPage && !update ? install : null
 
   useEffect(() => {
     // browser back button closes the top page, like the Android back key
@@ -66,16 +78,16 @@ export function App() {
   }, [])
 
   const profiles = Profiles.list()
-  const title = profiles.length > 1 ? T`Spielraum · ${profileLabel(Profiles.active())}` : T('Spielraum')
+  const profile = profiles.length > 1 ? profileLabel(Profiles.active()) : ''
   const addLabel = [T('＋ Plan'), T('＋ Recurring'), T('＋ Budget'), T('＋ Booking')][A.tab]
   const add = () => { if (!s) return; [() => X.planForm(null), () => X.addRecurringDialog(s), () => X.addBudget(s), () => X.manualBookingForm(s)][A.tab]() }
   if (s && !welcomed() && s.data.txs.length === 0 && !inPage) return <><Welcome /><DialogHost /><ToastHost /></>
   return (
-    <div class={`shell ${inPage ? 'inpage' : ''} ${pill ? 'with-pill' : ''}`} data-tab={A.tab} data-page={inPage ? A.pages[A.pages.length - 1].t : ''}>
+    <div class={`shell ${inPage ? 'inpage' : ''} ${pill || (update && s) ? 'with-pill' : ''}`} data-tab={A.tab} data-page={inPage ? A.pages[A.pages.length - 1].t : ''}>
       {!inPage && <div class="topbar">
-        <h1 id="title" onClick={() => profiles.length > 1 && X.profilesDialog()}>{title}</h1>
+        <h1 id="title" class={profile ? 'with-profile' : ''} onClick={() => profiles.length > 1 && X.profilesDialog()}><span class="app">{T('Spielraum')}</span>{profile && <span class="prof"><span class="dot"> · </span>{profile}</span>}</h1>
         <button class="iconbtn addbtn" id="add" onClick={add}>{addLabel}</button>
-        <button class="langbtn" id="lang" title="Language / Sprache" aria-label="Language / Sprache" onClick={X.languageDialog}>{lang === 'de' ? 'DE' : 'EN'} ▾</button>
+        <button class="langbtn" id="lang" title="Language / Sprache" aria-label="Language / Sprache" onClick={X.languageDialog}>{lang === 'de' ? 'DE' : 'EN'}<span class="caret"> ▾</span></button>
         <button class="iconbtn" id="import" title={T('Import')} aria-label={T('Import')} onClick={X.importFiles}>⤓</button>
         <button class="iconbtn more" id="more" title={T('More')} aria-label={T('More')} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.right - 250, y: r.bottom }) }}>⋮</button>
       </div>}
@@ -84,11 +96,12 @@ export function App() {
       </div>
       <nav class="nav" aria-label={T('Main')}>
         <span class="brand">{T('Spielraum')}</span>
-        {TABS().map(([ic, l], i) => <button class={!inPage && A.tab === i ? 'on' : ''} data-tab={i} onClick={() => goTab(i)}><span class="ic">{ic}</span> {l}</button>)}
+        {TABS().map(([ic, l], i) => <button class={!inPage && A.tab === i ? 'on' : ''} data-tab={i} onClick={() => goTab(i)}><NavIcon i={i} /> {l}</button>)}
         <span style="flex:1" class="desk-sp" />
         <button class="desk-only" id="nav-import" onClick={X.importFiles} style="display:none"><span class="ic">⤓</span> {T('Import')}</button>
       </nav>
       {pill && <InstallPill way={pill} />}
+      {update && s && <div class="install-pill update-pill" id="update-pill"><button class="go" id="update-go" onClick={reloadNow}><span aria-hidden="true">↻</span>{T('Load new version')}</button></div>}
       {menu && <PopupMenu items={X.menuItems()} anchor={menu} onClose={() => setMenu(null)} />}
       <DialogHost /><ToastHost />
     </div>
