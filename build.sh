@@ -14,8 +14,8 @@ BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-34/android.jar"
 DEF_OUT="$PWD/build"
 OUT="${OUT:-$DEF_OUT}"
-VERSION_CODE=21
-VERSION_NAME=1.9.2
+VERSION_CODE=22
+VERSION_NAME=1.9.3
 rm -rf "$OUT/apk" && mkdir -p "$OUT/apk/dex"
 
 # 1. resources + manifest

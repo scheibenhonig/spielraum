@@ -79,3 +79,19 @@ describe('German texts for AI assistants and links', () => {
     } finally { Categories.tr = old; setLangPref('en') }
   })
 })
+
+describe('German field names (aliases; the documented format stays English)', () => {
+  it('links and AI answers with German keys', async () => {
+    const { parseLinks } = await import('../src/core/links')
+    const { parseReview } = await import('../src/core/review')
+    const r = parseLinks('spielraum://buchung?datum=2026-10-18&betrag=-5&name=Kiosk&konto=bar spielraum://geplant?name=Sofa&betrag=-900&datum=2027-03-01&ansparen=ja&kategorie=groceries', '2026-10-01')
+    expect(r.errors).toEqual([])
+    expect(r.actions.map((a) => a.kind)).toEqual(['booking', 'plan'])
+    expect(r.actions[1].kind === 'plan' && r.actions[1].plan.saveUp).toBe(true)
+    const item = { id: 'a1', key: 'k1', name: 'Kiosk', txs: [] }
+    const ans = parseReview('{"neue_kategorien":[{"id":"x","name":"Hobby","symbol":"🎨"}],"zuordnungen":[{"id":"a1","kategorie":"x"}]}', new Map([['a1', item]]), new Set(['groceries']))
+    expect(ans.problems).toEqual([])
+    expect(ans.newCategories[0].icon).toBe('🎨')
+    expect(ans.assignments['k1']).toBe(ans.newCategories[0].id)
+  })
+})

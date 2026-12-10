@@ -73,7 +73,9 @@ Ziel: Die App soll klingen, als wäre sie auf Deutsch geschrieben worden — nic
 - **Web und Android gemeinsam pflegen**: Wird ein Text in `de.ts` geändert, die Android-Fassung in `De.kt` mitziehen –
   auch dort, wo Android denselben Satz in Teilen zusammensetzt.
 - **Texte für KI-Assistenten** (Kategorisieren, Link-Format) gibt es auf Deutsch; Feldnamen und JSON-Schlüssel bleiben
-  englisch, weil die App sie so einliest. Links verstehen deutsche Kategorienamen und `account=bar`.
+  englisch (ein offizielles Format für alle Sprachen). Zur Sicherheit versteht die App auch deutsche Feldnamen
+  (`betrag`, `datum`, `kategorie`, `konto`, `ansparen`, `hinweis`, `notiz`; Arten `buchung`, `geplant`; JSON `neue_kategorien`,
+  `zuordnungen`, `kategorie`, `symbol`), deutsche Kategorienamen und `account=bar` – dokumentiert wird aber nur das englische Format.
 - **Meldungen aus dem Rechenkern** (Import, Backup, Links) werden über Regeln in `DE_RULES` bzw. `De.rules()` übersetzt;
   neue Meldungen dort ergänzen, Datumsangaben dabei ins deutsche Format bringen.
 

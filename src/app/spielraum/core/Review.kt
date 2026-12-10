@@ -86,21 +86,23 @@ Kategorien (ID: Name):
         val problems = ArrayList<String>()
         val newCats = ArrayList<Category>()
         val idMap = HashMap<String, String>() // id in the answer → id in the app
-        for (c in (root["new_categories"] as? List<*>).orEmpty()) {
+        fun list(vararg keys: String): List<*> = keys.firstNotNullOfOrNull { root[it] as? List<*> }.orEmpty()
+        fun str(m: Map<*, *>, vararg keys: String): String = keys.firstNotNullOfOrNull { m[it] as? String }?.trim().orEmpty()
+        for (c in list("new_categories", "neue_kategorien")) {
             val m = c as? Map<*, *> ?: continue
             val cid = (m["id"] as? String)?.trim().orEmpty()
-            val name = (m["name"] as? String)?.trim().orEmpty()
+            val name = str(m, "name")
             if (cid.isEmpty() || name.isEmpty()) { problems.add("new category without id or name"); continue }
-            val existing = Categories.all.firstOrNull { it.id == cid || it.name.equals(name, ignoreCase = true) }
+            val existing = Categories.all.firstOrNull { it.id == cid || it.name.equals(name, ignoreCase = true) || Categories.tr(it.name).equals(name, ignoreCase = true) }
             if (existing != null) { idMap[cid] = existing.id; continue }
-            val nc = Category(Categories.newId(name) + newCats.size, name, (m["icon"] as? String)?.trim()?.take(4)?.ifEmpty { null } ?: "🏷", emptyList())
+            val nc = Category(Categories.newId(name) + newCats.size, name, str(m, "icon", "symbol").take(4).ifEmpty { "🏷" }, emptyList())
             newCats.add(nc); idMap[cid] = nc.id
         }
         val out = LinkedHashMap<String, String>()
-        for (a in (root["assignments"] as? List<*>).orEmpty()) {
+        for (a in list("assignments", "zuordnungen")) {
             val m = a as? Map<*, *> ?: continue
             val iid = (m["id"] as? String)?.trim().orEmpty()
-            val cat = (m["category"] as? String)?.trim().orEmpty()
+            val cat = str(m, "category", "kategorie")
             val item = items[iid]
             val target = idMap[cat] ?: cat.takeIf { it in known && it != Categories.OTHER }
             when {

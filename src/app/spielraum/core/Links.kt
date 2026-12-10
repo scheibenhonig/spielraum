@@ -61,6 +61,10 @@ spielraum://booking?date=2026-10-18&amount=-23.50&name=Bäckerei&category=Auswä
 Leerzeichen als %20 oder + schreiben. Beträge dürfen Komma oder Punkt für die Cent haben.
 """.trim()
 
+    /** German field names and kinds are accepted too (the documented format stays English) */
+    private val FIELD_ALIAS = mapOf("betrag" to "amount", "datum" to "date", "kategorie" to "category", "konto" to "account", "ansparen" to "saveup", "hinweis" to "hint", "notiz" to "note")
+    private val YES = setOf("1", "true", "yes", "ja")
+
     private val linkRe = Regex("""spielraum://[^\s<>"'`)\]]+""", RegexOption.IGNORE_CASE)
 
     fun find(text: String): List<String> = linkRe.findAll(text).map { it.value.trimEnd('.', ',', ';', '!', '?') }.toList()
@@ -83,7 +87,7 @@ Leerzeichen als %20 oder + schreiben. Beträge dürfen Komma oder Punkt für die
                 val rest = link.substring(SCHEME.length + 3)
                 val kind = Text.fold(rest.substringBefore('?').trim('/'))
                 val q = rest.substringAfter('?', "").split('&').filter { it.contains('=') }.associate {
-                    Text.fold(it.substringBefore('=')) to URLDecoder.decode(it.substringAfter('='), "UTF-8").trim()
+                    Text.fold(it.substringBefore('=')).let { k -> FIELD_ALIAS[k] ?: k } to URLDecoder.decode(it.substringAfter('='), "UTF-8").trim()
                 }
                 fun need(k: String) = q[k]?.takeIf { it.isNotEmpty() } ?: throw IllegalArgumentException("“$k” is missing")
                 val name = need("name")
@@ -93,15 +97,15 @@ Leerzeichen als %20 oder + schreiben. Beträge dürfen Komma oder Punkt für die
                     category(c) ?: run { warnings.add("$name: category “$c” is unknown, using Other"); Categories.OTHER }
                 }
                 when (kind) {
-                    "plan", "expect", "expected" -> {
-                        val save = q["saveup"]?.let { it == "1" || Text.fold(it) == "true" || Text.fold(it) == "yes" } == true && amount < 0
+                    "plan", "expect", "expected", "geplant", "erwartet" -> {
+                        val save = q["saveup"]?.let { Text.fold(it) in YES } == true && amount < 0
                         val accRaw = q["account"]?.takeIf { it.isNotEmpty() }
                         val acc = accRaw?.let { a -> accounts.firstOrNull { Text.fold(it.name) == Text.fold(a) || it.id == a || it.iban == a.replace(" ", "") }?.id
                             ?: run { warnings.add("$name: account “$a” not found, any account"); "" } } ?: ""
                         val p = Planned("p${idBase}_$i", name, amount, date, minOf(today, date), save, q["hint"] ?: "", cat ?: Categories.OTHER, account = acc)
                         actions.add(Action.Plan(p, "${if (amount < 0) "Plan" else "Expected"}: $name ${Text.euro(amount)} on $date" + (if (save) " (save up)" else "")))
                     }
-                    "booking" -> {
+                    "booking", "buchung" -> {
                         val accRaw = q["account"]?.takeIf { it.isNotEmpty() }
                         val acc = if (accRaw == null || Text.fold(accRaw) in setOf("cash", "bar", "bargeld")) Manual.CASH else
                             accounts.firstOrNull { Text.fold(it.name) == Text.fold(accRaw) || it.id == accRaw || it.iban == accRaw.replace(" ", "") }?.id

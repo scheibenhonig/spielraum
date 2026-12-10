@@ -51,6 +51,10 @@ spielraum://booking?date=2026-10-18&amount=-23.50&name=Bäckerei&category=Auswä
 Leerzeichen als %20 oder + schreiben. Beträge dürfen Komma oder Punkt für die Cent haben.
 `.trim()
 
+/** German field names and kinds are accepted too (the documented format stays English) */
+const FIELD_ALIAS: Record<string, string> = { betrag: 'amount', datum: 'date', kategorie: 'category', konto: 'account', ansparen: 'saveup', hinweis: 'hint', notiz: 'note' }
+const YES = ['1', 'true', 'yes', 'ja']
+
 const linkRe = () => /spielraum:\/\/[^\s<>"'`)\]]+/gi
 
 export const findLinks = (text: string): string[] => (text.match(linkRe()) ?? []).map((s) => s.replace(/[.,;!?]+$/, ''))
@@ -79,9 +83,9 @@ export function parseLinks(text: string, today: D, accounts: Account[] = [], idB
       const kind = Text.fold(rest.split('?')[0].replace(/^\/+|\/+$/g, '').trim())
       const q: Record<string, string> = {}
       const qs = rest.includes('?') ? rest.slice(rest.indexOf('?') + 1) : ''
-      for (const part of qs.split('&')) if (part.includes('=')) q[Text.fold(part.slice(0, part.indexOf('=')))] = dec(part.slice(part.indexOf('=') + 1)).trim()
-      const isPlan = kind === 'plan' || kind === 'expect' || kind === 'expected'
-      if (!isPlan && kind !== 'booking') throw new Error(`unknown kind “${kind}” (plan or booking)`)
+      for (const part of qs.split('&')) if (part.includes('=')) { const k = Text.fold(part.slice(0, part.indexOf('='))); q[FIELD_ALIAS[k] ?? k] = dec(part.slice(part.indexOf('=') + 1)).trim() }
+      const isPlan = ['plan', 'expect', 'expected', 'geplant', 'erwartet'].includes(kind)
+      if (!isPlan && kind !== 'booking' && kind !== 'buchung') throw new Error(`unknown kind “${kind}” (plan or booking)`)
       const need = (k: string): string => { const v = q[k]; if (!v) throw new Error(`“${k}” is missing`); return v }
       const name = need('name')
       const amount = Text.cents(need('amount'))
@@ -93,7 +97,7 @@ export function parseLinks(text: string, today: D, accounts: Account[] = [], idB
       const findAcc = (a: string) => accounts.find((x) => Text.fold(x.name) === Text.fold(a) || x.id === a || x.iban === a.replace(/ /g, ''))?.id
       if (isPlan) {
         const sv = q['saveup']
-        const save = !!sv && (sv === '1' || Text.fold(sv) === 'true' || Text.fold(sv) === 'yes') && amount < 0
+        const save = !!sv && YES.includes(Text.fold(sv)) && amount < 0
         let acc = ''
         if (q['account']) acc = findAcc(q['account']) ?? (warnings.push(`${name}: account “${q['account']}” not found, any account`), '')
         const p = planned({ id: `p${idBase}_${i}`, name, amount, date, start: minD(today, date), saveUp: save, hint: q['hint'] ?? '', category: cat ?? OTHER, account: acc })

@@ -79,22 +79,24 @@ export function parseReview(text: string, items: Map<string, ReviewItem>, known:
   const problems: string[] = []
   const newCats: Category[] = []
   const idMap = new Map<string, string>()
-  for (const m of Array.isArray(root.new_categories) ? root.new_categories : []) {
+  const list = (...keys: string[]): any[] => { for (const k of keys) if (Array.isArray(root[k])) return root[k]; return [] }
+  const str = (m: any, ...keys: string[]): string => { for (const k of keys) if (typeof m[k] === 'string') return m[k].trim(); return '' }
+  for (const m of list('new_categories', 'neue_kategorien')) {
     if (!m || typeof m !== 'object') continue
     const cid = typeof m.id === 'string' ? m.id.trim() : ''
-    const name = typeof m.name === 'string' ? m.name.trim() : ''
+    const name = str(m, 'name')
     if (!cid || !name) { problems.push('new category without id or name'); continue }
-    const existing = Categories.all.find((c) => c.id === cid || c.name.toLowerCase() === name.toLowerCase())
+    const existing = Categories.all.find((c) => c.id === cid || c.name.toLowerCase() === name.toLowerCase() || Categories.tr(c.name).toLowerCase() === name.toLowerCase())
     if (existing) { idMap.set(cid, existing.id); continue }
-    const icon = (typeof m.icon === 'string' ? m.icon.trim().slice(0, 4) : '') || '🏷'
+    const icon = str(m, 'icon', 'symbol').slice(0, 4) || '🏷'
     const nc: Category = { id: Categories.newId(name) + newCats.length, name, icon, keywords: [] }
     newCats.push(nc); idMap.set(cid, nc.id)
   }
   const out: Record<string, string> = {}
-  for (const m of Array.isArray(root.assignments) ? root.assignments : []) {
+  for (const m of list('assignments', 'zuordnungen')) {
     if (!m || typeof m !== 'object') continue
     const iid = typeof m.id === 'string' ? m.id.trim() : ''
-    const cat = typeof m.category === 'string' ? m.category.trim() : ''
+    const cat = str(m, 'category', 'kategorie')
     const item = items.get(iid)
     const target = idMap.get(cat) ?? (known.has(cat) && cat !== OTHER ? cat : null)
     if (!item) problems.push(`unknown item ${iid}`)

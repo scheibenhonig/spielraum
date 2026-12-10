@@ -658,6 +658,18 @@ fun main(args: Array<String>) {
         } finally { Categories.tr = oldTr }
     }
 
+    // German field names are accepted too (documented format stays English)
+    run {
+        val g = Links.parse("spielraum://buchung?datum=2026-10-18&betrag=-5&name=Kiosk&konto=bar spielraum://geplant?name=Sofa&betrag=-900&datum=2027-03-01&ansparen=ja", LocalDate.of(2026, 10, 1))
+        eq(g.errors, emptyList<String>(), "German link fields: no errors")
+        check(g.actions[0] is Links.Action.Booking && (g.actions[1] as Links.Action.Plan).plan.saveUp) { "German link kinds and ansparen=ja" }
+        val item = Review.Item("a1", "k1", "Kiosk", emptyList())
+        val ans = Review.parse("""{"neue_kategorien":[{"id":"x","name":"Hobby","symbol":"🎨"}],"zuordnungen":[{"id":"a1","kategorie":"x"}]}""", mapOf("a1" to item), setOf("groceries"))
+        eq(ans.problems, emptyList<String>(), "German JSON keys: no problems")
+        eq(ans.newCategories.firstOrNull()?.icon, "🎨", "symbol as icon")
+        eq(ans.assignments["k1"], ans.newCategories.firstOrNull()?.id, "zuordnungen")
+    }
+
     if (failures > 0) { println("$failures FAILED"); System.exit(1) }
     println("all core tests OK")
 }
