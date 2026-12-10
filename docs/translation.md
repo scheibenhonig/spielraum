@@ -50,7 +50,24 @@ Ziel: Die App soll klingen, als wäre sie auf Deutsch geschrieben worden — nic
   angehängtem „en“.
 - **Keine Ausrufezeichen** außer im Willkommensbildschirm; sachlich-freundlicher Ton.
 
-## 4. Feste Begriffe (Glossar)
+## 4. Was bei der Prüfung aufgefallen ist (und jetzt Regel ist)
+
+- **Verweise auf Knöpfe und Menüpunkte** übernehmen deren Text wörtlich: Steht in einem Hinweis „öffne die Zahlung →
+  „Rückzahlung erwarten…“, muss der Knopf genau so heißen. Wer einen Knopf umbenennt, sucht nach Verweisen darauf
+  (in `de.ts` und `De.kt`).
+- **Mehrzahl, die der Code nicht kennt**: Lieber umformulieren als „1 Buchungen“ riskieren — z. B. „Buchungen: 3“,
+  „Treffer: 1“, „Mögliche wiederkehrende Zahlungen zum Prüfen: 2“. Besser noch: im Code einen Mehrzahl-Wert übergeben.
+- **Missverständliche Wörter vermeiden**: „Alle löschen“ für das Zurücksetzen von Filtern klingt nach Datenverlust →
+  „Filter zurücksetzen“. „kein Konto“ ist in einer Banking-App doppeldeutig → „ohne Anmeldung“.
+  „Bargeld bei Brokern“ ist kein Bargeld → „Guthaben bei Brokern“.
+- **Rechnungen** heißen „Einnahmen minus Ausgaben“, nicht „gegen“.
+- **Datumsangaben**: „Stand 18.10.2026“, „am 27.10.“, „fällig am …“; nie das ISO-Format (2026-10-18) anzeigen.
+- **Aktion oder Zustand**: Ein Knopf heißt „Überspringen“ (Infinitiv), die Statuszeile danach „übersprungen“.
+- **Englische Daten**: Namen, die die App selbst anlegt (Bargeldkonto, Profil „Meine Daten“, Demodaten), werden in der
+  gewählten Sprache angezeigt bzw. angelegt.
+- **Logs und Pfade** werden nie übersetzt (Protokoll bleibt englisch, Ordnernamen bleiben „Spielraum“).
+
+## 5. Feste Begriffe (Glossar)
 
 | Englisch | Deutsch | Nicht |
 |---|---|---|
@@ -70,7 +87,7 @@ Ziel: Die App soll klingen, als wäre sie auf Deutsch geschrieben worden — nic
 | release (from a reserve) | freigeben | |
 | deficit / result | Defizit / Ergebnis | |
 | balance | Kontostand | Saldo (nur in Bankexporten) |
-| counterparty | Empfänger / Absender (je nach Richtung), allgemein „Gegenseite“ | Gegenpartei |
+| counterparty | Empfänger / Absender (je nach Richtung); wo die Form passen muss: Empfänger/Absender | Gegenpartei (Ausnahme: nur wo keine andere Form grammatisch passt) |
 | transfer (own accounts) | Umbuchung | Transfer |
 | text rule | Textregel | |
 | overview / transactions / wealth | Übersicht / Umsätze / Vermögen | |
@@ -79,15 +96,18 @@ Ziel: Die App soll klingen, als wäre sie auf Deutsch geschrieben worden — nic
 | demo data | Demodaten | |
 | Other (category) | Sonstiges | Andere |
 | tap | tippen | klicken (Web: „tippen“ gilt auch für Klicks) |
+| Clear all (filters) | Filter zurücksetzen | Alle löschen |
+| skip (a due date) | überspringen | |
+| per month / as of | pro Monat / Stand | |
 
-## 5. Typografie und Formate
+## 6. Typografie und Formate
 
-- Anführungszeichen „so“, Apostroph ’, Gedankenstrich – mit Leerzeichen, Bis-Strich – ohne („6–12 Monate“).
+- Anführungszeichen „so“, Apostroph ’, Gedankenstrich – mit Leerzeichen (nie das englische —), Bis-Strich – ohne („6–12 Monate“).
 - „z. B.“, „d. h.“ mit schmalem Abstand bzw. Leerzeichen; Auslassung „…“.
 - Beträge, Daten und Zahlen formatiert die App selbst (1.234,56 €, 03.10.2026).
 - Großschreibung nach Doppelpunkt nur bei ganzen Sätzen.
 
-## 6. Prüfen
+## 7. Prüfen
 
 - `npm test` in `pwa/` (jeder Text der Web-App hat eine deutsche Fassung, gleiche Platzhalter),
   `python3 tools/i18n-check.py` (dasselbe für Android, läuft in `test.sh`).
