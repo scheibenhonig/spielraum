@@ -5,7 +5,7 @@ import { t, tr, setLangPref, browserLang } from '../src/i18n'
 
 describe('German translation', () => {
   it('has a German text for every text of the UI, with the same values', () => {
-    const keys: string[] = JSON.parse(execFileSync('node', ['tools/i18n-keys.cjs', ...['app', 'tabs1', 'tabs2', 'pages', 'actions', 'reserve', 'kit', 'welcome'].map((f) => `src/ui/${f}.tsx`)]).toString())
+    const keys: string[] = JSON.parse(execFileSync('node', ['tools/i18n-keys.cjs', ...['app', 'tabs1', 'tabs2', 'pages', 'actions', 'reserve', 'kit', 'welcome', 'install'].map((f) => `src/ui/${f}.tsx`)]).toString())
     const missing = keys.filter((k) => DE[k] === undefined)
     expect(missing).toEqual([])
     for (const [k, v] of Object.entries(DE)) {

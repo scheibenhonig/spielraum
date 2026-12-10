@@ -1,6 +1,14 @@
 // German texts. Generated from the English keys (tools/i18n-keys.cjs), then reviewed by hand.
 // The key is the English text as written in the code; {0} … are values, {1:a|b} picks a word for singular/plural (see i18n.ts).
 export const DE: Record<string, string> = {
+  "Install as app": "Als App installieren",
+  "Hide for 30 days": "30 Tage lang ausblenden",
+  "Install Spielraum as an app": "Spielraum als App installieren",
+  "Open the browser menu and choose “Install” or “Add to home screen”.": "Öffne das Browsermenü und wähle „Installieren“ oder „Zum Startbildschirm hinzufügen“.",
+  "Tap the Share button in the browser bar (on newer iPhones you find it in the ⋯ menu).": "Tippe in der Browserleiste auf „Teilen“ (auf neueren iPhones findest du es im Menü ⋯).",
+  "Choose “Add to Home Screen”. If you don’t see it, scroll down.": "Wähle „Zum Home-Bildschirm“. Falls du es nicht siehst, scrolle nach unten.",
+  "Tap “Add”. Spielraum is then on your home screen and opens like an app.": "Tippe auf „Hinzufügen“. Dann liegt Spielraum auf deinem Home-Bildschirm und öffnet sich wie eine App.",
+  "As an app it runs without the browser bars, and Safari keeps its data even when you don’t open it for a while.": "Als App läuft Spielraum ohne Browserleisten, und Safari behält die Daten, auch wenn du es länger nicht öffnest.",
   "How much can you still spend this month?": "Wie viel kannst du diesen Monat noch ausgeben?",
   "Import the exports of your bank (CSV or CAMT). Spielraum finds your recurring payments and you confirm them.": "Importiere die Exporte deiner Bank (CSV oder CAMT). Spielraum findet deine wiederkehrenden Zahlungen, und du bestätigst sie.",
   "It shows your Spielraum: what you can still spend and end the month no poorer than you started it.": "Spielraum zeigt dir, was du noch ausgeben kannst und den Monat trotzdem nicht ärmer beendest, als du ihn begonnen hast.",
