@@ -24,9 +24,7 @@ export const MAX_ITEMS = 150
 export const MAX_CHARS = 40_000
 const f2 = (c: number) => (c / 100).toFixed(2)
 
-/** the text to share and how many items it contains */
-export function exportReview(items: ReviewItem[], cats: Category[]): [string, number] {
-  let sb = `Please categorise my bank bookings (from my budgeting app "Spielraum").
+const PROMPT_EN = `Please categorise my bank bookings (from my budgeting app "Spielraum").
 
 Each item below is one counterparty with its bookings. Assign each item to ONE category from the list. Use the category ids exactly as given. If no category fits well and several items would share a new one, you may create a new category. Leave out items you are unsure about.
 
@@ -38,8 +36,24 @@ Answer ONLY with JSON in exactly this format (no other text):
 
 Categories (id: name):
 `
-  for (const c of cats) if (c.id !== OTHER) sb += `- ${c.id}: ${c.name}\n`
-  sb += '\nItems (id | counterparty | bookings | examples of purpose and amount):\n'
+const PROMPT_DE = `Bitte ordne meine Kontobuchungen Kategorien zu (aus meiner Budget-App „Spielraum“).
+
+Jeder Eintrag unten ist ein Empfänger oder Absender mit seinen Buchungen. Ordne jeden Eintrag GENAU EINER Kategorie aus der Liste zu. Verwende die Kategorie-IDs genau so, wie sie dastehen. Passt keine Kategorie gut und würden sich mehrere Einträge eine neue teilen, darfst du eine neue Kategorie anlegen. Lass Einträge weg, bei denen du unsicher bist.
+
+Antworte NUR mit JSON in genau diesem Format (kein anderer Text, Schlüssel auf Englisch lassen):
+{
+  "new_categories": [ {"id": "hobby", "name": "Hobby", "icon": "🎨"} ],
+  "assignments": [ {"id": "<Eintrags-ID>", "category": "<Kategorie-ID>"} ]
+}
+
+Kategorien (ID: Name):
+`
+
+/** the text to share and how many items it contains; [de] = German prompt and category names */
+export function exportReview(items: ReviewItem[], cats: Category[], de = false): [string, number] {
+  let sb = de ? PROMPT_DE : PROMPT_EN
+  for (const c of cats) if (c.id !== OTHER) sb += `- ${c.id}: ${de ? Categories.tr(c.name) : c.name}\n`
+  sb += de ? '\nEinträge (ID | Empfänger/Absender | Buchungen | Beispiele für Verwendungszweck und Betrag):\n' : '\nItems (id | counterparty | bookings | examples of purpose and amount):\n'
   let n = 0
   for (const it of items) {
     if (n >= MAX_ITEMS || sb.length > MAX_CHARS) break
@@ -48,10 +62,10 @@ Categories (id: name):
       const p = cleanText(t.purpose).slice(0, 70)
       return (p.trim() === '' ? cleanText(t.bookingText).slice(0, 30) : p) + ' (' + f2(t.amount) + ' EUR)'
     }).join(' / ')
-    sb += `${it.id} | ${cleanText(it.name).slice(0, 50)} | ${it.txs.length}x, total ${f2(total)} EUR | ${ex}\n`
+    sb += `${it.id} | ${cleanText(it.name).slice(0, 50)} | ${it.txs.length}x, ${de ? 'gesamt' : 'total'} ${f2(total)} EUR | ${ex}\n`
     n++
   }
-  if (n < items.length) sb += `\n(${items.length - n} smaller items left out; they can be sent next time.)\n`
+  if (n < items.length) sb += de ? `\n(${items.length - n} kleinere Einträge fehlen noch; sie kommen beim nächsten Mal.)\n` : `\n(${items.length - n} smaller items left out; they can be sent next time.)\n`
   return [sb, n]
 }
 

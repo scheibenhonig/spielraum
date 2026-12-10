@@ -34,9 +34,7 @@ object Review {
     const val MAX_CHARS = 40_000
 
     /** the text to share and how many items it contains */
-    fun export(items: List<Item>, cats: List<Category>): Pair<String, Int> {
-        val sb = StringBuilder()
-        sb.append("""Please categorise my bank bookings (from my budgeting app "Spielraum").
+    private val PROMPT_EN = """Please categorise my bank bookings (from my budgeting app "Spielraum").
 
 Each item below is one counterparty with its bookings. Assign each item to ONE category from the list. Use the category ids exactly as given. If no category fits well and several items would share a new one, you may create a new category. Leave out items you are unsure about.
 
@@ -47,9 +45,25 @@ Answer ONLY with JSON in exactly this format (no other text):
 }
 
 Categories (id: name):
-""")
-        for (c in cats) if (c.id != Categories.OTHER) sb.append("- ${c.id}: ${c.name}\n")
-        sb.append("\nItems (id | counterparty | bookings | examples of purpose and amount):\n")
+"""
+    private val PROMPT_DE = """Bitte ordne meine Kontobuchungen Kategorien zu (aus meiner Budget-App „Spielraum“).
+
+Jeder Eintrag unten ist ein Empfänger oder Absender mit seinen Buchungen. Ordne jeden Eintrag GENAU EINER Kategorie aus der Liste zu. Verwende die Kategorie-IDs genau so, wie sie dastehen. Passt keine Kategorie gut und würden sich mehrere Einträge eine neue teilen, darfst du eine neue Kategorie anlegen. Lass Einträge weg, bei denen du unsicher bist.
+
+Antworte NUR mit JSON in genau diesem Format (kein anderer Text, Schlüssel auf Englisch lassen):
+{
+  "new_categories": [ {"id": "hobby", "name": "Hobby", "icon": "🎨"} ],
+  "assignments": [ {"id": "<Eintrags-ID>", "category": "<Kategorie-ID>"} ]
+}
+
+Kategorien (ID: Name):
+"""
+
+    /** the text to share and how many items it contains; [de] = German prompt and category names */
+    fun export(items: List<Item>, cats: List<Category>, de: Boolean = false): Pair<String, Int> {
+        val sb = StringBuilder(if (de) PROMPT_DE else PROMPT_EN)
+        for (c in cats) if (c.id != Categories.OTHER) sb.append("- ${c.id}: ${if (de) Categories.tr(c.name) else c.name}\n")
+        sb.append(if (de) "\nEinträge (ID | Empfänger/Absender | Buchungen | Beispiele für Verwendungszweck und Betrag):\n" else "\nItems (id | counterparty | bookings | examples of purpose and amount):\n")
         var n = 0
         for (it in items) {
             if (n >= MAX_ITEMS || sb.length > MAX_CHARS) break
@@ -58,10 +72,10 @@ Categories (id: name):
                 val p = clean(t.purpose).take(70)
                 (if (p.isBlank()) clean(t.bookingText).take(30) else p) + " (" + "%.2f".format(java.util.Locale.ROOT, t.amount / 100.0) + " EUR)"
             }
-            sb.append("${it.id} | ${clean(it.name).take(50)} | ${it.txs.size}x, total ${"%.2f".format(java.util.Locale.ROOT, total / 100.0)} EUR | $ex\n")
+            sb.append("${it.id} | ${clean(it.name).take(50)} | ${it.txs.size}x, ${if (de) "gesamt" else "total"} ${"%.2f".format(java.util.Locale.ROOT, total / 100.0)} EUR | $ex\n")
             n++
         }
-        if (n < items.size) sb.append("\n(${items.size - n} smaller items left out; they can be sent next time.)\n")
+        if (n < items.size) sb.append(if (de) "\n(${items.size - n} kleinere Einträge fehlen noch; sie kommen beim nächsten Mal.)\n" else "\n(${items.size - n} smaller items left out; they can be sent next time.)\n")
         return sb.toString() to n
     }
 

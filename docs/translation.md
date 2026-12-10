@@ -66,6 +66,16 @@ Ziel: Die App soll klingen, als wäre sie auf Deutsch geschrieben worden — nic
 - **Englische Daten**: Namen, die die App selbst anlegt (Bargeldkonto, Profil „Eigene Daten“, Demodaten), werden in der
   gewählten Sprache angezeigt bzw. angelegt.
 - **Logs und Pfade** werden nie übersetzt (Protokoll bleibt englisch, Ordnernamen bleiben „Spielraum“).
+- **Konto oder Kontostand**: Geld bleibt *auf dem Konto* bzw. ist *im Kontostand enthalten* – nie „auf dem Kontostand“.
+- **Wegweiser in Hinweisen** stehen im Imperativ („Öffne die Buchung → „Bearbeiten…““), nicht im Infinitiv.
+- **Auslassungspunkte an Knöpfen**: Öffnet ein Knopf einen Dialog, hängt „…“ direkt an („Bearbeiten…“). Mit Leerzeichen
+  nur, wenn danach etwas fehlt, das der Dialog ergänzt („Verschieben nach …“).
+- **Web und Android gemeinsam pflegen**: Wird ein Text in `de.ts` geändert, die Android-Fassung in `De.kt` mitziehen –
+  auch dort, wo Android denselben Satz in Teilen zusammensetzt.
+- **Texte für KI-Assistenten** (Kategorisieren, Link-Format) gibt es auf Deutsch; Feldnamen und JSON-Schlüssel bleiben
+  englisch, weil die App sie so einliest. Links verstehen deutsche Kategorienamen und `account=bar`.
+- **Meldungen aus dem Rechenkern** (Import, Backup, Links) werden über Regeln in `DE_RULES` bzw. `De.rules()` übersetzt;
+  neue Meldungen dort ergänzen, Datumsangaben dabei ins deutsche Format bringen.
 
 ## 5. Feste Begriffe (Glossar)
 
@@ -87,6 +97,7 @@ Ziel: Die App soll klingen, als wäre sie auf Deutsch geschrieben worden — nic
 | release (from a reserve) | freigeben | |
 | deficit / result | Defizit / Ergebnis | |
 | balance | Kontostand | Saldo (nur in Bankexporten) |
+| payment / money in (Richtung) | Ausgabe / Einnahme (Art, Schalter); Ausgänge / Eingänge (Filter) | „Zahlung“ nur in festen Begriffen (wiederkehrende/geplante Zahlung) |
 | counterparty | Empfänger / Absender (je nach Richtung); wo die Form passen muss: Empfänger/Absender | Gegenpartei (Ausnahme: nur wo keine andere Form grammatisch passt) |
 | transfer (own accounts) | Umbuchung | Transfer |
 | text rule | Textregel | |
@@ -98,6 +109,8 @@ Ziel: Die App soll klingen, als wäre sie auf Deutsch geschrieben worden — nic
 | tap | tippen | klicken (Web: „tippen“ gilt auch für Klicks) |
 | Clear all (filters) | Filter zurücksetzen | Alle löschen |
 | skip (a due date) | überspringen | |
+| item (of a list) | Eintrag | Posten |
+| loading | Wird geladen … | Lädt … |
 | per month / as of | pro Monat / Stand | |
 
 ## 6. Typografie und Formate

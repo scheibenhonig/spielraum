@@ -1,4 +1,4 @@
-import { t as T, tr as TR, browserLang, langPref, setLangPref, type LangPref } from '../i18n'
+import { t as T, tr as TR, browserLang, lang, langPref, setLangPref, type LangPref } from '../i18n'
 import { type VNode } from 'preact'
 import { useState } from 'preact/hooks'
 import { type D, daysBetween, minusDays, plusMonths, withDayOfMonth } from '../core/dates'
@@ -13,7 +13,7 @@ import { type Planned, type PlanState, planned, isRefund, psRemaining } from '..
 import { suggestBudgets, recurringMonthly } from '../core/projection'
 import { fromBooking, series, withoutBooking, UNLINKED } from '../core/recurring'
 import { exportReview, parseReview, reviewItems } from '../core/review'
-import { LINK_FORMAT, hasLinks, parseLinks } from '../core/links'
+import { LINK_FORMAT, LINK_FORMAT_DE, hasLinks, parseLinks } from '../core/links'
 import { ASSET_HINT, ASSET_LABEL, type Asset, type AssetKind } from '../core/wealth'
 import { Text } from '../core/text'
 import { type Reserve, reserveKey, reserveLeft, reserveValue, totalReserved } from '../core/reserve'
@@ -652,10 +652,11 @@ export async function assetForm(existing: Asset | null) {
 }
 
 // ---------------------------------------------------------------- AI review, links
+const linkFormat = () => (lang === 'de' ? LINK_FORMAT_DE : LINK_FORMAT)
 export async function shareForAi(s: State) {
   const items = reviewItems(s.txs, s.cat.of)
   if (!items.length) return message(T('Review'), T('Nothing in “Other”.'))
-  const [text, n] = exportReview(items, Categories.all)
+  const [text, n] = exportReview(items, Categories.all, lang === 'de')
   const r = await showDialog<string>((close) => <Dialog title={T('Categorise with an AI')} plain buttons={<><button onClick={() => close(undefined)}>{T('Close')}</button><button id="ai-copy" onClick={() => close('copy')}>{T('Copy text')}</button></>}>
     <div class="sub big">{T`Shares ${n < items.length ? T`the ${n} largest of ${items.length}` : T`all ${n}`} counterparties in “Other” as text: names, short purposes (without IBANs and reference numbers) and amounts, plus the answer format. Paste it into your AI app (e.g. Claude or Gemini). Then copy its answer and use “Import AI answer”.`}</div>
     <textarea readOnly style="margin-top:8px;min-height:140px;font-size:12px" value={text} /></Dialog>)
@@ -689,8 +690,8 @@ export async function importAiAnswer(prefill?: string) {
 
 export async function linksHelp() {
   const r = await showDialog<string>((close) => <Dialog title={T('Links for AI assistants')} buttons={<><button onClick={() => close(undefined)}>{T('Close')}</button><button onClick={() => close('copy')}>{T('Copy format')}</button></>}>
-    {T('Give this description to your AI assistant:\n\n') + LINK_FORMAT + T('\n\nOpen such a link in this app (the address bar of the installed app, or paste text with links via ⋮ → Add from a link), and you always see what will be added first. In the PWA the links look like https://<this site>/#add=spielraum%3A%2F%2Fplan%3F… — or use the “spielraum://” text as it is.')}</Dialog>)
-  if (r === 'copy') { try { await navigator.clipboard.writeText(LINK_FORMAT); toast(T('Copied')) } catch { /* ignore */ } }
+    {T('Give this description to your AI assistant:\n\n') + linkFormat() + T('\n\nOpen such a link in this app (the address bar of the installed app, or paste text with links via ⋮ → Add from a link), and you always see what will be added first. In the PWA the links look like https://<this site>/#add=spielraum%3A%2F%2Fplan%3F… — or use the “spielraum://” text as it is.')}</Dialog>)
+  if (r === 'copy') { try { await navigator.clipboard.writeText(linkFormat()); toast(T('Copied')) } catch { /* ignore */ } }
 }
 export async function pasteLinks() {
   const r = await form(T('Add from a link'), [{ key: 't', label: T('Paste text with spielraum:// links'), type: 'area' }], { ok: T('Check') })

@@ -537,11 +537,11 @@ class MainActivity : Activity() {
 
     private fun linksHelp() {
         AlertDialog.Builder(this).setTitle(L("Links for AI assistants"))
-            .setMessage(Links.FORMAT + L("\n\nOpen such a link on this phone, or share / copy the text with the links to Spielraum. ") +
+            .setMessage((if (I18n.de) Links.FORMAT_DE else Links.FORMAT) + L("\n\nOpen such a link on this phone, or share / copy the text with the links to Spielraum. ") +
                 L("You always see what will be added first."))
             .setPositiveButton(L("Copy format")) { _, _ ->
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText(L("Spielraum links"), Links.FORMAT))
+                cm.setPrimaryClip(android.content.ClipData.newPlainText(L("Spielraum links"), if (I18n.de) Links.FORMAT_DE else Links.FORMAT))
                 Toast.makeText(this, L("Copied"), Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(L("Close"), null).show()
@@ -2235,7 +2235,7 @@ class MainActivity : Activity() {
     private fun shareForAi(s: State) {
         val items = Review.items(s.txs, s.cat::of)
         if (items.isEmpty()) { Ui.message(this, L("Review"), L("Nothing in “Other”.")); return }
-        val (text, n) = Review.export(items, Categories.all)
+        val (text, n) = Review.export(items, Categories.all, I18n.de)
         AlertDialog.Builder(this).setTitle(L("Categorise with an AI"))
             .setMessage(L("Shares {0} counterparties in “Other” as text: names, ", if (n < items.size) L("the {0} largest of {1}", n, items.size) else L("all {0}", n)) +
                 L("short purposes (without IBANs and reference numbers) and amounts, plus the answer format.\n\n") +

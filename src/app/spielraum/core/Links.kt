@@ -41,6 +41,26 @@ spielraum://booking?date=2026-10-18&amount=-23.50&name=Bakery&category=Groceries
 Write spaces as %20 or +. Amounts may use a comma or a dot for cents.
 """.trim()
 
+    val FORMAT_DE = """
+Spielraum-Links legen Einträge an, nachdem du sie bestätigt hast. Ein Link pro Eintrag; mehrere Links in einem Text sind kein Problem. Die Feldnamen bleiben englisch.
+
+Geplante Zahlung oder erwartete Einnahme:
+spielraum://plan?name=Fahrrad&amount=-1000&date=2027-04-01
+  name     was es ist (Pflicht)
+  amount   in Euro, negativ = Zahlung, positiv = Einnahme oder Rückzahlung (Pflicht)
+  date     wann es fällig ist, JJJJ-MM-TT (Pflicht)
+  saveup   1 = bis zum Datum ansparen (nur bei Zahlungen)
+  hint     ein Wort, das in der Buchung stehen wird (z. B. Name des Ladens), zum Zuordnen
+  category ein Kategoriename, z. B. Lebensmittel, Einkaufen, Reisen
+  account  Name oder IBAN des Kontos, auf dem es erwartet wird (optional)
+
+Buchung, die noch in keinem Bankexport steht (z. B. bar bezahlt):
+spielraum://booking?date=2026-10-18&amount=-23.50&name=Bäckerei&category=Auswärts%20essen
+  date, amount, name wie oben; note (optionaler Text); account=bar (Standard) oder der Name des Kontos
+
+Leerzeichen als %20 oder + schreiben. Beträge dürfen Komma oder Punkt für die Cent haben.
+""".trim()
+
     private val linkRe = Regex("""spielraum://[^\s<>"'`)\]]+""", RegexOption.IGNORE_CASE)
 
     fun find(text: String): List<String> = linkRe.findAll(text).map { it.value.trimEnd('.', ',', ';', '!', '?') }.toList()
@@ -52,7 +72,8 @@ Write spaces as %20 or +. Amounts may use a comma or a dot for cents.
         val q = Text.fold(raw.trim())
         if (q.isEmpty()) return null
         return Categories.all.firstOrNull { Text.fold(it.id) == q || Text.fold(it.name) == q || Text.fold("${it.icon} ${it.name}") == q }?.id
-            ?: Categories.all.firstOrNull { Text.fold(it.name).startsWith(q) }?.id
+            ?: Categories.all.firstOrNull { Text.fold(Categories.tr(it.name)) == q || Text.fold("${it.icon} ${Categories.tr(it.name)}") == q }?.id
+            ?: Categories.all.firstOrNull { Text.fold(it.name).startsWith(q) || Text.fold(Categories.tr(it.name)).startsWith(q) }?.id
     }
 
     fun parse(text: String, today: LocalDate, accounts: List<Account> = emptyList(), idBase: Long = System.currentTimeMillis()): Result {
@@ -82,7 +103,7 @@ Write spaces as %20 or +. Amounts may use a comma or a dot for cents.
                     }
                     "booking" -> {
                         val accRaw = q["account"]?.takeIf { it.isNotEmpty() }
-                        val acc = if (accRaw == null || Text.fold(accRaw) == "cash") Manual.CASH else
+                        val acc = if (accRaw == null || Text.fold(accRaw) in setOf("cash", "bar", "bargeld")) Manual.CASH else
                             accounts.firstOrNull { Text.fold(it.name) == Text.fold(accRaw) || it.id == accRaw || it.iban == accRaw.replace(" ", "") }?.id
                                 ?: run { warnings.add("$name: account “$accRaw” not found, using Cash"); Manual.CASH }
                         val t = Manual.booking(acc, date, amount, name, q["note"] ?: "", cat).copy(id = Manual.PREFIX + idBase + "_" + i)

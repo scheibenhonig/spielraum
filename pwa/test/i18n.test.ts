@@ -46,3 +46,36 @@ describe('German translation', () => {
     setLangPref('auto')
   })
 })
+
+describe('German texts for AI assistants and links', () => {
+  it('links accept German category names and “bar”; engine messages are German', async () => {
+    const { parseLinks } = await import('../src/core/links')
+    const { Categories } = await import('../src/core/categories')
+    setLangPref('de')
+    const old = Categories.tr
+    Categories.tr = tr
+    try {
+      const r = parseLinks('spielraum://booking?date=2026-10-18&amount=-23.50&name=Bäckerei&category=Auswärts%20essen&account=bar spielraum://plan?name=X&amount=-5&date=2027-01-02&category=Lebensmittel', '2026-10-01')
+      expect(r.errors).toEqual([])
+      expect(r.warnings).toEqual([])
+      expect(r.actions[0].kind === 'booking' && r.actions[0].tx.categoryOverride).toBe('dining')
+      expect(r.actions[1].kind === 'plan' && r.actions[1].plan.category).toBe('groceries')
+      expect(tr(r.actions[0].summary)).toMatch(/^Buchung: Bäckerei .* am 18\.10\.2026 \(bar\)$/)
+      const w = parseLinks('spielraum://plan?name=X&amount=-5&date=2027-01-02&category=Quatsch', '2026-10-01')
+      expect(tr(w.warnings[0])).toBe('X: Kategorie „Quatsch“ ist unbekannt – Sonstiges wird verwendet')
+      for (const m of ['Backup is damaged (MAC mismatch)', 'Unsupported ZIP compression 9', 'state did not settle']) expect(tr(m)).not.toBe(m)
+    } finally { Categories.tr = old; setLangPref('en') }
+  })
+  it('AI prompt in German with German category names', async () => {
+    const { exportReview } = await import('../src/core/review')
+    const { Categories } = await import('../src/core/categories')
+    const old = Categories.tr
+    setLangPref('de'); Categories.tr = tr
+    try {
+      const [text] = exportReview([], Categories.all, true)
+      expect(text).toContain('Bitte ordne meine Kontobuchungen')
+      expect(text).toContain('groceries: Lebensmittel & Drogerie')
+      expect(text).not.toMatch(/Please|Items \(/)
+    } finally { Categories.tr = old; setLangPref('en') }
+  })
+})

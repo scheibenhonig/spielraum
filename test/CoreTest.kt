@@ -643,6 +643,21 @@ fun main(args: Array<String>) {
         eq(Deficit.savingIdeas(mapOf("groceries" to 40000L, "housing" to 78000L, "cash" to 1000L), emptyMap(), setOf("housing")).map { it.category to it.saves }, listOf("groceries" to 4000L), "saving ideas")
     }
 
+    // German category names in links (Categories.tr set by the app), "bar" = cash, German AI prompt
+    run {
+        val oldTr = Categories.tr
+        Categories.tr = { mapOf("Eating out" to "Auswärts essen", "Groceries & drugstore" to "Lebensmittel & Drogerie")[it] ?: it }
+        try {
+            val g = Links.parse("spielraum://booking?date=2026-10-18&amount=-23.50&name=Bäckerei&category=Auswärts%20essen&account=bar " +
+                "spielraum://plan?name=X&amount=-5&date=2027-01-02&category=Lebensmittel", LocalDate.of(2026, 10, 1))
+            eq(g.errors + g.warnings, emptyList<String>(), "German link: no errors")
+            eq((g.actions[0] as Links.Action.Booking).tx.categoryOverride, "dining", "German category name")
+            eq((g.actions[1] as Links.Action.Plan).plan.category, "groceries", "German category prefix")
+            val (prompt, _) = Review.export(emptyList(), Categories.all, true)
+            check(prompt.startsWith("Bitte ordne") && prompt.contains("groceries: Lebensmittel & Drogerie")) { "German AI prompt" }
+        } finally { Categories.tr = oldTr }
+    }
+
     if (failures > 0) { println("$failures FAILED"); System.exit(1) }
     println("all core tests OK")
 }

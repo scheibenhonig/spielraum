@@ -31,6 +31,26 @@ spielraum://booking?date=2026-10-18&amount=-23.50&name=Bakery&category=Groceries
 Write spaces as %20 or +. Amounts may use a comma or a dot for cents.
 `.trim()
 
+export const LINK_FORMAT_DE = `
+Spielraum-Links legen Einträge an, nachdem du sie bestätigt hast. Ein Link pro Eintrag; mehrere Links in einem Text sind kein Problem. Die Feldnamen bleiben englisch.
+
+Geplante Zahlung oder erwartete Einnahme:
+spielraum://plan?name=Fahrrad&amount=-1000&date=2027-04-01
+  name     was es ist (Pflicht)
+  amount   in Euro, negativ = Zahlung, positiv = Einnahme oder Rückzahlung (Pflicht)
+  date     wann es fällig ist, JJJJ-MM-TT (Pflicht)
+  saveup   1 = bis zum Datum ansparen (nur bei Zahlungen)
+  hint     ein Wort, das in der Buchung stehen wird (z. B. Name des Ladens), zum Zuordnen
+  category ein Kategoriename, z. B. Lebensmittel, Einkaufen, Reisen
+  account  Name oder IBAN des Kontos, auf dem es erwartet wird (optional)
+
+Buchung, die noch in keinem Bankexport steht (z. B. bar bezahlt):
+spielraum://booking?date=2026-10-18&amount=-23.50&name=Bäckerei&category=Auswärts%20essen
+  date, amount, name wie oben; note (optionaler Text); account=bar (Standard) oder der Name des Kontos
+
+Leerzeichen als %20 oder + schreiben. Beträge dürfen Komma oder Punkt für die Cent haben.
+`.trim()
+
 const linkRe = () => /spielraum:\/\/[^\s<>"'`)\]]+/gi
 
 export const findLinks = (text: string): string[] => (text.match(linkRe()) ?? []).map((s) => s.replace(/[.,;!?]+$/, ''))
@@ -42,7 +62,8 @@ export function categoryByName(raw: string): string | null {
   if (q === '') return null
   const all = Categories.all
   return (all.find((c) => Text.fold(c.id) === q || Text.fold(c.name) === q || Text.fold(`${c.icon} ${c.name}`) === q)
-    ?? all.find((c) => Text.fold(c.name).startsWith(q)))?.id ?? null
+    ?? all.find((c) => Text.fold(Categories.tr(c.name)) === q || Text.fold(`${c.icon} ${Categories.tr(c.name)}`) === q)
+    ?? all.find((c) => Text.fold(c.name).startsWith(q) || Text.fold(Categories.tr(c.name)).startsWith(q)))?.id ?? null
 }
 
 /** 2027-03-01 → 01.03.2027, as the app shows dates */
@@ -80,7 +101,7 @@ export function parseLinks(text: string, today: D, accounts: Account[] = [], idB
       } else {
         const raw = q['account']
         let acc: string
-        if (!raw || Text.fold(raw) === 'cash') acc = CASH
+        if (!raw || ['cash', 'bar', 'bargeld'].includes(Text.fold(raw))) acc = CASH
         else acc = findAcc(raw) ?? (warnings.push(`${name}: account “${raw}” not found, using Cash`), CASH)
         const t = { ...manualBooking(acc, date, amount, name, q['note'] ?? '', cat), id: MANUAL_PREFIX + idBase + '_' + i }
         actions.push({ kind: 'booking', tx: t, summary: `Booking: ${name} ${Text.euro(amount)} on ${dmy(date)}` + (acc === CASH ? ' (cash)' : '') })

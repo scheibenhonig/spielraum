@@ -37,17 +37,17 @@ object De {
     fun rules(): List<Pair<Regex, String>> = listOf(
         Regex("""^different amount \(usually (.+)\)$""") to "anderer Betrag (sonst \$1)",
         Regex("""^text differs \(no “(.+)”\)$""") to "anderer Text (ohne „\$1“)",
-        Regex("""^(.+) is a PDF\. PDF statements cannot be read; please export CSV \(or CAMT\) instead\.$""") to "\$1 ist ein PDF. PDF-Kontoauszüge lassen sich nicht lesen; bitte exportiere stattdessen CSV (oder CAMT).",
+        Regex("""^(.+) is a PDF\. PDF statements cannot be read; please export CSV \(or CAMT\) instead\.$""") to "\$1 ist ein PDF. PDF-Kontoauszüge kann Spielraum nicht lesen – exportiere stattdessen eine CSV-Datei (oder CAMT).",
         Regex("""^(.+) looks like MT940\. Please export CSV or CAMT instead\.$""") to "\$1 sieht nach MT940 aus. Bitte exportiere stattdessen CSV oder CAMT.",
         Regex("""^(.+): unknown format\. Supported: Volksbank CSV, Revolut CSV, CAMT XML\.$""") to "\$1: unbekanntes Format. Unterstützt werden Volksbank-CSV, Revolut-CSV und CAMT-XML.",
         Regex("""^XML file could not be read: (.*)$""") to "Die XML-Datei konnte nicht gelesen werden: \$1",
         Regex("""^The ZIP file could not be read: (.*)$""") to "Die ZIP-Datei konnte nicht gelesen werden: \$1",
         Regex("""^Not a Spielraum backup \((.*)\)$""") to "Kein Spielraum-Backup (\$1)",
-        Regex("""^Plan: (.*) on (\d{4}-\d{2}-\d{2}) \(save up\)$""") to "Plan: \$1 am \$2 (ansparen)",
-        Regex("""^Plan: (.*) on (\d{4}-\d{2}-\d{2})$""") to "Plan: \$1 am \$2",
-        Regex("""^Expected: (.*) on (\d{4}-\d{2}-\d{2})$""") to "Erwartet: \$1 am \$2",
-        Regex("""^Booking: (.*) on (\d{4}-\d{2}-\d{2}) \(cash\)$""") to "Buchung: \$1 am \$2 (bar)",
-        Regex("""^Booking: (.*) on (\d{4}-\d{2}-\d{2})$""") to "Buchung: \$1 am \$2",
+        Regex("""^Plan: (.*) on (\d{4})-(\d{2})-(\d{2}) \(save up\)$""") to "Geplant: \$1 am \$4.\$3.\$2 (ansparen)",
+        Regex("""^Plan: (.*) on (\d{4})-(\d{2})-(\d{2})$""") to "Geplant: \$1 am \$4.\$3.\$2",
+        Regex("""^Expected: (.*) on (\d{4})-(\d{2})-(\d{2})$""") to "Erwartet: \$1 am \$4.\$3.\$2",
+        Regex("""^Booking: (.*) on (\d{4})-(\d{2})-(\d{2}) \(cash\)$""") to "Buchung: \$1 am \$4.\$3.\$2 (bar)",
+        Regex("""^Booking: (.*) on (\d{4})-(\d{2})-(\d{2})$""") to "Buchung: \$1 am \$4.\$3.\$2",
         Regex("""^Link (\d+): “(.+)” is missing$""") to "Link \$1: „\$2“ fehlt",
         Regex("""^Link (\d+): amount “(.*)” is not a number$""") to "Link \$1: Betrag „\$2“ ist keine Zahl",
         Regex("""^Link (\d+): date “(.*)” is not a date$""") to "Link \$1: Datum „\$2“ ist kein Datum",
@@ -60,9 +60,21 @@ object De {
         Regex("""^rule for payments to “(.*)”$""") to "Regel für Zahlungen an „\$1“",
         Regex("""^rule for money from “(.*)”$""") to "Regel für Eingänge von „\$1“",
         Regex("""^category (.+)$""") to "Kategorie \$1",
+        Regex("""^Unsupported ZIP compression (.+)$""") to "Nicht unterstützte ZIP-Komprimierung (\$1)",
+        Regex("""^cannot create (.+)$""") to "\$1 konnte nicht angelegt werden",
+        // low-level JSON parser messages (Json.kt)
+        Regex("""^(unexpected (text at \d+|end|'.*' at \d+)|bad (literal|number) at \d+|expected .{1,6} at \d+|unterminated string)$""") to "Der Text ist kein gültiges JSON.",
     )
 
     private val DATA = """
+Unsupported ZIP (data descriptor)	Nicht unterstütztes ZIP-Format (Data Descriptor)
+Unsupported AES strength	Nicht unterstützte AES-Verschlüsselung
+Backup is damaged (MAC mismatch)	Das Backup ist beschädigt (Prüfsumme stimmt nicht).
+Unsupported ZIP encryption	Nicht unterstützte ZIP-Verschlüsselung
+Backup is damaged (CRC mismatch)	Das Backup ist beschädigt (CRC-Prüfsumme stimmt nicht).
+state did not settle	Die Berechnung ist nicht zu einem Ergebnis gekommen.
+Backup is damaged (size)	Das Backup ist beschädigt (Größe stimmt nicht).
+Not a Spielraum backup	Kein Spielraum-Backup
 Language	Sprache
 Automatic (phone: {0})	Automatisch (Systemsprache: {0})
 Spielraum	Spielraum
@@ -86,7 +98,7 @@ Share log	Protokoll teilen
 About	Über Spielraum
 Delete all data	Alle Daten löschen
 Delete all data?	Alle Daten löschen?
-All imported transactions, accounts, budgets, plans and decisions are deleted from this phone. Settings and the backup password stay.	Alle importierten Umsätze, Konten, Budgets, Pläne und Entscheidungen werden von diesem Handy gelöscht. Einstellungen und das Backup-Passwort bleiben erhalten.
+All imported transactions, accounts, budgets, plans and decisions are deleted from this phone. Settings and the backup password stay.	Alle importierten Buchungen, Konten, Budgets, Pläne und Entscheidungen werden von diesem Handy gelöscht. Einstellungen und das Backup-Passwort bleiben erhalten.
 Delete	Löschen
 Cancel	Abbrechen
 Spielraum {0}	Spielraum {0}
@@ -137,12 +149,12 @@ Spielraum · {0}	Spielraum · {0}
 ＋ Recurring	＋ Wiederkehrend
 ＋ Budget	＋ Budget
 ＋ Booking	＋ Buchung
-Loading …	Lädt …
+Loading …	Wird geladen …
 This cycle	Dieser Zyklus
 Welcome to Spielraum	Willkommen bei Spielraum
 \nImport an export of your account transactions (Volksbank CSV, Revolut CSV or CAMT XML). 	\nImportiere einen Export deiner Kontoumsätze (Volksbank-CSV, Revolut-CSV oder CAMT-XML). 
 Spielraum finds your recurring payments, you confirm them, and it shows how much you can still spend in this cycle.\n\n	Spielraum findet deine wiederkehrenden Zahlungen, du bestätigst sie, und dann siehst du, wie viel du in diesem Zyklus noch ausgeben kannst.\n\n
-Tip: export 6–12 months so recurring payments can be recognised.\n	Tipp: Exportiere 6–12 Monate, damit wiederkehrende Zahlungen erkannt werden können.\n
+Tip: export 6–12 months so recurring payments can be recognised.\n	Tipp: Exportiere 6–12 Monate, damit Spielraum wiederkehrende Zahlungen erkennen kann.\n
 Import bank export	Bankexport importieren
 How to export from my bank	So exportierst du von deiner Bank
 Restore a backup	Backup wiederherstellen
@@ -185,7 +197,7 @@ Liquidity	Liquidität
 Balance at cycle start	Kontostand zu Zyklusbeginn
 on {0}, before its bookings	am {0}, vor den Buchungen des Tages
 Balance today	Kontostand heute
-{0} account{1} · data as of {2}	{0} {1:Konto|Konten} · Daten vom {2}
+{0} account{1} · data as of {2}	{0} {1:Konto|Konten} · Stand {2}
 Lowest point	Tiefpunkt
 on {0} · with fixed costs and budgets	am {0} · mit Fixkosten und Budgets
 Expected at cycle end	Erwartet am Zyklusende
@@ -256,10 +268,10 @@ The next cycle	Den nächsten Zyklus
 The next 2 cycles	Die nächsten 2 Zyklen
 The next 3 cycles	Die nächsten 3 Zyklen
 Carry-over	Übertrag
-At the end of a cycle, a budget's overrun (or leftover) can be carried into the next cycles: 	Am Ende eines Zyklus kann die Überschreitung (oder der Rest) eines Budgets in die nächsten Zyklen übertragen werden: 
+At the end of a cycle, a budget's overrun (or leftover) can be carried into the next cycles: 	Am Ende eines Zyklus kannst du die Überschreitung (oder den Rest) eines Budgets in die nächsten Zyklen übertragen: 
 an overrun makes the budget smaller and is made up in the Spielraum (line “Budget overruns”), so you end the cycle that much better off; 	Eine Überschreitung verkleinert das Budget und wird im Spielraum ausgeglichen (Zeile „Budget-Überschreitungen“), sodass du den Zyklus entsprechend besser abschließt; 
 a leftover makes the budget bigger and comes from the earlier cycle (line “Budget leftover”), so it does not cut into the new Spielraum.\n\n	ein Rest vergrößert das Budget und stammt aus dem früheren Zyklus (Zeile „Budget-Rest“), sodass er den neuen Spielraum nicht schmälert.\n\n
-On: applied automatically when a new cycle starts (Undo on the budget's page). Off: Spielraum asks you per budget. 	An: Wird automatisch angewendet, wenn ein neuer Zyklus beginnt (rückgängig machen kannst du das auf der Budget-Seite). Aus: Spielraum fragt dich für jedes Budget einzeln. 
+On: applied automatically when a new cycle starts (Undo on the budget's page). Off: Spielraum asks you per budget. 	An: wird automatisch angewendet, wenn ein neuer Zyklus beginnt (rückgängig machen kannst du das auf der Budget-Seite). Aus: Spielraum fragt dich für jedes Budget einzeln. 
 Each budget can have its own setting (its page → Carry-over).	Jedes Budget kann eine eigene Einstellung haben (Budget-Seite → Übertrag).
 Budgets of the last cycle	Budgets des letzten Zyklus
 Nothing to decide.	Nichts zu entscheiden.
@@ -282,7 +294,7 @@ Budgets of {0}: {1} over, 	Budgets von {0}: {1} überschritten,
 Decide	Entscheiden
 Use average spending as budgets	Durchschnittsausgaben als Budgets übernehmen
 Budgets are limits per cycle and category (e.g. 400 € for groceries). 	Budgets sind Obergrenzen pro Zyklus und Kategorie (z. B. 400 € für Lebensmittel). 
-What is left of them is set aside in the Spielraum. Tap a category below to set one.	Was davon übrig bleibt, wird im Spielraum zurückgelegt. Tippe unten auf eine Kategorie, um ein Budget festzulegen.
+What is left of them is set aside in the Spielraum. Tap a category below to set one.	Der Rest davon ist im Spielraum schon eingeplant. Tippe unten auf eine Kategorie, um ein Budget festzulegen.
 {0} of {1}	{0} von {1}
 {0} − {1} overrun from before	{0} − {1} Überschreitung aus früheren Zyklen
 {0} + {1} left over from before	{0} + {1} Rest aus früheren Zyklen
@@ -307,7 +319,7 @@ Save	Speichern
 Budget	Budget
 Please enter an amount like 250.	Bitte gib einen Betrag ein, z. B. 250.
 Budget below the recurring payments	Budget kleiner als die wiederkehrenden Zahlungen
-{0} has {1} / month in confirmed recurring payments. 	{0} hat bestätigte wiederkehrende Zahlungen von {1} / Monat. 
+{0} has {1} / month in confirmed recurring payments. 	In {0} gibt es bestätigte wiederkehrende Zahlungen von {1} / Monat. 
 A budget of {0} will be exceeded every cycle. Set it anyway?	Ein Budget von {0} wird in jedem Zyklus überschritten. Trotzdem festlegen?
 Set {0}	Trotzdem {0} festlegen
 Use {0}	{0} verwenden
@@ -358,11 +370,11 @@ Review “Other”	„Sonstiges“ prüfen
 Share for AI…	Mit KI kategorisieren…
 Import AI answer	KI-Antwort importieren
 Nothing left in “Other”. 🎉	Nichts mehr in „Sonstiges“. 🎉
-{0} bookings from {1} counterparties. Tap one to choose a category for all its bookings 	{0} Buchungen von {1} Empfängern/Absendern. Tippe einen an, um für alle seine Buchungen 
-(also future ones). To change a single booking, open it with ›.	(auch künftige) eine Kategorie zu wählen. Um eine einzelne Buchung zu ändern, öffne sie mit ›.
+{0} bookings from {1} counterparties. Tap one to choose a category for all its bookings 	Buchungen: {0} · Empfänger/Absender: {1}. Tippe auf einen Eintrag, um für alle seine Buchungen 
+(also future ones). To change a single booking, open it with ›.	(auch künftige) eine Kategorie zu wählen. Eine einzelne Buchung änderst du über ›.
 {0} booking{1} · last {2}	{0} {1:Buchung|Buchungen} · zuletzt {2}
 Category for “{0}”	Kategorie für „{0}“
-Not in the Spielraum: e.g. a tax refund — it stays in your balance, but does not raise what you can spend.\n\n	Nicht im Spielraum: z. B. eine Steuererstattung – sie bleibt auf deinem Kontostand, erhöht aber nicht, was du ausgeben kannst.\n\n
+Not in the Spielraum: e.g. a tax refund — it stays in your balance, but does not raise what you can spend.\n\n	Nicht im Spielraum: z. B. eine Steuererstattung – sie bleibt auf deinem Konto, erhöht aber nicht, was du ausgeben kannst.\n\n
 Money you lay out and get back (deposit, business trip, returned goods, friends paying their share): open the payment → 	Geld, das du auslegst und zurückbekommst (Kaution, Dienstreise, Rücksendung, Freunde zahlen ihren Anteil): Öffne die Zahlung → 
 “Expect money back…”. The part that comes back stays out of the Spielraum, and so does the money when it comes.	„Rückzahlung erwarten…“. Der Teil, der zurückkommt, bleibt außerhalb des Spielraums – ebenso das Geld, wenn es eingeht.
 In the Spielraum	Im Spielraum
@@ -394,13 +406,13 @@ Nothing here. Plan a payment with ＋ Plan on the overview, or open a payment �
 What, e.g. Bike	Was, z. B. Fahrrad
 Amount, e.g. 1000	Betrag, z. B. 1000
 Expected income  ⇄	Erwartete Einnahme  ⇄
-Payment  ⇄	Zahlung  ⇄
+Payment  ⇄	Ausgabe  ⇄
 By {0}	Fällig am {0}
 Any account ▾	Beliebiges Konto ▾
 Expected on account	Erwartet auf Konto
 Any account	Beliebiges Konto
 Save up for it (set aside a share every day until the date)	Dafür ansparen (bis zum Termin täglich einen Anteil zurücklegen)
-Put the money aside when it arrives (gift, bonus …) — income only	Geld bei Eingang zurücklegen (Geschenk, Bonus …) – nur Einnahmen
+Put the money aside when it arrives (gift, bonus …) — income only	Geld bei Eingang zurücklegen (Geschenk, Bonus …) – nur bei Einnahmen
 Shop / name in the booking (optional, for matching)	Geschäft / Name in der Buchung (optional, zum Zuordnen)
 It counts in the Spielraum of the cycle it is due in, until a booking with a similar amount around the date is found. 	Die Zahlung zählt im Spielraum des Zyklus, in dem sie fällig ist, bis rund um den Termin eine Buchung mit ähnlichem Betrag gefunden wird. 
 Saving up spreads it over the time until the date instead; the purchase is then paid from the savings.	Beim Ansparen wird sie stattdessen auf die Zeit bis zum Termin verteilt; der Kauf wird dann aus dem Angesparten bezahlt.
@@ -457,7 +469,7 @@ If less comes back, close it: the missing part then counts.	Kommt weniger zurüc
 Expect money back	Rückzahlung erwarten
 Please enter the amount you expect back.	Bitte gib den Betrag ein, den du zurückerwartest.
 Back: {0}	Rückzahlung: {0}
-{0} · {1} on {2}\n\nMoney put aside stays in your balance, but not in the Spielraum — as if it were not there. 	{0} · {1} am {2}\n\nZurückgelegtes Geld bleibt auf deinem Kontostand, zählt aber nicht zum Spielraum – als wäre es nicht da. 
+{0} · {1} on {2}\n\nMoney put aside stays in your balance, but not in the Spielraum — as if it were not there. 	{0} · {1} am {2}\n\nZurückgelegtes Geld bleibt auf deinem Konto, zählt aber nicht zum Spielraum – als wäre es nicht da. 
 Release parts of it later, whenever you want to use them.	Du kannst später jederzeit Teile davon freigeben, wenn du sie nutzen willst.
 Put aside (€), at most {0}	Zurücklegen (€), höchstens {0}
 What for / from whom	Wofür / von wem
@@ -480,7 +492,7 @@ part of this cycle's Spielraum goes to pay the deficit back	ein Teil des Spielra
 Set aside	Zurückgelegt
 Put aside virtually	Virtuell zurückgelegt
 Nothing yet. 	Noch nichts. 
-Still in your balance, but not part of the Spielraum. 	Weiterhin auf deinem Kontostand, aber nicht Teil des Spielraums. 
+Still in your balance, but not part of the Spielraum. 	Weiterhin auf deinem Konto, aber nicht Teil des Spielraums. 
 Gifts and one-off money can wait here, so a single big booking does not make a single month look rich.	Geschenke und andere einmalige Einnahmen können hier warten – so lässt eine einzelne große Buchung nicht einen Monat reicher aussehen, als er ist.
 Put aside from this cycle's bookings	Aus Buchungen dieses Zyklus zurückgelegt
 Released into this cycle	Für diesen Zyklus freigegeben
@@ -564,8 +576,8 @@ Set the budget to {0} per cycle ({1} % under the average of {2}).	Neues Budget: 
  Now: {0}.	 Aktuell: {0}.
 Set budgets	Budgets festlegen
 \n\n10 % under the average of the last 3 months (rounded to 10 €). Existing budgets that are lower stay.	\n\n10 % unter dem Durchschnitt der letzten 3 Monate (auf 10 € gerundet). Bestehende niedrigere Budgets bleiben, wie sie sind.
-Bookings whose counterparty, purpose or type match this pattern get {0} — also future ones. 	Buchungen, deren Empfänger/Absender, Verwendungszweck oder Art auf dieses Muster passt, bekommen die Kategorie {0} – auch künftige. 
-Ignores case; “.*” = anything in between, “a|b” = a or b; umlauts can be written as ae / oe / ue.	Groß-/Kleinschreibung wird ignoriert; „.*“ = beliebiger Text dazwischen, „a|b“ = a oder b; Umlaute können als ae / oe / ue geschrieben werden.
+Bookings whose counterparty, purpose or type match this pattern get {0} — also future ones. 	Buchungen, deren Empfänger/Absender, Verwendungszweck oder Buchungsart auf dieses Muster passt, bekommen die Kategorie {0} – auch künftige. 
+Ignores case; “.*” = anything in between, “a|b” = a or b; umlauts can be written as ae / oe / ue.	Groß- und Kleinschreibung spielt keine Rolle; „.*“ = beliebiger Text dazwischen, „a|b“ = a oder b; Umlaute kannst du auch als ae / oe / ue schreiben.
 Payments only ⇄	Nur Ausgänge ⇄
 Incoming only ⇄	Nur Eingänge ⇄
 Both directions ⇄	Beide Richtungen ⇄
@@ -620,7 +632,7 @@ Nothing to add.	Nichts hinzuzufügen.
 Review	Prüfen
 Nothing in “Other”.	Nichts in „Sonstiges“.
 Categorise with an AI	Mit einer KI kategorisieren
-Shares {0} counterparties in “Other” as text: names, 	Teilt {0} Gegenparteien aus „Sonstiges“ als Text: Namen, 
+Shares {0} counterparties in “Other” as text: names, 	Teilt {0} Empfänger/Absender aus „Sonstiges“ als Text: Namen, 
 the {0} largest of {1}	die {0} größten (von {1})
 all {0}	{0}
 short purposes (without IBANs and reference numbers) and amounts, plus the answer format.\n\n	kurze Verwendungszwecke (ohne IBANs und Referenznummern) und Beträge, dazu das Antwortformat.\n\n
@@ -656,7 +668,7 @@ bank accounts	Bankkonten
  + cash at brokers	 + Guthaben bei Brokern
 securities, sale takes a few days	Wertpapiere – Verkauf dauert einige Tage
 Total	Gesamt
-Add Scalable, Quirion & co. by hand: ＋ Add investment or savings.	Scalable, Quirion & Co. trägst du selbst ein: ＋ Geldanlage oder Ersparnis hinzufügen.
+Add Scalable, Quirion & co. by hand: ＋ Add investment or savings.	Scalable, Quirion & Co. trägst du selbst ein: ＋ Geldanlage oder Sparguthaben hinzufügen.
 Not part of the Spielraum. Values of investments are entered by hand — update them when you look into the broker's app.	Zählt nicht zum Spielraum. Den Wert deiner Geldanlagen trägst du von Hand ein – aktualisiere ihn, wenn du ohnehin in die App deines Brokers schaust.
 Investments & savings over time	Geldanlagen & Ersparnisse im Zeitverlauf
 bank account · {0} · {1}	Konto · {0} · Stand {1}
@@ -712,14 +724,14 @@ Name, e.g. Rent new flat	Name, z. B. Miete neue Wohnung
 Name in the booking (to find it later), e.g. Wohnbau	Name in der Buchung (zum Wiedererkennen), z. B. Wohnbau
 Amount, e.g. 950	Betrag, z. B. 950
 Income ⇄	Einnahme ⇄
-Payment ⇄	Zahlung ⇄
+Payment ⇄	Ausgabe ⇄
 First {0}	Erster Termin am {0}
 Account	Konto
 Recurring payment without a booking	Wiederkehrende Zahlung ohne Buchung
 Recurring payment	Wiederkehrende Zahlung
 Who / where, e.g. Bäckerei	Wer / wo, z. B. Bäckerei
 Amount, e.g. 12,50	Betrag, z. B. 12,50
-Money in ⇄	Geldeingang ⇄
+Money in ⇄	Einnahme ⇄
 Category: automatic ▾	Kategorie: automatisch ▾
 Cash	Bargeld
 On a bank account: for a booking that is not in the export yet; when an import contains it, Spielraum offers to 	Auf einem Bankkonto: für eine Buchung, die noch nicht im Export steht; sobald ein Import sie enthält, bietet Spielraum an, 
@@ -728,7 +740,7 @@ A date in the future makes it an expected entry (in the forecast on its date, no
 New booking	Neue Buchung
 Edit booking	Buchung bearbeiten
 Booking	Buchung
-Please enter who / where and an amount.	Bitte „Wer / wo“ und einen Betrag eingeben.
+Please enter who / where and an amount.	Bitte gib „Wer / wo“ und einen Betrag ein.
 In the future: added as an expected entry (📅 Planned)	Liegt in der Zukunft: als erwarteter Eintrag angelegt (📅 Geplant)
 counts {0} (money back)	zählt {0} (Rückzahlung)
 … and {0} more	… und {0} weitere
@@ -805,8 +817,8 @@ used for the next payments	gilt für die nächsten Zahlungen
 Expected amount	Erwarteter Betrag
 Used for the next payments of {0}.	Gilt für die nächsten Zahlungen von {0}.
 Use the amount of the bookings	Betrag der Buchungen verwenden
-End by …	Enddatum festlegen …
-Change end date …	Enddatum ändern …
+End by …	Enddatum festlegen…
+Change end date …	Enddatum ändern…
 no payments expected after this day (contract cancelled, loan paid off)	danach werden keine Zahlungen mehr erwartet (z. B. Vertrag gekündigt, Kredit abbezahlt)
 Remove end date	Enddatum entfernen
 Use as main income	Als Haupteinnahme verwenden
@@ -824,22 +836,22 @@ Done	Fertig
 Tap bookings to select them.	Tippe Buchungen an, um sie auszuwählen.
 Select bookings first	Wähle zuerst Buchungen aus
 Remove	Entfernen
-Move to…	Verschieben zu …
+Move to…	Verschieben nach …
 New recurring payment from them…	Neue wiederkehrende Zahlung daraus…
 Removing only takes them out of {0} (they stay as normal bookings); the recognition learns from it.	„Entfernen“ nimmt sie nur aus {0} heraus, sie bleiben normale Buchungen. Die Erkennung lernt daraus.
 {0} selected · {1}	{0} ausgewählt · {1}
 added by you	von dir hinzugefügt
 Left out ({0}) — other bookings from {1}	Aussortiert ({0}) – weitere Buchungen von {1}
 ＋ Add	＋ Hinzufügen
-Left out: a different amount than usual, a second booking in the same period, another day than usual, or a text 	Ausgeschlossen: ein anderer Betrag als üblich, eine zweite Buchung im selben Zeitraum, ein anderer Tag als üblich oder ein Text 
-without the word its bookings share. They count as normal spending.	ohne das gemeinsame Wort der übrigen Buchungen. Ausgeschlossene Buchungen zählen als normale Ausgaben.
+Left out: a different amount than usual, a second booking in the same period, another day than usual, or a text 	Aussortiert: ein anderer Betrag als üblich, eine zweite Buchung im selben Zeitraum, ein anderer Tag als üblich oder ein Text 
+without the word its bookings share. They count as normal spending.	ohne das gemeinsame Wort der übrigen Buchungen. Aussortierte Buchungen zählen als normale Ausgaben.
 Move	Verschieben
 There is no other recurring payment in this direction. Use “New recurring payment from them…”.	Es gibt keine andere wiederkehrende Zahlung in derselben Richtung (Ausgabe oder Einnahme). Nutze „Neue wiederkehrende Zahlung daraus…“.
-Move {0} booking{1} to …	{0} {1:Buchung|Buchungen} verschieben zu …
+Move {0} booking{1} to …	{0} {1:Buchung|Buchungen} verschieben nach …
 {0} bookings, {1}. Use this period?	{0} Buchungen, {1}. Diesen Rhythmus übernehmen?
 Other period…	Anderer Rhythmus…
 Liquidity forecast	Liquiditätsprognose
-data as of {0}	Daten vom {0}
+data as of {0}	Stand {0}
 on {0}	am {0}
 In 6 months	In 6 Monaten
 Balance, next 6 months	Kontostand in den nächsten 6 Monaten
@@ -851,8 +863,8 @@ beyond their recurring payments, spent evenly over the days	ohne die enthaltenen
 Per month	Pro Monat
 change them	ändern
 End of month	Monatsende
-Only confirmed recurring items and your budgets are projected; other income and spending are not. 	Hochgerechnet werden nur bestätigte wiederkehrende Posten und deine Budgets; andere Einnahmen und Ausgaben nicht. 
-Overdue items count today.	Überfällige Posten werden für heute angesetzt.
+Only confirmed recurring items and your budgets are projected; other income and spending are not. 	Die Prognose rechnet nur mit bestätigten wiederkehrenden Zahlungen und deinen Budgets, nicht mit sonstigen Einnahmen und Ausgaben. 
+Overdue items count today.	Überfällige Zahlungen setzt sie für heute an.
 Not enough data: the last three complete months are needed.	Zu wenig Daten: Dafür braucht es die letzten drei vollständigen Monate.
  (now {0})	 (bisher {0})
 Average spending per month	Durchschnittliche Ausgaben pro Monat
