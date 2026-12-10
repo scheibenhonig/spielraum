@@ -29,7 +29,7 @@ async def main():
         ctx = await b.new_context(viewport={'width': 412, 'height': 860}, device_scale_factor=1, locale='en-US')
         pg = await ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append('PAGEERROR ' + str(e))); pg.on('console', lambda m: errs.append('CONSOLE ' + m.text) if m.type == 'error' else None)
-        await pg.goto(URL); await pg.click('#welcome-demo'); await pg.wait_for_selector('#hero'); await pg.wait_for_timeout(500)
+        await pg.goto(URL); await pg.click('#welcome-start'); await pg.click('#welcome-demo'); await pg.wait_for_selector('#hero'); await pg.wait_for_timeout(500)
         free0 = await amount(pg)
         print('gift of 1.000 € arrives (test data)')
         await tab(pg, 3); await pg.click('#add'); await pg.wait_for_selector('.dialog')

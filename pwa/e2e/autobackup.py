@@ -11,7 +11,7 @@ async def main():
         b = await p.chromium.launch(); ctx = await b.new_context(viewport={'width': 1100, 'height': 800}, locale='en-US'); pg = await ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.add_init_script("window.showDirectoryPicker = async () => { const root = await navigator.storage.getDirectory(); return root.getDirectoryHandle('backups', { create: true }) }")
-        await pg.goto(URL); await pg.click('#welcome-demo'); await pg.wait_for_selector('#hero')
+        await pg.goto(URL); await pg.click('#welcome-start'); await pg.click('#welcome-demo'); await pg.wait_for_selector('#hero')
         # a demo profile is never backed up automatically: switch to an own profile with data by importing the demo files would be long; use "My data" instead
         await pg.click('#title'); await pg.wait_for_selector('.dialog')
         await pg.click('.dialog .items button:has-text("My data")'); await pg.wait_for_selector('.dialog'); await pg.click('.dialog .items button:has-text("Switch")')

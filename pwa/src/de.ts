@@ -1,6 +1,14 @@
 // German texts. Generated from the English keys (tools/i18n-keys.cjs), then reviewed by hand.
 // The key is the English text as written in the code; {0} … are values, {1:a|b} picks a word for singular/plural (see i18n.ts).
 export const DE: Record<string, string> = {
+  "How much can you still spend this month?": "Wie viel kannst du diesen Monat noch ausgeben?",
+  "Import the exports of your bank (CSV or CAMT). Spielraum finds your recurring payments and you confirm them.": "Importiere die Exporte deiner Bank (CSV oder CAMT). Spielraum findet deine wiederkehrenden Zahlungen, und du bestätigst sie.",
+  "It shows your Spielraum: what you can still spend and end the month no poorer than you started it.": "Spielraum zeigt dir, was du noch ausgeben kannst und den Monat trotzdem nicht ärmer beendest, als du ihn begonnen hast.",
+  "Plan payments, put gifts aside, set budgets and see your result of the year.": "Plane Zahlungen, leg Geschenke zurück, setz Budgets und sieh dein Ergebnis des Jahres.",
+  "All data stays on this device. There is no server and no account — make a backup now and then.": "Alle Daten bleiben auf diesem Gerät. Es gibt keinen Server und kein Konto – mach ab und zu ein Backup.",
+  "Install it like an app: browser menu → “Install” or “Add to home screen”.": "Installiere es wie eine App: Browsermenü → „Installieren“ oder „Zum Startbildschirm hinzufügen“.",
+  "Let’s go": "Los geht’s",
+  "Next: import a bank export, or try it with demo data first.": "Als Nächstes: einen Bankexport importieren oder erst mit Demodaten ausprobieren.",
   "−{0} / month": "−{0} / Monat",
   "{0} / month": "{0} / Monat",
   " · budget {0}": " · Budget {0}",

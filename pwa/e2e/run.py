@@ -42,7 +42,7 @@ async def main():
         errs = []
         pg.on('pageerror', lambda e: errs.append('PAGEERROR ' + str(e)))
         pg.on('console', lambda m: errs.append('CONSOLE ' + m.text) if m.type == 'error' else None)
-        await pg.goto(URL)
+        await pg.goto(URL); await pg.click('#welcome-start')
         await pg.wait_for_selector('#welcome-demo')
         print('welcome screen')
         check(await pg.locator('#welcome-import').count() == 1, 'welcome offers import')
