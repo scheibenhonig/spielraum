@@ -63,7 +63,7 @@ Ziel: Die App soll klingen, als wäre sie auf Deutsch geschrieben worden — nic
 - **Rechnungen** heißen „Einnahmen minus Ausgaben“, nicht „gegen“.
 - **Datumsangaben**: „Stand 18.10.2026“, „am 27.10.“, „fällig am …“; nie das ISO-Format (2026-10-18) anzeigen.
 - **Aktion oder Zustand**: Ein Knopf heißt „Überspringen“ (Infinitiv), die Statuszeile danach „übersprungen“.
-- **Englische Daten**: Namen, die die App selbst anlegt (Bargeldkonto, Profil „Meine Daten“, Demodaten), werden in der
+- **Englische Daten**: Namen, die die App selbst anlegt (Bargeldkonto, Profil „Eigene Daten“, Demodaten), werden in der
   gewählten Sprache angezeigt bzw. angelegt.
 - **Logs und Pfade** werden nie übersetzt (Protokoll bleibt englisch, Ordnernamen bleiben „Spielraum“).
 

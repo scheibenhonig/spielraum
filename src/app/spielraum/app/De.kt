@@ -267,7 +267,7 @@ Cycle {0}. An overrun carried makes the next budgets smaller and is made up in t
 a leftover carried makes them bigger.	ein übertragener Rest vergrößert sie.
 {0} over	{0} überschritten
 {0} left	{0} übrig
-spent {0} of {1} · tap to decide	{0} von {1} ausgegeben · tippen zum Entscheiden
+spent {0} of {1} · tap to decide	{0} von {1} ausgegeben · zum Entscheiden tippen
 Carry into the next cycle	In den nächsten Zyklus übertragen
 Spread over the next 2 cycles	Auf die nächsten 2 Zyklen verteilen
 Spread over the next 3 cycles	Auf die nächsten 3 Zyklen verteilen
@@ -294,7 +294,7 @@ Spending by category	Ausgaben nach Kategorie
 this cycle	Dieser Zyklus
 No spending in the data yet.	Noch keine Ausgaben in den Daten.
 budget {0}	Budget {0}
-no budget · tap to set	kein Budget · tippen zum Festlegen
+no budget · tap to set	kein Budget · zum Festlegen tippen
 Ø month: average of the last 3 complete months. Both columns include recurring payments, like the budgets. This cycle: {0}.	Ø Monat: Durchschnitt der letzten 3 vollständigen Monate. Beide Spalten enthalten wiederkehrende Zahlungen, genau wie die Budgets. Dieser Zyklus: {0}
 Budget for …	Budget für …
 Average: {0}\nThis cycle so far: {1}	Durchschnitt: {0}\nBisher in diesem Zyklus: {1}
@@ -492,7 +492,7 @@ Your reserves ({0})	Deine Rücklagen ({0})
 Expected, to be put aside	Erwartet, wird zurückgelegt
 due {0} · put aside automatically when it arrives	erwartet bis {0} · wird bei Eingang automatisch zurückgelegt
 Money that came in	Geldeingänge
-{0} · tap to put it aside	{0} · tippen zum Zurücklegen
+{0} · tap to put it aside	{0} · zum Zurücklegen tippen
 ＋ Expect money to put aside	＋ Geld zum Zurücklegen erwarten
 e.g. a gift of 10.000 € that is coming: it will not raise the Spielraum	z. B. ein angekündigtes Geschenk von 10.000 € – es erhöht den Spielraum nicht
 Result this year & deficit	Ergebnis dieses Jahres & Defizit
@@ -784,7 +784,7 @@ not recurring	nicht wiederkehrend
 ≈ {0} per month · {1}	≈ {0} pro Monat · {1}
 ✓ Confirm	✓ Bestätigen
 ✕ Not recurring	✕ Nicht wiederkehrend
-category of this payment and all its bookings · tap to change	Kategorie dieser Zahlung und aller ihrer Buchungen · tippen zum Ändern
+category of this payment and all its bookings · tap to change	Kategorie dieser Zahlung und aller ihrer Buchungen · zum Ändern tippen
 Category of {0}	Kategorie von {0}
 Last booking	Letzte Buchung
 Next expected	Nächster Termin
@@ -863,7 +863,7 @@ Replace all	Alle ersetzen
 Accounts	Konten
 No accounts yet. Import a bank export first.	Noch keine Konten. Importiere zuerst einen Bankexport.
  · set by you {0}	 · von dir festgelegt am {0}
- · {0} data as of {1}	 · {0}-Daten vom {1}
+ · {0} data as of {1}	 · {0} · Stand {1}
  · not counted	 · nicht mitgezählt
 Set today's balance	Heutigen Kontostand festlegen
 Don't count in Spielraum	Nicht im Spielraum mitzählen

@@ -155,7 +155,7 @@ async def main():
         check('Bargeld' in d and '?' not in d, 'accounts: “Bargeld”, no “?-Daten” for the cash account')
         await pg.screenshot(path=f'{SHOTS}/de-accounts.png'); await close_dialog(pg)
         await pg.click('#title'); await pg.wait_for_selector('.dialog .items'); d = await dialog_text(pg, 'profiles')
-        check('Meine Daten' in d and 'Demo (' not in d, 'profiles: “Meine Daten”, no “Demo (Testdaten)”')
+        check('Eigene Daten' in d and 'Demo (' not in d, 'profiles: “Eigene Daten”, no “Demo (Testdaten)”')
         await close_dialog(pg)
         await menu(pg, 'Daten sichern'); await pg.wait_for_selector('.dialog [data-k="a"]')
         await pg.fill('.dialog [data-k="a"]', 'secret1'); await pg.fill('.dialog [data-k="b"]', 'secret1'); await pg.click('#dlg-ok'); await pg.wait_for_selector('#backup-now')

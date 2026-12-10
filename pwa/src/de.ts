@@ -405,7 +405,7 @@ export const DE: Record<string, string> = {
   "Move": "Verschieben",
   "Move to…": "Verschieben zu …",
   "Move {0} booking{1} to …": "{0} {1:Buchung|Buchungen} verschieben zu …",
-  "My data": "Meine Daten",
+  "My data": "Eigene Daten",
   "Name": "Name",
   "Name A–Z": "Name A–Z",
   "Name Z–A": "Name Z–A",
