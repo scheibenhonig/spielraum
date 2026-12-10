@@ -23,6 +23,17 @@ object De {
         }
     }
 
+    /** names in the demo data (core/Demo.kt) in the app's language */
+    fun demoName(s: String): String = if (I18n.de) DEMO[s] ?: s else s
+
+    private val DEMO = mapOf(
+        "Bike" to "Fahrrad",
+        "Sofa" to "Sofa",
+        "Return: Zalando" to "Rücksendung: Zalando",
+        "Birthday dinner: friends pay back" to "Geburtstagsessen: Freunde zahlen zurück",
+        "Flea market" to "Flohmarkt",
+    )
+
     fun rules(): List<Pair<Regex, String>> = listOf(
         Regex("""^different amount \(usually (.+)\)$""") to "anderer Betrag (sonst \$1)",
         Regex("""^text differs \(no “(.+)”\)$""") to "anderer Text (ohne „\$1“)",
@@ -45,7 +56,10 @@ object De {
         Regex("""^(.+): account “(.+)” not found, any account$""") to "\$1: Konto „\$2“ nicht gefunden – gilt für jedes Konto",
         Regex("""^(.+): account “(.+)” not found, using Cash$""") to "\$1: Konto „\$2“ nicht gefunden – Bargeld wird verwendet",
         Regex("""^unknown item (.*)$""") to "unbekannter Eintrag \$1",
-        Regex("""^unknown category “(.*)” for (.+)$""") to "unbekannte Kategorie „\$1“ für \$2"
+        Regex("""^unknown category “(.*)” for (.+)$""") to "unbekannte Kategorie „\$1“ für \$2",
+        Regex("""^rule for payments to “(.*)”$""") to "Regel für Zahlungen an „\$1“",
+        Regex("""^rule for money from “(.*)”$""") to "Regel für Eingänge von „\$1“",
+        Regex("""^category (.+)$""") to "Kategorie \$1",
     )
 
     private val DATA = """
@@ -116,8 +130,6 @@ Add to “{0}”?	Zu „{0}“ hinzufügen?
 Add from the link?	Aus dem Link hinzufügen?
 Add	Hinzufügen
 Add all {0}	Alle {0} hinzufügen
-{0} confirmed), {1} budgets, 	{0} bestätigt), {1} Budgets, 
-cycle {0} {1}..{2}, {3}	Zyklus {0} {1}..{2}, {3}
 Something went wrong	Etwas ist schiefgelaufen
 Could not save	Speichern fehlgeschlagen
 Spielraum · {0}	Spielraum · {0}
@@ -142,7 +154,7 @@ calendar month	Kalendermonat
 from day {0}	monatlich ab dem {0}.
 Spielraum until {0}	Spielraum bis {0}
 of {0} income	von {0} Einnahmen
-≈ {0} per day for {1} days	≈ {0} pro Tag für {1} Tage
+≈ {0} per day for {1} day{2}	≈ {0} pro Tag für {1} {2:Tag|Tage}
 This cycle costs more than it brings in	Dieser Zyklus kostet mehr, als er einbringt
 What you can still spend and end the cycle no poorer than you started it.	So viel kannst du noch ausgeben, ohne am Zyklusende schlechter dazustehen als zu Beginn.
 How it is calculated · {0}	Berechnung · {0}
@@ -251,7 +263,7 @@ On: applied automatically when a new cycle starts (Undo on the budget's page). O
 Each budget can have its own setting (its page → Carry-over).	Jedes Budget kann eine eigene Einstellung haben (Budget-Seite → Übertrag).
 Budgets of the last cycle	Budgets des letzten Zyklus
 Nothing to decide.	Nichts zu entscheiden.
-Cycle {0}. An overrun carried makes the next budgets smaller and is made up in the Spielraum; 	Zyklus {0}. Eine übertragene Überschreitung verkleinert die nächsten Budgets und wird im Spielraum ausgeglichen; 
+Cycle {0}. An overrun carried makes the next budgets smaller and is made up in the Spielraum; 	Zyklus {0}\nEine übertragene Überschreitung verkleinert die nächsten Budgets und wird im Spielraum ausgeglichen; 
 a leftover carried makes them bigger.	ein übertragener Rest vergrößert sie.
 {0} over	{0} überschritten
 {0} left	{0} übrig
@@ -272,8 +284,8 @@ Use average spending as budgets	Durchschnittsausgaben als Budgets übernehmen
 Budgets are limits per cycle and category (e.g. 400 € for groceries). 	Budgets sind Obergrenzen pro Zyklus und Kategorie (z. B. 400 € für Lebensmittel). 
 What is left of them is set aside in the Spielraum. Tap a category below to set one.	Was davon übrig bleibt, wird im Spielraum zurückgelegt. Tippe unten auf eine Kategorie, um ein Budget festzulegen.
 {0} of {1}	{0} von {1}
-{0} {1} {2} {3} from before	{0} {1} {2} {3} aus früheren Zyklen
-left over	übrig
+{0} − {1} overrun from before	{0} − {1} Überschreitung aus früheren Zyklen
+{0} + {1} left over from before	{0} + {1} Rest aus früheren Zyklen
  · {0} of it for recurring payments still due	 · davon {0} für noch offene wiederkehrende Zahlungen
  · ⚠ recurring {0} / month is more	 · ⚠ wiederkehrend {0} / Monat – mehr als das Budget
  · Ø {0} / month	 · Ø {0} / Monat
@@ -335,7 +347,7 @@ Period ▾	Zeitraum ▾
 This cycle ({0})	Dieser Zyklus ({0})
 Period	Zeitraum
 Review “Other” ({0})	„Sonstiges“ prüfen ({0})
-{0} bookings · sum {1}	{0} Buchungen · Summe {1}
+{0} booking{1} · sum {2}	{0} {1:Buchung|Buchungen} · Summe {2}
 ↺ Automatic	↺ Automatisch
 ＋ New category…	＋ Neue Kategorie…
 Name, e.g. Hobby	Name, z. B. Hobby
@@ -429,8 +441,8 @@ Mark as done	Als erledigt markieren
 without a matching booking (e.g. paid in cash)	ohne passende Buchung (z. B. bar bezahlt)
 the whole payment counts again	die ganze Zahlung zählt wieder
 Match: {0}	Zuordnen: {0}
-Suggestions: {0} within 5 % of {1} around {2}. 	Vorschläge: {0} mit bis zu 5 % Abweichung von {1}, rund um den {2}. 
-money in	Geldeingang
+Suggestions: payments within 5 % of {0} around {1}. 	Vorschläge: Ausgänge mit bis zu 5 % Abweichung von {0}, rund um den {1}. 
+Suggestions: money in within 5 % of {0} around {1}. 	Vorschläge: Eingänge mit bis zu 5 % Abweichung von {0}, rund um den {1}. 
 Search to find any other booking. Several bookings can be matched (e.g. friends paying back one by one).	Über die Suche findest du jede andere Buchung. Du kannst auch mehrere Buchungen zuordnen (z. B. wenn Freunde nach und nach zurückzahlen).
 No booking within 5 % — search for it.	Keine passende Buchung (±5 %) – such danach.
  · now in {0}	 · gehört jetzt zu {0}
@@ -557,7 +569,7 @@ Ignores case; “.*” = anything in between, “a|b” = a or b; umlauts can be
 Payments only ⇄	Nur Ausgänge ⇄
 Incoming only ⇄	Nur Eingänge ⇄
 Both directions ⇄	Beide Richtungen ⇄
-Invalid pattern: {0}	Ungültiges Muster: {0}
+Invalid pattern	Ungültiges Muster
 {0} booking{1} match	{0} {1:Buchung passt|Buchungen passen}
 Similar bookings → {0}	Ähnliche Buchungen → {0}
 Text rule	Textregel
@@ -872,11 +884,7 @@ Repeat password	Passwort wiederholen
 Backup password	Backup-Passwort
 Please use at least 6 characters.	Bitte verwende mindestens 6 Zeichen.
 The two passwords differ.	Die Passwörter stimmen nicht überein.
-spielraum-backup-{0}.zip	spielraum-backup-{0}.zip
-spielraum-{0}-backup-{1}.zip	spielraum-{0}-backup-{1}.zip
 Spielraum {0} backup of {1}. Restore: Spielraum ⋮ → Restore backup.\n	Backup von Spielraum {0} vom {1}. Wiederherstellen: in Spielraum ⋮ → Backup wiederherstellen.\n
-/Spielraum	/Spielraum
-cannot create {0}	{0} kann nicht erstellt werden
 Backup saved: Download/Spielraum/{0}	Backup gespeichert: Download/Spielraum/{0}
 Backup saved	Backup gespeichert
 Download/Spielraum/{0}	Download/Spielraum/{0}
@@ -963,5 +971,26 @@ The ZIP file contains no bank export.	Die ZIP-Datei enthält keinen Bankexport.
 XML file is not a CAMT bank statement.	Die XML-Datei ist kein CAMT-Kontoauszug.
 new category without id or name	neue Kategorie ohne ID oder Name
 different amount	anderer Betrag
+My data	Eigene Daten
+Full amount	Ganzer Betrag
+income	Einnahmen
+spending	Ausgaben
+result	Ergebnis
+payments	Ausgänge
+incoming	Eingänge
+both	beide Richtungen
+budget smaller, made up in the Spielraum	Budget kleiner, Ausgleich im Spielraum
+budget bigger, from that cycle	Budget größer, Geld aus dem früheren Zyklus
+now	jetzt
+today	heute
+automatic	automatisch
+ended	beendet
+open-ended	unbefristet
+tip: “{0}”	Tipp: „{0}“
+no balance	kein Kontostand
+set for this booking	für diese Buchung festgelegt
+default	Standard
+No JSON object found in the text.	Im Text wurde kein JSON-Objekt gefunden.
+The JSON is not an object.	Das JSON ist kein Objekt.
 """
 }
