@@ -8,7 +8,10 @@ import { type Planned, planned } from './planned'
 export const MANUAL_PREFIX = 'man:'
 export const CASH = 'manual:cash'
 export const isManual = (t: Tx) => t.id.startsWith(MANUAL_PREFIX)
-export const cashAccount = (): Account => account({ id: CASH, name: 'Cash', currency: 'EUR', include: true })
+/** the cash account's name in the data (shown in the user's language while it is not renamed) */
+export const CASH_NAME = 'Cash'
+export const cashAccount = (): Account => account({ id: CASH, name: CASH_NAME, currency: 'EUR', include: true })
+export const hasDefaultCashName = (a: { id: string; name: string }) => a.id === CASH && a.name === CASH_NAME
 
 /** accounts with their balance plus the manual bookings after it up to [today]; a booking dated later is not money yet */
 export function effectiveAccounts(accounts: Account[], txs: Tx[], today: D = MAX_DATE): Account[] {

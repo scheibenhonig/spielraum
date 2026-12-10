@@ -98,7 +98,7 @@ async def main():
         await pg.click('#add'); await pg.wait_for_selector('.dialog')
         await fill_form(pg, {'who': 'Bakery', 'amount': '12,50', 'kind': 'out', 'date': '2026-10-17', 'cat': 'dining'}); await ok(pg)
         await pg.fill('#tx-search', 'bakery'); await pg.wait_for_timeout(300)
-        check('1 bookings' in await pg.text_content('#tx-summary'), 'manual booking is in the list')
+        check('1 booking ·' in await pg.text_content('#tx-summary'), 'manual booking is in the list (singular: 1 booking)')
         await pg.fill('#tx-search', '')
 
         print('persistence: reload keeps the data (IndexedDB)')

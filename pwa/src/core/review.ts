@@ -60,7 +60,7 @@ export function parseReview(text: string, items: Map<string, ReviewItem>, known:
   const a = text.indexOf('{'), b = text.lastIndexOf('}')
   if (!(a >= 0 && b > a)) throw new JsonError('No JSON object found in the text.')
   let root: any
-  try { root = JSON.parse(text.slice(a, b + 1)) } catch (e) { throw new JsonError((e as Error).message) }
+  try { root = JSON.parse(text.slice(a, b + 1)) } catch (e) { throw new JsonError(`The text is not valid JSON (${(e as Error).message}).`) }
   if (!root || typeof root !== 'object' || Array.isArray(root)) throw new JsonError('The JSON is not an object.')
   const problems: string[] = []
   const newCats: Category[] = []

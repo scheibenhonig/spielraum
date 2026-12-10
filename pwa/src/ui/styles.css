@@ -11,13 +11,16 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 body { overscroll-behavior: none; }
 #app { height: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
-.shell { display: grid; height: 100%; grid-template-rows: auto 1fr auto; grid-template-columns: 1fr; grid-template-areas: "top" "main" "nav"; padding-top: env(safe-area-inset-top); }
+.shell { display: grid; height: 100%; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "main" "nav"; padding-top: env(safe-area-inset-top); }
 .topbar { grid-area: top; } .main { grid-area: main; } .nav { grid-area: nav; }
 @media (max-width: 899px) { .shell.inpage .nav { display: none; } }
-.topbar { display: flex; align-items: center; gap: 4px; padding: 8px 8px 4px 16px; }
-.topbar h1 { flex: 1; margin: 0; font-size: 22px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+/* the top bar never makes the page wider than the screen: the title shrinks (…), the buttons keep their size */
+.topbar { display: flex; align-items: center; gap: 4px; padding: 8px 8px 4px 16px; min-width: 0; }
+.topbar > button { flex: none; }
+.topbar h1 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 22px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
 .topbar .iconbtn { font-size: 22px; padding: 6px 12px; border-radius: 12px; border: 0; background: none; color: var(--accent); cursor: pointer; font-weight: 600; }
 .topbar .iconbtn.more { color: var(--text); font-size: 24px; }
+.topbar .iconbtn.addbtn { border: 1px solid var(--accent); font-size: 15px; border-radius: 22px; padding: 6px 14px; white-space: nowrap; }
 .main { overflow-y: auto; min-height: 0; }
 .col { max-width: 760px; margin: 0 auto; padding: 4px 0 28px; }
 .nav { display: flex; background: var(--card); padding: 4px 0 calc(4px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
@@ -70,7 +73,7 @@ label.f { display: block; margin: 10px 0 4px; font-size: 12.5px; color: var(--su
 .dialog h3 { margin: 0; padding: 18px 20px 6px; font-size: 18px; }
 .dialog .body { padding: 6px 20px 10px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dialog .body.plain { white-space: normal; }
-.dialog .items button { display: block; width: 100%; text-align: left; padding: 13px 20px; border: 0; background: none; border-top: 1px solid var(--line); cursor: pointer; }
+.dialog .items button { display: block; width: 100%; text-align: left; white-space: pre-line; padding: 13px 20px; border: 0; background: none; border-top: 1px solid var(--line); cursor: pointer; }
 .dialog .items button:hover { background: var(--chip); }
 .dialog .items { overflow-y: auto; margin-top: 4px; }
 .dialog .btns { display: flex; gap: 8px; justify-content: flex-end; padding: 8px 14px 14px; flex-wrap: wrap; }
@@ -90,11 +93,11 @@ label.f { display: block; margin: 10px 0 4px; font-size: 12.5px; color: var(--su
 .todo { flex: none; padding: 7px 12px; border-radius: 16px; border: 0; background: var(--chip); color: var(--text); font-size: 13px; cursor: pointer; white-space: nowrap; }
 .todo.ok { color: var(--green); }
 .slider { width: 100%; accent-color: var(--accent); }
-.tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--chip); color: var(--sub); margin-left: 6px; }
+.tag { display: inline-block; white-space: nowrap; font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--chip); color: var(--sub); margin-left: 6px; }
 
 /* desktop: a side navigation, wider content */
 @media (min-width: 900px) {
-  .shell { grid-template-columns: 220px 1fr; grid-template-rows: auto 1fr; grid-template-areas: "side top" "side main"; }
+  .shell { grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "side top" "side main"; }
   .topbar { grid-area: top; padding: 14px 24px 6px; max-width: 1040px; width: 100%; }
   .main { grid-area: main; }
   .nav { grid-area: side; flex-direction: column; border-top: 0; border-right: 1px solid var(--line); padding: 20px 10px; gap: 4px; justify-content: flex-start; }
@@ -144,3 +147,24 @@ label.f { display: block; margin: 10px 0 4px; font-size: 12.5px; color: var(--su
 .install-steps { list-style: none; padding: 0; margin: 0 0 12px; }
 .install-steps li { display: flex; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .install-steps .ic { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--chip); color: var(--accent); font-size: 18px; font-weight: 600; }
+/* phones: tighter top bar (after .langbtn, so it wins) */
+@media (max-width: 430px) {
+  .topbar { gap: 2px; padding-left: 14px; padding-right: 4px; }
+  .topbar h1 { font-size: 20px; }
+  .topbar .iconbtn { padding: 6px 9px; }
+  .topbar .iconbtn.addbtn { padding: 5px 10px; font-size: 14px; }
+  .topbar .langbtn { padding: 5px 7px; }
+}
+/* result of the year: three amount columns; on phones narrower, the month never breaks inside a word */
+#deficit-table .dcol { width: 98px; }
+#deficit-table .t.month { white-space: nowrap; overflow-wrap: normal; }
+#deficit-table .sub .tag { margin-left: 4px; }
+@media (max-width: 430px) {
+  #deficit-table .row { gap: 6px; }
+  #deficit-table .dcol { width: 76px; font-size: 12.5px; }
+  #deficit-table .t.month { font-size: 14px; }
+}
+/* ideas to save: the "Set budget" chip moves below the row when it is too narrow */
+.row.idea { flex-wrap: wrap; row-gap: 0; }
+.row.idea > .row { flex: 1 1 220px; min-width: 0; }
+.row.idea > .chip { margin-left: auto; }

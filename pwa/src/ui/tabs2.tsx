@@ -56,7 +56,7 @@ export function TransactionsTab({ s }: { s: State }) {
   else if (f.sort === 4 || f.sort === 5) { const k = (t: Tx) => Text.fold(Keys.display(t)); items = items.slice().sort((a, b) => (k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0) * (f.sort === 4 ? 1 : -1)) }
   return (
     <div class="col">{head}
-      <div class="sub" style="padding:2px 16px 4px" id="tx-summary">{T`${items.length} bookings · sum ${money(items.reduce((a, t) => a + t.amount, 0), true)}`}</div>
+      <div class="sub" style="padding:2px 16px 4px" id="tx-summary">{T`${items.length} booking${items.length === 1 ? '' : 's'} · sum ${money(items.reduce((a, t) => a + t.amount, 0), true)}`}</div>
       <Card id="tx-list">{items.length === 0 && <div class="sub big">{T('No bookings.')}</div>}
         {items.slice(0, limit).map((t) => {
           const cat = s.cat.of(t), ps = s.planOf.get(t.id), tr = s.treat.of(t)

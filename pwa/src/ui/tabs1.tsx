@@ -29,7 +29,7 @@ export function Overview({ s }: { s: State }) {
           <p class="sub big" style="margin:0 0 12px">{T('Tip: export 6–12 months so recurring payments can be recognised.')}</p>
           <div style="display:grid;gap:8px">
             <Btn id="welcome-import" onClick={X.importFiles}>{T('Import bank export')}</Btn>
-            <Btn ghost onClick={() => message(T('How to export'), help())}>{T('How to export from my bank')}</Btn>
+            <Btn ghost onClick={() => message(T('How to export'), help())}>{T('How to export from your bank')}</Btn>
             <Btn ghost onClick={X.restoreBackup}>{T('Restore a backup')}</Btn>
             <Btn ghost id="welcome-demo" onClick={X.createDemo}>{T('Try with demo data')}</Btn>
           </div>
@@ -52,7 +52,7 @@ export function Overview({ s }: { s: State }) {
       <Card class="hero full" onClick={() => message(T('The Spielraum'), explain())} id="hero">
         <div class="sub big">{T`Spielraum until ${day(fc.end)}`}</div>
         <Ring free={fc.free} income={fc.income} />
-        <div style="font-weight:600" class={fc.free > 0 ? '' : 'red'}>{fc.free > 0 ? T`≈ ${money(fc.perDay)} per day for ${fc.daysLeft} days` : T('This cycle costs more than it brings in')}</div>
+        <div style="font-weight:600" class={fc.free > 0 ? '' : 'red'}>{fc.free > 0 ? T`≈ ${money(fc.perDay)} per day for ${fc.daysLeft} day${fc.daysLeft === 1 ? '' : 's'}` : T('This cycle costs more than it brings in')}</div>
         <div class="sub" style="margin-top:6px">{T('What you can still spend and end the cycle no poorer than you started it.')}</div>
       </Card>
 
@@ -150,7 +150,7 @@ export function TodoStrip({ s }: { s: State }) {
     <div class="stripe" id="todo">
       {chips.length === 0 && <button class="todo ok">{T('All up to date ✓')}</button>}
       {chips.map(([l, f]) => <button class="todo accent" style="color:var(--accent)" onClick={f}>{l}</button>)}
-      {prof.demo && <button class="todo" style="color:var(--sub)" onClick={X.profilesDialog}>{T`🧪 Demo data of ${prof.demoDate}`}</button>}
+      {prof.demo && <button class="todo" style="color:var(--sub)" onClick={X.profilesDialog}>{T`🧪 Demo data of ${date(prof.demoDate)}`}</button>}
     </div>
   )
 }
@@ -177,7 +177,7 @@ export function DueRow({ s, d }: { s: State; d: Due }) {
           <div class={`v mono ${counted ? amountClass(d.amount) : 'muted'}`}>{money(d.amount, true)}</div>
         </div>
       </div>
-      {(d.state === 'NOT_FOUND' || (d.state === 'OPEN' && d.date < s.fc.today)) && <Chip onClick={() => X.skipDue(s, d, true)}>{T('Skipped')}</Chip>}
+      {(d.state === 'NOT_FOUND' || (d.state === 'OPEN' && d.date < s.fc.today)) && <Chip onClick={() => X.skipDue(s, d, true)}>{T('Skip')}</Chip>}
       {d.state === 'SKIPPED' && <Chip onClick={() => X.skipDue(s, d, false)}>{T('Undo')}</Chip>}
     </div>
   )
@@ -282,7 +282,7 @@ export function RecRow({ r, s }: { r: RecItem; s: State }) {
           <div class={`sub ${!r.active && r.status === 'CONFIRMED' ? 'red' : ''}`}>{info}</div></div>
         <div class={`v mono ${r.status === 'REJECTED' ? 'muted' : amountClass(effAmount(r))}`}>{r.userAmount === null ? '' : '✎ '}{money(effAmount(r), true)}</div>
       </div>
-      {isNew && <><Chip kind="ok" title="confirm" onClick={() => write(() => A.store.setRec(r.id, 'CONFIRMED', r.userAmount))}>✓</Chip>
+      {isNew && <><Chip kind="ok" title={T('confirm')} onClick={() => write(() => A.store.setRec(r.id, 'CONFIRMED', r.userAmount))}>✓</Chip>
         <Chip kind="no" title={T('not recurring')} onClick={() => write(() => A.store.setRec(r.id, 'REJECTED', r.userAmount))}>✕</Chip></>}
     </div>
   )
@@ -317,7 +317,7 @@ export function BudgetsTab({ s }: { s: State }) {
           <Card onClick={() => open({ t: 'budget', cat: b.category })} class="budget" id={`budget-${b.category}`}>
             <div class="row"><div class="l" style="font-size:16px;font-weight:600">{Categories.name(b.category)}</div><div class="v sub big">{T`${money(b.spent)} of ${money(b.effLimit)}`}</div></div>
             <Progress value={b.spent} max={b.effLimit} color={over ? 'var(--red)' : b.spent * 100 > b.effLimit * 85 ? 'var(--amber)' : 'var(--green)'} />
-            {b.carry !== 0 && <div class="sub accent">{money(b.limit)} {b.carry < 0 ? '−' : '+'} {money(Math.abs(b.carry))} {b.carry < 0 ? 'overrun' : T('left over')} from before</div>}
+            {b.carry !== 0 && <div class="sub accent">{b.carry < 0 ? T`${money(b.limit)} − ${money(-b.carry)} overrun from earlier cycles` : T`${money(b.limit)} + ${money(b.carry)} left over from earlier cycles`}</div>}
             <div class={`sub big ${over ? 'red' : ''}`}>{info}</div>
           </Card>
         )
@@ -330,13 +330,13 @@ export function BudgetsTab({ s }: { s: State }) {
           const budget = s.data.budgets[c]
           const cur = fc.spendByCategory.get(c) ?? 0
           return <div class="row click" style="padding:6px 0" onClick={() => open({ t: 'budget', cat: c })}>
-            <div class="l"><div class="t">{Categories.name(c)}</div><div class={`sub ${budget === undefined ? 'accent' : ''}`}>{budget !== undefined ? `budget ${money(budget)}` : T('no budget · tap to set')}</div></div>
+            <div class="l"><div class="t">{Categories.name(c)}</div><div class={`sub ${budget === undefined ? 'accent' : ''}`}>{budget !== undefined ? T`budget ${money(budget)}` : T('no budget · tap to set')}</div></div>
             <div class="v mono sub big" style="width:90px">{s.avg[c] !== undefined ? money(s.avg[c]) : '–'}</div>
             <div class={`v mono ${budget !== undefined && cur > budget ? 'red' : ''}`} style="width:90px;font-weight:600">{money(cur)}</div>
           </div>
         })}
       </Card>
-      <div class="sub" style="padding:4px 16px">{T`Ø month: average of the last 3 complete months. Both columns include recurring payments, like the budgets. This cycle: ${cycleText(fc.cycle)}.`}</div>
+      <div class="sub" style="padding:4px 16px">{T`Ø month: average of the last 3 complete months. Both columns include recurring payments, like the budgets. This cycle: ${cycleText(fc.cycle)}`}</div>
     </div>
   )
 }

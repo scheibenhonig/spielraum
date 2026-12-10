@@ -198,7 +198,7 @@ function NetBars({ nets }: { nets: CycleNet[] }) {
         return <g>
           <rect x={x0} y={n.net >= 0 ? y : mid} width={w} height={Math.max(1, abs(y - mid))} rx="3" fill={n.net >= 0 ? 'var(--green)' : 'var(--red)'} opacity={n.running ? 0.45 : 1} />
           <text x={x0 + w / 2} y={H - 6} text-anchor="middle" font-size="10.5" fill="var(--sub)">{monthShort(n.cycle.start)}</text>
-          <text x={x0 + w / 2} y={n.net >= 0 ? y - 3 : y + 12} text-anchor="middle" font-size="10" fill="var(--text)">{money(n.net).replace(',00', '').replace(' €', '€')}</text></g>
+          <text x={x0 + w / 2} y={n.net >= 0 ? y - 3 : Math.min(y + 12, H - 19)} text-anchor="middle" font-size="10" fill="var(--text)">{money(n.net).replace(',00', '')}</text></g>
       })}
       {path && <path d={path} fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 3" />}
     </svg>
@@ -217,6 +217,8 @@ export function DeficitPage({ s }: { s: State }) {
   const deficit = Math.max(0, -cum)
   const active = s.deficitPlans
   const open_ = active.reduce((a, p) => a + (p.amount - repaidSoFar(p, startsNow)), 0)
+  /** the part of the deficit no repayment plan covers yet */
+  const unplanned = Math.max(0, deficit - open_)
   return (
     <PageFrame title={T('Result this year')}>
       <Card id="deficit-summary">
@@ -227,11 +229,11 @@ export function DeficitPage({ s }: { s: State }) {
       </Card>
       {nets.length > 0 && <><Section>{T('Result per cycle')}</Section><Card><NetBars nets={nets} /><div class="sub">{T('Bars: result of the cycle · dashed line: running total · pale bar: the cycle that is still running.')}</div></Card></>}
       {nets.length > 0 && <Card id="deficit-table">
-        <div class="row"><div class="l sub" style="font-weight:600">{T('Cycle')}</div><div class="sub v" style="width:98px;font-weight:600">{T('income')}</div><div class="sub v" style="width:98px;font-weight:600">{T('spending')}</div><div class="sub v" style="width:98px;font-weight:600">{T('result')}</div></div>
+        <div class="row"><div class="l sub" style="font-weight:600">{T('Cycle')}</div><div class="sub v dcol" style="font-weight:600">{T('income')}</div><div class="sub v dcol" style="font-weight:600">{T('spending')}</div><div class="sub v dcol" style="font-weight:600">{T('result')}</div></div>
         {nets.map((n) => <div class="row click" style="padding:6px 0" onClick={() => showTx(null, n.cycle.start, n.cycle.end, monthName(n.cycle.start, plusMonths))}>
-          <div class="l"><div class="t">{monthName(n.cycle.start, plusMonths)}{n.running && <span class="tag">running</span>}</div><div class="sub">{day(n.cycle.start)} – {day(n.cycle.end)}</div></div>
-          <div class="v mono sub big" style="width:98px">{money(n.income)}</div><div class="v mono sub big" style="width:98px">{money(n.spending)}</div>
-          <div class={`v mono ${amountClass(n.net)}`} style="width:98px;font-weight:600">{money(n.net, true)}</div></div>)}
+          <div class="l"><div class="t month">{monthName(n.cycle.start, plusMonths)}</div><div class="sub">{day(n.cycle.start)} – {day(n.cycle.end)}{n.running && <span class="tag">{T('running')}</span>}</div></div>
+          <div class="v mono sub big dcol">{money(n.income)}</div><div class="v mono sub big dcol">{money(n.spending)}</div>
+          <div class={`v mono dcol ${amountClass(n.net)}`} style="font-weight:600">{money(n.net, true)}</div></div>)}
         <Divider /><Row label={T('Total (complete cycles)')} value={money(cum, true)} color={cum < 0 ? 'red' : 'green'} bold />
       </Card>}
       {run && <div class="sub" style="padding:2px 16px">{T`The running cycle so far: ${money(run.net, true)} (income ${money(run.income)}, spending ${money(run.spending)}).`}</div>}
@@ -242,13 +244,13 @@ export function DeficitPage({ s }: { s: State }) {
         {active.map((p) => { const paid = repaidSoFar(p, startsNow)
           return <><Row label={p.name} value={money(p.amount)} sub={T`${p.cycles} cycle${p.cycles === 1 ? '' : 's'} from ${date(p.from)} · ${money(paid)} paid back so far`} onClick={() => deficitOptions(s, p)} /></> })}
         {active.length > 0 && <div class="sub big">{T`Still to pay back: ${money(open_)}`}</div>}
-        <div style="margin-top:8px"><Btn id="deficit-plan" onClick={() => planRepayment(s, deficit)}>{deficit > 0 ? T`Pay back ${money(deficit)}…` : T('New repayment…')}</Btn></div>
+        <div style="margin-top:8px"><Btn id="deficit-plan" onClick={() => planRepayment(s, unplanned)}>{unplanned > 0 ? T`Pay back ${money(unplanned)}…` : T('New repayment…')}</Btn></div>
       </Card>
 
       <Section>{T('Ideas to save')}</Section>
       <Card id="saving-ideas">
         {ideas.length === 0 && <div class="sub big">{T('Not enough spending data yet — import a few months first.')}</div>}
-        {ideas.map((i) => <div class="row" style="padding:0"><Row label={Categories.name(i.category)} value={T`−${money(i.saves)} / month`} color="green" sub={T`Ø ${money(i.avg)} / month${i.budget !== null ? T` · budget ${money(i.budget)}` : ' · no budget'} · ${i.cutPct} % less`} onClick={() => open({ t: 'budget', cat: i.category })} />
+        {ideas.map((i) => <div class="row idea" style="padding:0"><Row label={Categories.name(i.category)} value={T`−${money(i.saves)} / month`} color="green" sub={T`Ø ${money(i.avg)} / month${i.budget !== null ? T` · budget ${money(i.budget)}` : T(' · no budget')} · ${i.cutPct} % less`} onClick={() => open({ t: 'budget', cat: i.category })} />
           <Chip onClick={() => cutBudget(s, i.category, i.avg, i.cutPct)}>{T('Set budget')}</Chip></div>)}
         {ideas.length > 0 && <><Divider /><Row label={T`All ${ideas.length} cut by 10 %`} value={T`−${money(monthlySave)} / month`} color="green" bold
           sub={deficit > 0 && monthlySave > 0 ? T`the deficit of ${money(deficit)} would be gone in about ${Math.ceil(deficit / monthlySave)} month${Math.ceil(deficit / monthlySave) === 1 ? '' : 's'}` : T('and then stays in your account')} />
