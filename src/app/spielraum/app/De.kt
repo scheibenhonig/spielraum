@@ -67,6 +67,15 @@ object De {
     )
 
     private val DATA = """
+Planned & saving up	Geplant & Ansparen
+Other (transfers, carry-overs)	Sonstiges (Umbuchungen, Überträge)
+More than came in	Mehr als eingenommen
+Where your money goes	Wohin dein Geld geht
+= {0}	= {0}
+Blocks for the income of this cycle, coloured by where the money goes. The list below has the amounts.	Blöcke für die Einnahmen dieses Zyklus, gefärbt danach, wohin das Geld geht. Die Beträge stehen in der Liste darunter.
+Filled = already paid or received · outlined = still to come. Tap a colour to highlight it.	Gefüllt = schon bezahlt oder eingegangen · umrandet = kommt noch. Tippe auf eine Farbe, um sie hervorzuheben.
+Amounts	Beträge
+{0} ×	{0} ×
 Money	Geld
 Settings	Einstellungen
 Data	Daten

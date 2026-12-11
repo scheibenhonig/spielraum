@@ -1,5 +1,6 @@
 package app.spielraum.app
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -391,4 +392,53 @@ class NetBarChart(ctx: Context) : View(ctx) {
         c.drawPath(path, paint)
         paint.pathEffect = null
     }
+}
+
+/**
+ * The Spielraum as blocks: [cells] colours (ARGB) with hollow flags, 10 per row, rounded squares with a gap.
+ * Filled = already happened, outlined = still to come; [dim] = index of the segment to highlight (others faded).
+ */
+class BlocksView(ctx: Context) : View(ctx) {
+    private val d = ctx.resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val r = RectF()
+    var cells: List<Triple<Int, Boolean, Int>> = emptyList() // colour, hollow, segment index
+        set(v) { field = v; requestLayout(); invalidate() }
+    var highlight: Int = -1
+        set(v) { field = v; invalidate() }
+    var onTapSegment: (Int) -> Unit = {}
+    private val cols = 10
+    private fun cell(w: Int) = (w - (cols - 1) * 4 * d) / cols
+
+    override fun onMeasure(wSpec: Int, hSpec: Int) {
+        val w = MeasureSpec.getSize(wSpec)
+        val rows = (cells.size + cols - 1) / cols
+        setMeasuredDimension(w, (rows * cell(w) + (rows - 1).coerceAtLeast(0) * 4 * d).toInt() + 2)
+    }
+
+    override fun onDraw(c: Canvas) {
+        val s = cell(width); val gap = 4 * d
+        cells.forEachIndexed { i, (color, hollow, seg) ->
+            val x = (i % cols) * (s + gap); val y = (i / cols) * (s + gap)
+            r.set(x + d, y + d, x + s - d, y + s - d)
+            paint.color = color
+            paint.alpha = if (highlight >= 0 && highlight != seg) 46 else 255
+            paint.style = if (hollow) Paint.Style.STROKE else Paint.Style.FILL
+            paint.strokeWidth = 2 * d
+            c.drawRoundRect(r, 4 * d, 4 * d, paint)
+            if (!hollow) { paint.style = Paint.Style.STROKE; c.drawRoundRect(r, 4 * d, 4 * d, paint) }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.action == MotionEvent.ACTION_UP) {
+            val s = cell(width); val gap = 4 * d
+            val i = (e.y / (s + gap)).toInt() * cols + (e.x / (s + gap)).toInt().coerceIn(0, cols - 1)
+            cells.getOrNull(i)?.let { onTapSegment(it.third) }
+            performClick()
+        }
+        return true
+    }
+    override fun performClick(): Boolean = super.performClick()
 }

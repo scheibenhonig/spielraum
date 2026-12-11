@@ -308,6 +308,7 @@ class MainActivity : Activity() {
         object CarryReview : Page()
         object Reserve : Page()
         object DeficitPage : Page()
+        object Viz : Page()
         object Help : Page()
         data class HelpTopic(val id: String) : Page()
     }
@@ -510,6 +511,81 @@ class MainActivity : Activity() {
         helpGo(id)?.let { (label, run) -> col.addView(button(label) { run() }, lp().apply { setMargins(dp(12), dp(8), dp(12), 0) }) }
         @Suppress("DEPRECATION")
         col.addView(button(L("All help topics"), filled = false) { onBackPressed() }, lp().apply { setMargins(dp(12), dp(8), dp(12), 0) })
+    }
+
+    // ---------------------------------------------------------------- the Spielraum as blocks (same as the web app)
+
+    private class VizSeg(val label: String, val amount: Long, val color: Int, val hollow: Boolean = false)
+
+    private fun vizPage(s: State) {
+        val fc = s.fc
+        val night = Ui.night
+        val v0 = if (night) 0xFF6B7380.toInt() else 0xFF9AA3AE.toInt()
+        val v1 = if (night) 0xFF3987E5.toInt() else 0xFF2A78D6.toInt()
+        val v2 = if (night) 0xFFD95926.toInt() else 0xFFEB6834.toInt()
+        val v3 = if (night) 0xFF9085E9.toInt() else 0xFF6250D6.toInt()
+        val v4 = if (night) 0xFFD55181.toInt() else 0xFFE87BA4.toInt()
+        val v5 = if (night) 0xFF0CA30C.toInt() else 0xFF008300.toInt()
+        fun pos(v: Long) = maxOf(0L, v)
+        val income = pos(fc.moneyIn) + pos(fc.openIn)
+        val parts = listOf(
+            VizSeg(L("Fixed costs paid"), pos(-fc.fixedPaid), v1),
+            VizSeg(L("Fixed costs still due"), pos(-fc.openOut), v1, true),
+            VizSeg(L("Variable spending so far"), pos(-fc.variableSpent), v2),
+            VizSeg(L("Planned, paid"), pos(-fc.plannedPaid), v3),
+            VizSeg(L("Planned & saving up"), pos(-fc.plannedOpen) + pos(fc.savings), v3, true),
+            VizSeg(L("Set aside for budgets"), pos(fc.budgetReserve), v4, true))
+        val known = parts.sumOf { it.amount } + pos(fc.free)
+        val segs = (parts + VizSeg(L("Other (transfers, carry-overs)"), pos(income - known), v0) + VizSeg(L("Spielraum"), pos(fc.free), v5) +
+            (if (fc.free < 0) listOf(VizSeg(L("More than came in"), -fc.free, RED, true)) else emptyList())).filter { it.amount > 0 }
+        val total = segs.sumOf { it.amount }
+        val unit = listOf(10000L, 20000L, 50000L, 100000L).firstOrNull { total / it <= 80 } ?: 200000L
+        // blocks per segment by the largest remainder
+        val exact = segs.map { it.amount.toDouble() / unit }
+        val n = exact.map { Math.floor(it).toInt() }.toMutableList()
+        val target = Math.round(exact.sum()).toInt()
+        for ((_, i) in exact.mapIndexed { i, e -> (e - Math.floor(e)) to i }.sortedByDescending { it.first }) { if (n.sum() >= target) break; n[i]++ }
+
+        val col = page(L("Where your money goes"))
+        val c = card()
+        val head = hbox().apply { gravity = Gravity.BOTTOM }
+        val left = vbox()
+        left.addView(text(L("Spielraum"), 14f, SUB))
+        left.addView(text(money(pos(fc.free)), 26f, TEXT, true))
+        left.addView(text(L("of {0} income", money(income)), 13f, SUB))
+        head.addView(left, lp(0, weight = 1f))
+        head.addView(text(L("= {0}", "%,d €".format(java.util.Locale.GERMANY, unit / 100)), 13f, SUB))
+        c.addView(head)
+        val blocks = BlocksView(this)
+        blocks.cells = segs.flatMapIndexed { k, seg -> List(n[k]) { Triple(seg.color, seg.hollow, k) } }
+        blocks.contentDescription = L("Blocks for the income of this cycle, coloured by where the money goes. The list below has the amounts.")
+        c.addView(blocks, lp().apply { setMargins(0, dp(10), 0, 0) })
+        c.addView(text(L("Filled = already paid or received · outlined = still to come. Tap a colour to highlight it."), 12.5f, SUB).apply { setPadding(0, dp(10), 0, 0) })
+        col.addView(c)
+        col.addView(sectionHelp(L("Amounts"), "spielraum"))
+        val legend = card()
+        val rows = ArrayList<View>()
+        fun pick(k: Int) {
+            blocks.highlight = if (blocks.highlight == k) -1 else k
+            rows.forEachIndexed { i, r -> r.alpha = if (blocks.highlight >= 0 && blocks.highlight != i) 0.4f else 1f }
+        }
+        segs.forEachIndexed { k, seg ->
+            if (k > 0) legend.addView(View(this).apply { setBackgroundColor(Ui.LINE) }, lp(h = dp(1)))
+            val r = hbox().apply { setPadding(0, dp(9), 0, dp(9)) }
+            r.addView(View(this).apply {
+                background = if (seg.hollow) Ui.round(android.graphics.Color.TRANSPARENT, dp(4).toFloat(), dp(2), seg.color) else Ui.round(seg.color, dp(4).toFloat())
+            }, lp(dp(16), dp(16)))
+            r.addView(text(seg.label, 15f, TEXT).apply { setPadding(dp(12), 0, dp(8), 0) }, lp(0, weight = 1f))
+            r.addView(text(L("{0} ×", n[k]), 13f, SUB).apply { setPadding(0, 0, dp(10), 0) })
+            r.addView(text(money(seg.amount), 15f, TEXT, seg.label == L("Spielraum")))
+            clickable(r) { pick(k) }
+            rows.add(r); legend.addView(r)
+        }
+        blocks.onTapSegment = { pick(it) }
+        col.addView(legend)
+        col.addView(text(L("How the Spielraum is calculated") + " ›", 14f, ACCENT).apply {
+            setPadding(dp(16), dp(8), dp(16), dp(8)); clickable(this) { open(Page.HelpTopic("spielraum")) }
+        })
     }
 
     /** section title with an ⓘ that shows the topic's short answer ("More …" opens the topic) */
@@ -734,6 +810,7 @@ class MainActivity : Activity() {
                 Page.CarryReview -> carryReviewPage(s)
                 Page.Reserve -> reservePage(s)
                 Page.DeficitPage -> deficitPage(s)
+                Page.Viz -> vizPage(s)
                 Page.Help -> helpPage()
                 is Page.HelpTopic -> helpTopicPage(p.id)
                 is Page.PlanMatch -> s.fc.plans.firstOrNull { it.plan.id == p.id }?.let { planMatchPage(s, it) } ?: run { pages.removeAt(pages.size - 1); render() }
@@ -821,7 +898,7 @@ class MainActivity : Activity() {
         hero.addView(text(if (fc.free > 0) L("≈ {0} per day for {1} day{2}", money(fc.perDay), fc.daysLeft, if (fc.daysLeft == 1) "" else "s")
             else L("This cycle costs more than it brings in"), 15f, if (fc.free > 0) TEXT else RED, true))
         hero.addView(text(L("What you can still spend and end the cycle no poorer than you started it."), 12.5f, SUB).apply { setPadding(0, dp(6), 0, 0); gravity = Gravity.CENTER })
-        clickable(hero) { open(Page.HelpTopic("spielraum")) }
+        clickable(hero) { open(Page.Viz) }
         col.addView(hero)
 
         // --- how it is calculated
