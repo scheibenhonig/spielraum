@@ -1,6 +1,21 @@
 // German texts. Generated from the English keys (tools/i18n-keys.cjs), then reviewed by hand.
 // The key is the English text as written in the code; {0} … are values, {1:a|b} picks a word for singular/plural (see i18n.ts).
 export const DE: Record<string, string> = {
+  "Budgets this cycle": "Budgets in diesem Zyklus",
+  "More …": "Mehr …",
+  "Money": "Geld",
+  "Settings": "Einstellungen",
+  "Data": "Daten",
+  "Help topics": "Hilfethemen",
+  "Import transactions": "Umsätze importieren",
+  "Go to the overview": "Zur Übersicht",
+  "Import a file": "Datei importieren",
+  "Go to recurring payments": "Zu den wiederkehrenden Zahlungen",
+  "Go to budgets": "Zu den Budgets",
+  "Open Set aside & deficit": "Zurückgelegt & Defizit öffnen",
+  "Go to transactions": "Zu den Umsätzen",
+  "All help topics": "Alle Hilfethemen",
+  "Short answers to the most common questions. The ⓘ next to a section opens the matching topic.": "Kurze Antworten auf die häufigsten Fragen. Das ⓘ neben einem Bereich öffnet das passende Thema.",
   "empty password": "Bitte gib ein Passwort ein.",
   "Unsupported ZIP (data descriptor)": "Nicht unterstütztes ZIP-Format (Data Descriptor)",
   "Unsupported AES strength": "Nicht unterstützte AES-Verschlüsselung",

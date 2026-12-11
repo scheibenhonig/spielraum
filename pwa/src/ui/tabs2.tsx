@@ -11,6 +11,7 @@ import { A, notify, open } from './ctx'
 import { Card, Chip, Chips, Row, amountClass, choose } from './kit'
 import { date, money } from './format'
 import * as X from './actions'
+import { HelpDot } from './helpcenter'
 
 const MONTHS = () => [T('January'), T('February'), T('March'), T('April'), T('May'), T('June'), T('July'), T('August'), T('September'), T('October'), T('November'), T('December')]
 const SORTS = () => [T('Newest first'), T('Oldest first'), T('Amount: lowest first'), T('Amount: highest first'), T('Name A–Z'), T('Name Z–A')]
@@ -56,7 +57,7 @@ export function TransactionsTab({ s }: { s: State }) {
   else if (f.sort === 4 || f.sort === 5) { const k = (t: Tx) => Text.fold(Keys.display(t)); items = items.slice().sort((a, b) => (k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0) * (f.sort === 4 ? 1 : -1)) }
   return (
     <div class="col">{head}
-      <div class="sub" style="padding:2px 16px 4px" id="tx-summary">{T`${items.length} booking${items.length === 1 ? '' : 's'} · sum ${money(items.reduce((a, t) => a + t.amount, 0), true)}`}</div>
+      <div class="sub" style="padding:2px 16px 4px" id="tx-summary">{T`${items.length} booking${items.length === 1 ? '' : 's'} · sum ${money(items.reduce((a, t) => a + t.amount, 0), true)}`}<HelpDot id="transactions" /></div>
       <Card id="tx-list">{items.length === 0 && <div class="sub big">{T('No bookings.')}</div>}
         {items.slice(0, limit).map((t) => {
           const cat = s.cat.of(t), ps = s.planOf.get(t.id), tr = s.treat.of(t)

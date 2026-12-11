@@ -13,18 +13,10 @@ import { hasLinks } from '../core/links'
 import { date, profileLabel } from './format'
 import { InstallPill, useInstallWay } from './install'
 import { reloadNow, useUpdateReady } from './update'
+import { HelpPage, HelpTopicPage, moreSheet } from './helpcenter'
+import { NavIcon } from './icons'
 
 const TABS = (): [string, string][] => [['◎', T('Overview')], ['↻', T('Recurring')], ['◔', T('Budgets')], ['≡', T('Transactions')]]
-
-/** tab icons as SVG: the same size and weight on every phone (the text symbols differ a lot between fonts) */
-const NAV_PATHS = [
-  <><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 8 8" stroke-width="3.2" /></>,
-  <><path d="M19.5 9A8 8 0 0 0 5 7.5" /><path d="M4.5 15A8 8 0 0 0 19 16.5" /><path d="M5 3.5v4h4M19 20.5v-4h-4" /></>,
-  <><path d="M12 4a8 8 0 1 0 8 8h-8z" /><path d="M15 3.6A8 8 0 0 1 20.4 9H15z" /></>,
-  <><path d="M5 7h14M5 12h14M5 17h9" /></>,
-]
-const NavIcon = ({ i }: { i: number }) => (
-  <svg class="ic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{NAV_PATHS[i]}</svg>)
 
 function PageView({ s }: { s: NonNullable<typeof A.s> }) {
   const p = A.pages[A.pages.length - 1]
@@ -44,6 +36,8 @@ function PageView({ s }: { s: NonNullable<typeof A.s> }) {
     case 'linkRec': { const t = s.data.txs.find((x) => x.id === p.txId); return t ? <P.LinkRecPage s={s} t={t} /> : gone() }
     case 'carryReview': return <P.CarryReviewPage s={s} />
     case 'reserve': return <ReservePage s={s} />
+    case 'help': return <HelpPage />
+    case 'helpTopic': return <HelpTopicPage id={p.id} />
     case 'deficit': return <DeficitPage s={s} />
     default: return gone()
   }
@@ -89,7 +83,7 @@ export function App() {
         <button class="iconbtn addbtn" id="add" onClick={add}>{addLabel}</button>
         <button class="langbtn" id="lang" title="Language / Sprache" aria-label="Language / Sprache" onClick={X.languageDialog}>{lang === 'de' ? 'DE' : 'EN'}<span class="caret"> ▾</span></button>
         <button class="iconbtn" id="import" title={T('Import')} aria-label={T('Import')} onClick={X.importFiles}>⤓</button>
-        <button class="iconbtn more" id="more" title={T('More')} aria-label={T('More')} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.right - 250, y: r.bottom }) }}>⋮</button>
+        <button class="iconbtn more" id="more" title={T('More')} aria-label={T('More')} onClick={() => moreSheet()}>⋮</button>
       </div>}
       <div class="main" ref={mainRef} id="main">
         {!s ? <div class="empty">{A.loading ? T('Loading …') : T('Nothing to show.')}</div> : inPage ? <PageView s={s} /> : [<Overview s={s} />, <RecurringTab s={s} />, <BudgetsTab s={s} />, <TransactionsTab s={s} />][A.tab]}

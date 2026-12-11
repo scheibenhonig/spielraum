@@ -10,6 +10,7 @@ export type Page =
   | { t: 'booking'; id: string } | { t: 'rec'; id: string } | { t: 'liquidity' } | { t: 'review' } | { t: 'plan'; id: string }
   | { t: 'budget'; cat: string } | { t: 'budgetAdd'; cat: string } | { t: 'recAdd'; id: string } | { t: 'wealth' } | { t: 'pickBooking' }
   | { t: 'linkRec'; txId: string } | { t: 'planMatch'; id: string } | { t: 'carryReview' } | { t: 'reserve' } | { t: 'deficit' } | { t: 'reserveAdd' }
+  | { t: 'help' } | { t: 'helpTopic'; id: import('./helpcenter').HelpId }
 
 export interface TxFilter {
   /** 0 newest first, 1 oldest first, 2 amount low → high, 3 amount high → low, 4 name A–Z, 5 name Z–A */

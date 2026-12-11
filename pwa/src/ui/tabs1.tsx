@@ -1,4 +1,5 @@
 import { t as T, tr as TR } from '../i18n'
+import { HelpDot } from './helpcenter'
 import { useEffect, useState } from 'preact/hooks'
 import { daysBetween, minusDays, plusMonths } from '../core/dates'
 import { Categories, OTHER, notSpending } from '../core/categories'
@@ -57,7 +58,7 @@ export function Overview({ s }: { s: State }) {
       </Card>
 
       <div>
-        <Section>{T`How it is calculated · ${cycleText(cyc)}`}</Section>
+        <Section>{T`How it is calculated · ${cycleText(cyc)}`}<HelpDot id="spielraum" /></Section>
         <Card id="calc">
           <Line label={T('Income received')} v={fc.moneyIn} sub={T('salary, refunds, other money in')} onClick={() => X.showBucket('MONEY_IN')} />
           <Line label={T('Income still expected')} v={fc.openIn} sub={T('confirmed recurring income')} onClick={() => { A.recDue = 1; goTab(1) }} />
@@ -98,7 +99,7 @@ export function Overview({ s }: { s: State }) {
       <ReserveCards s={s} />
 
       {s.data.plans.length > 0 && <div>
-        <Section onClick={() => X.showPlans(3)}>{T('Planned & expected · all ›')}</Section>
+        <Section onClick={() => X.showPlans(3)}>{T('Planned & expected · all ›')}<HelpDot id="plan" /></Section>
         {plans.length > 0 && <Card id="plans">{plans.map((ps) =>
           <Row label={planIcon(ps.plan) + ps.plan.name} value={money(ps.plan.amount, true)} color={psOpen(ps) ? amountClass(ps.plan.amount) : 'muted'}
             sub={TR(psStatus(ps, fc.today)) + (ps.plan.saveUp && psOpen(ps) ? T` · ${money(savedBy(ps.plan, fc.today))} set aside` : '')} onClick={() => open({ t: 'plan', id: ps.plan.id })} />)}</Card>}
@@ -212,6 +213,7 @@ export function RecurringTab({ s }: { s: State }) {
   const dueChip = A.recDue === -1 ? T('Due this cycle: payments ▾') : A.recDue === 1 ? T('Due this cycle: income ▾') : A.recDue === 2 ? T('Due this cycle ▾') : T('Due this cycle')
   const header = (
     <>
+      <Section>{T('Per month')}<HelpDot id="recurring" /></Section>
       <Card><Row label={T('Recurring income')} value={money(fc.fixedMonthlyIn, true) + T(' / month')} color="green" />
         <Row label={T('Fixed costs')} value={money(fc.fixedMonthlyOut) + T(' / month')} color="red" /><Divider />
         <Row label={T('Left after fixed costs')} value={money(fc.fixedMonthlyIn + fc.fixedMonthlyOut, true) + T(' / month')} color={amountClass(fc.fixedMonthlyIn + fc.fixedMonthlyOut)} bold /></Card>
@@ -297,6 +299,7 @@ export function BudgetsTab({ s }: { s: State }) {
     .sort((a, b) => Math.max(s.avg[b] ?? 0, fc.spendByCategory.get(b) ?? 0) - Math.max(s.avg[a] ?? 0, fc.spendByCategory.get(a) ?? 0))
   return (
     <div class="col">
+      <Section>{T('Budgets this cycle')}<HelpDot id="budgets" /></Section>
       <Card onClick={() => X.carrySettings(s)} id="carry-banner">
         <Row label={T`Carry-over: ${TR(CARRY_LABEL[mode])}${mode !== 'OFF' ? T` · over ${spread} cycle${spread === 1 ? '' : 's'}` : ''}`} value="▾" color="accent"
           sub={mode === 'OFF' ? T('results are offered at the end of each cycle to carry by hand') : T('applied automatically when a new cycle starts')} />

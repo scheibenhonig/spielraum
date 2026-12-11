@@ -198,3 +198,30 @@ label.f { display: block; margin: 10px 0 4px; font-size: 12.5px; color: var(--su
   .topbar h1 .app { flex: none; }
 }
 @media (max-width: 350px) { .topbar h1 { font-size: 18px; } .topbar .iconbtn.addbtn { font-size: 13px; } }
+/* ---- MOCKUP: help centre, ⓘ buttons, grouped “More” sheet */
+.helpdot { border: 0; background: none; color: var(--accent); font-size: 15px; line-height: 1; padding: 2px 6px; margin-left: 4px; cursor: pointer; vertical-align: 1px; border-radius: 10px; letter-spacing: 0; text-transform: none; }
+.helpdot:hover { background: var(--chip); }
+.help-intro { padding: 4px 16px 8px; }
+.help-list { margin: 0 12px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.help-item { display: flex; width: 100%; gap: 12px; align-items: center; text-align: left; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: none; cursor: pointer; }
+.help-item:first-child { border-top: 0; }
+.help-item:hover { background: var(--chip); }
+.help-item .ht { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.help-item .ht b { font-weight: 600; }
+.hi { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--chip); color: var(--accent); font-size: 17px; }
+.help-item .chev { color: var(--sub); font-size: 20px; }
+.card.help-lead { display: flex; gap: 12px; align-items: center; background: var(--chip); font-size: 15.5px; }
+.help-lead-sheet { display: flex; gap: 12px; align-items: center; font-size: 15.5px; }
+.help-body p { margin: 0 0 10px; white-space: pre-wrap; line-height: 1.45; }
+.help-body ul { margin: 0 0 10px; padding-left: 18px; line-height: 1.45; }
+.help-body li { margin: 4px 0; }
+.help-body h4 { margin: 14px 0 4px; font-size: 12.5px; letter-spacing: .06em; color: var(--sub); }
+.more-sheet { margin: 0 -8px; }
+.more-group { margin-bottom: 10px; }
+.more-head { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sub); padding: 4px 8px; }
+.more-card { background: var(--bg); border-radius: 14px; overflow: hidden; }
+.more-card button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
+.more-card button:first-child { border-top: 0; }
+.more-card button:hover { background: var(--chip); }
+.more-card button.danger { color: var(--red); }
+.more-card .mi { width: 24px; text-align: center; flex: none; font-size: 17px; }
