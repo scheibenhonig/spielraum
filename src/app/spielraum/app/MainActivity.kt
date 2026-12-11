@@ -308,6 +308,8 @@ class MainActivity : Activity() {
         object CarryReview : Page()
         object Reserve : Page()
         object DeficitPage : Page()
+        object Help : Page()
+        data class HelpTopic(val id: String) : Page()
     }
     private val pages = ArrayList<Page>()
     private fun open(p: Page) { pages.add(p); pageQuery = ""; recSel = null; render() }
@@ -365,7 +367,7 @@ class MainActivity : Activity() {
         clickable(imp) { pickFiles(REQ_IMPORT) }
         bar.addView(imp)
         val more = text("⋮", 24f, TEXT).apply { setPadding(dp(14), dp(4), dp(12), dp(4)) }
-        clickable(more) { menu(more) }
+        clickable(more) { moreSheet() }
         bar.addView(more)
         root.addView(bar)
         content = FrameLayout(this)
@@ -392,36 +394,136 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun menu(anchor: View) {
-        val p = PopupMenu(this, anchor)
-        val items: List<Pair<String, () -> Unit>> = listOf(
-            L("Accounts & balances") to { accountsDialog() },
-            L("Cycle (what a “month” is)") to { cycleDialog() },
-            L("Categories & text rules") to { categoriesDialog() },
-            L("Set aside & deficit") to { open(Page.Reserve) },
-            L("Profiles (e.g. demo data)…") to { profilesDialog() },
-            "Language / Sprache" to { languageDialog() },
-            L("Back up data") to { backupDialog() },
-            L("Restore backup") to { pickFiles(REQ_RESTORE) },
-            L("How to export from your bank") to { Ui.message(this, L("How to export"), HELP) },
-            L("How the Spielraum is calculated") to { Ui.message(this, L("The Spielraum"), EXPLAIN) },
-            L("Links for AI assistants") to { linksHelp() },
-            L("Share log") to { AppLog.share(this) },
-            L("About") to { about() },
-            L("Delete all data") to {
-                AlertDialog.Builder(this).setTitle(L("Delete all data?"))
-                    .setMessage(L("All imported transactions, accounts, budgets, plans and decisions are deleted from this phone. Settings and the backup password stay."))
-                    .setPositiveButton(L("Delete")) { _, _ -> write { store.wipe(); AppLog.i("all data deleted") } }
-                    .setNegativeButton(L("Cancel"), null).show()
-                Unit
-            },
+    // ---------------------------------------------------------------- ⋮ as a grouped sheet, help centre, ⓘ
+
+    private fun deleteAllData() {
+        AlertDialog.Builder(this).setTitle(L("Delete all data?"))
+            .setMessage(L("All imported transactions, accounts, budgets, plans and decisions are deleted from this phone. Settings and the backup password stay."))
+            .setPositiveButton(L("Delete")) { _, _ -> write { store.wipe(); AppLog.i("all data deleted") } }
+            .setNegativeButton(L("Cancel"), null).show()
+    }
+
+    private class MoreItem(val icon: String, val label: String, val danger: Boolean = false, val run: () -> Unit)
+
+    private fun moreSheet() {
+        val groups: List<Pair<String, List<MoreItem>>> = listOf(
+            L("Money") to listOf(
+                MoreItem("💰", L("Set aside & deficit")) { open(Page.Reserve) },
+                MoreItem("🏦", L("Accounts & balances")) { accountsDialog() }),
+            L("Settings") to listOf(
+                MoreItem("🌐", "Language / Sprache") { languageDialog() },
+                MoreItem("🗓", L("Cycle (what a “month” is)")) { cycleDialog() },
+                MoreItem("🏷", L("Categories & text rules")) { categoriesDialog() },
+                MoreItem("👤", L("Profiles (e.g. demo data)…")) { profilesDialog() }),
+            L("Data") to listOf(
+                MoreItem("⤓", L("Import transactions")) { pickFiles(REQ_IMPORT) },
+                MoreItem("💾", L("Back up data")) { backupDialog() },
+                MoreItem("↺", L("Restore backup")) { pickFiles(REQ_RESTORE) },
+                MoreItem("📄", L("Share log")) { AppLog.share(this) }),
+            L("Help") to listOf(
+                MoreItem("ⓘ", L("Help topics")) { open(Page.Help) },
+                MoreItem("🤖", L("Links for AI assistants")) { linksHelp() },
+                MoreItem("📱", L("About")) { about() }),
+            "" to listOf(MoreItem("🗑", L("Delete all data"), danger = true) { deleteAllData() }),
         )
-        items.forEachIndexed { i, (label, _) -> p.menu.add(0, i, i, label) }
-        p.setOnMenuItemClickListener { mi ->
-            items[mi.itemId].second()
-            true
+        val box = vbox().apply { setPadding(dp(16), dp(4), dp(16), dp(8)) }
+        lateinit var dlg: AlertDialog
+        for ((g, items) in groups) {
+            if (g.isNotEmpty()) box.addView(text(g.uppercase(), 12f, SUB, true).apply { letterSpacing = 0.06f; setPadding(dp(8), dp(10), dp(8), dp(4)) })
+            else box.addView(View(this), lp(h = dp(10)))
+            val c = vbox().apply { background = Ui.round(BG, dp(14).toFloat()) }
+            items.forEachIndexed { i, it ->
+                if (i > 0) c.addView(View(this).apply { setBackgroundColor(Ui.LINE) }, lp(h = dp(1)))
+                val r = hbox().apply { setPadding(dp(12), dp(11), dp(12), dp(11)) }
+                r.addView(text(it.icon, 17f, TEXT).apply { gravity = Gravity.CENTER }, lp(dp(28)))
+                r.addView(text(it.label, 15f, if (it.danger) RED else TEXT).apply { setPadding(dp(10), 0, 0, 0) }, lp(0, weight = 1f))
+                clickable(r) { dlg.dismiss(); it.run() }
+                c.addView(r)
+            }
+            box.addView(c)
         }
-        p.show()
+        val sv = ScrollView(this).apply { addView(box) }
+        dlg = AlertDialog.Builder(this).setTitle(L("More")).setView(sv).setNegativeButton(L("Close"), null).create()
+        dlg.window?.setGravity(Gravity.BOTTOM)
+        dlg.show()
+    }
+
+    private fun helpTopics(): List<HelpTexts.Topic> = if (I18n.de) HelpTexts.DE else HelpTexts.EN
+    private fun helpTopic(id: String) = helpTopics().first { it.id == id }
+    private fun helpBody(t: HelpTexts.Topic) = when (t.body) { "EXPLAIN" -> EXPLAIN; "HELP" -> HELP; else -> t.body }
+
+    private fun helpGo(id: String): Pair<String, () -> Unit>? = when (id) {
+        "spielraum" -> L("Go to the overview") to { goTab(0) }
+        "import" -> L("Import a file") to { pickFiles(REQ_IMPORT) }
+        "recurring" -> L("Go to recurring payments") to { goTab(1) }
+        "budgets" -> L("Go to budgets") to { goTab(2) }
+        "plan" -> L("Plan a payment") to { planForm(null) }
+        "reserve" -> L("Open Set aside & deficit") to { pages.clear(); open(Page.Reserve) }
+        "transactions" -> L("Go to transactions") to { goTab(3) }
+        "data" -> L("Back up data") to { backupDialog() }
+        "links" -> L("Links for AI assistants") to { linksHelp() }
+        else -> null
+    }
+    private fun goTab(i: Int) { pages.clear(); tab = i; render() }
+
+    private fun iconBox(icon: String) = text(icon, 17f, ACCENT).apply {
+        gravity = Gravity.CENTER; background = Ui.round(Ui.CHIP, dp(10).toFloat())
+        layoutParams = lp(dp(36), dp(36))
+    }
+
+    private fun helpPage() {
+        val col = page(L("Help"))
+        col.addView(text(L("Short answers to the most common questions. The ⓘ next to a section opens the matching topic."), 14f, SUB).apply { setPadding(dp(16), dp(4), dp(16), dp(8)) })
+        val c = card().apply { setPadding(0, dp(2), 0, dp(2)) }
+        helpTopics().forEachIndexed { i, t ->
+            if (i > 0) c.addView(View(this).apply { setBackgroundColor(Ui.LINE) }, lp(h = dp(1)))
+            val r = hbox().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
+            r.addView(iconBox(t.icon))
+            val l = vbox().apply { setPadding(dp(12), 0, dp(8), 0) }
+            l.addView(text(t.title, 15f, TEXT, true)); l.addView(text(t.lead, 13f, SUB))
+            r.addView(l, lp(0, weight = 1f))
+            r.addView(text("›", 20f, SUB))
+            clickable(r) { open(Page.HelpTopic(t.id)) }
+            c.addView(r)
+        }
+        col.addView(c)
+    }
+
+    private fun helpTopicPage(id: String) {
+        val t = helpTopic(id)
+        val col = page(t.title)
+        val lead = card().apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = Ui.round(Ui.CHIP, dp(16).toFloat()) }
+        lead.addView(iconBox(t.icon)); lead.addView(text(t.lead, 15.5f, TEXT).apply { setPadding(dp(12), 0, 0, 0) }, lp(0, weight = 1f))
+        col.addView(lead)
+        val body = card()
+        for (block in helpBody(t).split(Regex("\\n\\s*\\n"))) {
+            for (line in block.split("\n")) {
+                if (line.startsWith("• ")) body.addView(hbox().apply {
+                    gravity = Gravity.TOP; setPadding(0, dp(3), 0, dp(3))
+                    addView(text("•", 15f, TEXT).apply { setPadding(dp(4), 0, dp(10), 0) })
+                    addView(text(line.removePrefix("• "), 15f, TEXT).apply { setLineSpacing(0f, 1.15f) }, lp(0, weight = 1f))
+                }) else body.addView(text(line, 15f, TEXT).apply { setLineSpacing(0f, 1.15f); setPadding(0, dp(1), 0, dp(1)) })
+            }
+            body.addView(View(this), lp(h = dp(8)))
+        }
+        col.addView(body)
+        helpGo(id)?.let { (label, run) -> col.addView(button(label) { run() }, lp().apply { setMargins(dp(12), dp(8), dp(12), 0) }) }
+        @Suppress("DEPRECATION")
+        col.addView(button(L("All help topics"), filled = false) { onBackPressed() }, lp().apply { setMargins(dp(12), dp(8), dp(12), 0) })
+    }
+
+    /** section title with an ⓘ that shows the topic's short answer ("More …" opens the topic) */
+    private fun sectionHelp(title: String, id: String): LinearLayout = hbox().apply {
+        val sec = section(title)
+        addView(sec)
+        val dot = text("ⓘ", 16f, ACCENT).apply { setPadding(dp(4), dp(14), dp(12), dp(2)) }
+        clickable(dot) {
+            val t = helpTopic(id)
+            AlertDialog.Builder(this@MainActivity).setTitle(t.title).setMessage(t.lead)
+                .setPositiveButton(L("More …")) { _, _ -> open(Page.HelpTopic(id)) }
+                .setNegativeButton(L("Close"), null).show()
+        }
+        addView(dot)
     }
 
     /** language: the phone's, or chosen (kept in the app's settings); the screen is rebuilt */
@@ -632,6 +734,8 @@ class MainActivity : Activity() {
                 Page.CarryReview -> carryReviewPage(s)
                 Page.Reserve -> reservePage(s)
                 Page.DeficitPage -> deficitPage(s)
+                Page.Help -> helpPage()
+                is Page.HelpTopic -> helpTopicPage(p.id)
                 is Page.PlanMatch -> s.fc.plans.firstOrNull { it.plan.id == p.id }?.let { planMatchPage(s, it) } ?: run { pages.removeAt(pages.size - 1); render() }
                 is Page.LinkRec -> s.data.txs.firstOrNull { it.id == p.txId }?.let { linkRecPage(s, it) } ?: run { pages.removeAt(pages.size - 1); render() }
             }
@@ -692,7 +796,7 @@ class MainActivity : Activity() {
                 L("Tip: export 6–12 months so recurring payments can be recognised.\n"), 15f, SUB))
             c.addView(button(L("Import bank export")) { pickFiles(REQ_IMPORT) }, lp())
             c.addView(View(this), lp(h = dp(8)))
-            c.addView(button(L("How to export from my bank"), filled = false) { Ui.message(this, L("How to export"), HELP) }, lp())
+            c.addView(button(L("How to export from my bank"), filled = false) { open(Page.HelpTopic("import")) }, lp())
             c.addView(View(this), lp(h = dp(8)))
             c.addView(button(L("Restore a backup"), filled = false) { pickFiles(REQ_RESTORE) }, lp())
             c.addView(View(this), lp(h = dp(8)))
@@ -717,11 +821,11 @@ class MainActivity : Activity() {
         hero.addView(text(if (fc.free > 0) L("≈ {0} per day for {1} day{2}", money(fc.perDay), fc.daysLeft, if (fc.daysLeft == 1) "" else "s")
             else L("This cycle costs more than it brings in"), 15f, if (fc.free > 0) TEXT else RED, true))
         hero.addView(text(L("What you can still spend and end the cycle no poorer than you started it."), 12.5f, SUB).apply { setPadding(0, dp(6), 0, 0); gravity = Gravity.CENTER })
-        clickable(hero) { Ui.message(this, L("The Spielraum"), EXPLAIN) }
+        clickable(hero) { open(Page.HelpTopic("spielraum")) }
         col.addView(hero)
 
         // --- how it is calculated
-        col.addView(section(L("How it is calculated · {0}", cycleText(cyc))))
+        col.addView(sectionHelp(L("How it is calculated · {0}", cycleText(cyc)), "spielraum"))
         val calc = card()
         fun line(label: String, v: Long, sub: String?, onClick: (() -> Unit)?) {
             val r = row(label, money(v, true), if (v == 0L) SUB else amountColor(v), sub = sub)
@@ -793,7 +897,7 @@ class MainActivity : Activity() {
             pc.addView(r)
         }
         if (s.data.plans.isNotEmpty()) {
-            col.addView(section(L("Planned & expected   ·   all ›")).also { t -> clickable(t) { showPlans(3) } })
+            col.addView(sectionHelp(L("Planned & expected   ·   all ›"), "plan").also { t -> clickable(t.getChildAt(0)) { showPlans(3) } })
             if (plans.isNotEmpty()) col.addView(pc)
         }
 
@@ -874,6 +978,7 @@ class MainActivity : Activity() {
         val rej = s.recs.filter { it.status == RecStatus.REJECTED }.sortedBy { it.name.lowercase() }
         val order = compareBy<RecItem>({ it.status != RecStatus.SUGGESTED }, { -abs(it.monthly) })
 
+        col.addView(sectionHelp(L("Per month"), "recurring"))
         val sum = card()
         sum.addView(row(L("Recurring income"), money(fc.fixedMonthlyIn, true) + L(" / month"), GREEN))
         sum.addView(row(L("Fixed costs"), money(fc.fixedMonthlyOut) + L(" / month"), RED))
@@ -1066,6 +1171,7 @@ class MainActivity : Activity() {
         val mode = Carry.mode(s.settings)
         val banner = row(L("Carry-over: {0}", L(mode.label)) + (if (mode != CarryMode.OFF) L(" · over {0} cycle{1}", Carry.spread(s.settings), if (Carry.spread(s.settings) == 1) "" else "s") else ""),
             "▾", ACCENT, sub = if (mode == CarryMode.OFF) L("results are offered at the end of each cycle to carry by hand") else L("applied automatically when a new cycle starts"))
+        col.addView(sectionHelp(L("Budgets this cycle"), "budgets"))
         col.addView(card().apply { addView(banner); clickable(this) { carrySettings(s) } })
         if (s.carryPending.isNotEmpty()) col.addView(note(L("Budgets of {0}: {1} over, ", monthName(s.carryPending[0].cycle.start), s.carryPending.count { it.result < 0 }) +
             L("{0} with money left. Carry into the next cycles?", s.carryPending.count { it.result > 0 }), L("Decide")) { open(Page.CarryReview) })

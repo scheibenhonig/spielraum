@@ -79,6 +79,9 @@ Ziel: Die App soll klingen, als wäre sie auf Deutsch geschrieben worden — nic
 - **Meldungen aus dem Rechenkern** (Import, Backup, Links) werden über Regeln in `DE_RULES` bzw. `De.rules()` übersetzt;
   neue Meldungen dort ergänzen, Datumsangaben dabei ins deutsche Format bringen.
 
+- **Hilfethemen** stehen in `pwa/src/ui/helpcenter.tsx`; Android bekommt sie über `python3 tools/help-kotlin.py`
+  (erzeugt `HelpTexts.kt`, Android-eigene Abweichungen stehen im Skript). Nach jeder Änderung neu erzeugen.
+
 ## 5. Feste Begriffe (Glossar)
 
 | Englisch | Deutsch | Nicht |
