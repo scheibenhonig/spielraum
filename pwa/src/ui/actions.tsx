@@ -797,18 +797,6 @@ export async function backupFolderTodo(): Promise<[string, () => void] | null> {
 // ---------------------------------------------------------------- menu
 export async function deleteAllData() { if (await confirmDialog(T('Delete all data?'), T('All imported transactions, accounts, budgets, plans and decisions are deleted from this device. Settings and the backup password stay.'), T('Delete'), true)) await write(() => A.store.wipe()) }
 
-export function menuItems(): [string, () => void][] {
-  return [
-    [T('Language / Sprache'), languageDialog],
-    [T('Accounts & balances'), accountsDialog], [T('Cycle (what a “month” is)'), cycleDialog], [T('Categories & text rules'), categoriesDialog],
-    [T('Set aside & deficit'), () => open({ t: 'reserve' })],
-    [T('Profiles (e.g. demo data)…'), profilesDialog], [T('Back up data'), backupDialog], [T('Automatic backup into a folder…'), backupFolderDialog], [T('Restore backup'), restoreBackup],
-    [T('How to export from your bank'), () => { message(T('How to export'), help()) }], [T('How the Spielraum is calculated'), () => { message(T('The Spielraum'), explain()) }],
-    [T('Links for AI assistants'), linksHelp], [T('Add from a link…'), pasteLinks], [T('Install / about'), about],
-    [T('Delete all data'), deleteAllData],
-  ]
-}
-
 /** language: the browser's, or chosen (stored on this device); the page reloads to apply it */
 export async function languageDialog() {
   const cur = langPref()

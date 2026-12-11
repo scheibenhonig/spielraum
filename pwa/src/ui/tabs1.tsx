@@ -30,7 +30,7 @@ export function Overview({ s }: { s: State }) {
           <p class="sub big" style="margin:0 0 12px">{T('Tip: export 6–12 months so recurring payments can be recognised.')}</p>
           <div style="display:grid;gap:8px">
             <Btn id="welcome-import" onClick={X.importFiles}>{T('Import bank export')}</Btn>
-            <Btn ghost onClick={() => message(T('How to export'), help())}>{T('How to export from your bank')}</Btn>
+            <Btn ghost onClick={() => open({ t: 'helpTopic', id: 'import' })}>{T('How to export from your bank')}</Btn>
             <Btn ghost onClick={X.restoreBackup}>{T('Restore a backup')}</Btn>
             <Btn ghost id="welcome-demo" onClick={X.createDemo}>{T('Try with demo data')}</Btn>
           </div>
@@ -50,7 +50,7 @@ export function Overview({ s }: { s: State }) {
   return (
     <div class="col wide">
       <div class="full"><TodoStrip s={s} /></div>
-      <Card class="hero full" onClick={() => message(T('The Spielraum'), explain())} id="hero">
+      <Card class="hero full" onClick={() => open({ t: 'viz' })} id="hero">
         <div class="sub big">{T`Spielraum until ${day(fc.end)}`}</div>
         <Ring free={fc.free} income={fc.income} />
         <div style="font-weight:600" class={fc.free > 0 ? '' : 'red'}>{fc.free > 0 ? T`≈ ${money(fc.perDay)} per day for ${fc.daysLeft} day${fc.daysLeft === 1 ? '' : 's'}` : T('This cycle costs more than it brings in')}</div>

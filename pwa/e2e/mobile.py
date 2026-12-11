@@ -11,7 +11,7 @@ def check(c, m):
 
 def demo(pg):
     pg.locator('.welcome button.btn').last.click(); pg.wait_for_timeout(400)
-    pg.locator('button', has_text='emo').first.click(); pg.wait_for_selector('#title .prof')
+    pg.locator('button', has_text='emo').first.click(); pg.wait_for_selector('#title .prof'); pg.wait_for_selector('#hero'); pg.wait_for_timeout(500)
 
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -42,6 +42,15 @@ with sync_playwright() as p:
     pg.click('#more'); pg.get_by_text('Installation / Info').click(); pg.wait_for_timeout(400)
     body = pg.text_content('.dialog')
     check('Version ' in body and ' · ' in body, 'about shows the version')
+    # the Spielraum as blocks: tap on the ring
+    pg.keyboard.press('Escape'); pg.goto('about:blank'); pg.goto(URL, wait_until='networkidle'); pg.wait_for_selector('#hero')
+    pg.click('#hero'); pg.wait_for_selector('#viz-grid')
+    cells = pg.locator('#viz-grid .viz-cell').count()
+    rows = pg.locator('#viz-legend .viz-row').count()
+    check(cells >= 20 and rows >= 3, f'blocks shown ({cells} blocks, {rows} colours)')
+    check('Spielraum' in pg.inner_text('#viz-legend') and '= 100 €' in pg.inner_text('.viz-unit'), 'legend with the Spielraum, 1 block = 100 €')
+    pg.click('#viz-free'); check(pg.locator('#viz-grid .viz-cell.dim').count() > 0, 'tapping a colour dims the others')
+    check(pg.evaluate('document.documentElement.scrollWidth') <= 390, 'blocks fit the phone width')
     ctx.close(); b.close()
 print('ALL OK' if not fails else 'FAILED', fails)
 sys.exit(1 if fails else 0)

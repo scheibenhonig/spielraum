@@ -1,6 +1,15 @@
 // German texts. Generated from the English keys (tools/i18n-keys.cjs), then reviewed by hand.
 // The key is the English text as written in the code; {0} … are values, {1:a|b} picks a word for singular/plural (see i18n.ts).
 export const DE: Record<string, string> = {
+  "Planned & saving up": "Geplant & Ansparen",
+  "Other (transfers, carry-overs)": "Sonstiges (Umbuchungen, Überträge)",
+  "More than came in": "Mehr als eingenommen",
+  "Where your money goes": "Wohin dein Geld geht",
+  "= {0}": "= {0}",
+  "Blocks for the income of this cycle, coloured by where the money goes. The list below has the amounts.": "Blöcke für die Einnahmen dieses Zyklus, gefärbt danach, wohin das Geld geht. Die Beträge stehen in der Liste darunter.",
+  "Filled = already paid or received · outlined = still to come. Tap a colour to highlight it.": "Gefüllt = schon bezahlt oder eingegangen · umrandet = kommt noch. Tippe auf eine Farbe, um sie hervorzuheben.",
+  "Amounts": "Beträge",
+  "{0} ×": "{0} ×",
   "Budgets this cycle": "Budgets in diesem Zyklus",
   "More …": "Mehr …",
   "Money": "Geld",

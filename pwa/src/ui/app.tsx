@@ -2,7 +2,7 @@ import { t as T, tr as TR, lang } from '../i18n'
 import { Welcome, welcomed } from './welcome'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { A, back, goTab, notify, open, reload, useApp, write, appToday, openStore } from './ctx'
-import { DialogHost, PopupMenu, ToastHost, message } from './kit'
+import { DialogHost, ToastHost, message } from './kit'
 import { Overview, RecurringTab, BudgetsTab } from './tabs1'
 import { TransactionsTab } from './tabs2'
 import * as P from './pages'
@@ -15,6 +15,7 @@ import { InstallPill, useInstallWay } from './install'
 import { reloadNow, useUpdateReady } from './update'
 import { HelpPage, HelpTopicPage, moreSheet } from './helpcenter'
 import { NavIcon } from './icons'
+import { SpielraumViz } from './viz'
 
 const TABS = (): [string, string][] => [['◎', T('Overview')], ['↻', T('Recurring')], ['◔', T('Budgets')], ['≡', T('Transactions')]]
 
@@ -36,6 +37,7 @@ function PageView({ s }: { s: NonNullable<typeof A.s> }) {
     case 'linkRec': { const t = s.data.txs.find((x) => x.id === p.txId); return t ? <P.LinkRecPage s={s} t={t} /> : gone() }
     case 'carryReview': return <P.CarryReviewPage s={s} />
     case 'reserve': return <ReservePage s={s} />
+    case 'viz': return <SpielraumViz s={s} />
     case 'help': return <HelpPage />
     case 'helpTopic': return <HelpTopicPage id={p.id} />
     case 'deficit': return <DeficitPage s={s} />
@@ -45,7 +47,6 @@ function PageView({ s }: { s: NonNullable<typeof A.s> }) {
 
 export function App() {
   useApp()
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const mainRef = useRef<HTMLDivElement>(null)
   const s = A.s
   const inPage = A.pages.length > 0
@@ -96,7 +97,6 @@ export function App() {
       </nav>
       {pill && <InstallPill way={pill} />}
       {update && s && <div class="install-pill update-pill" id="update-pill"><button class="go" id="update-go" onClick={reloadNow}><span aria-hidden="true">↻</span>{T('Load new version')}</button></div>}
-      {menu && <PopupMenu items={X.menuItems()} anchor={menu} onClose={() => setMenu(null)} />}
       <DialogHost /><ToastHost />
     </div>
   )

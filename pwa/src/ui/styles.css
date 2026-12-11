@@ -225,3 +225,26 @@ label.f { display: block; margin: 10px 0 4px; font-size: 12.5px; color: var(--su
 .more-card button:hover { background: var(--chip); }
 .more-card button.danger { color: var(--red); }
 .more-card .mi { width: 24px; text-align: center; flex: none; font-size: 17px; }
+/* ---- PROTOTYPE: the Spielraum as blocks (categorical slots validated for this order, light and dark) */
+.viz-card, #viz-legend { --v0: #9aa3ae; --v1: #2a78d6; --v2: #eb6834; --v3: #6250d6; --v4: #e87ba4; --v5: #008300; }
+@media (prefers-color-scheme: dark) { .viz-card, #viz-legend { --v0: #6b7380; --v1: #3987e5; --v2: #d95926; --v3: #9085e9; --v4: #d55181; --v5: #0ca30c; } }
+.viz-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-bottom: 10px; }
+.viz-free { font-size: 24px; font-weight: 600; margin-top: 2px; }
+.viz-unit { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--sub); white-space: nowrap; }
+.viz-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.viz-cell { display: block; aspect-ratio: 1; min-width: 14px; border-radius: 4px; border: 2px solid var(--c); background: var(--c); padding: 0; cursor: pointer;
+  transition: opacity .2s, transform .2s; animation: viz-in .35s ease-out both; animation-delay: var(--d, 0ms); }
+.viz-cell.hollow { background: transparent; }
+.viz-cell.dim { opacity: .18; }
+.viz-unit .viz-cell, .viz-row .viz-cell { width: 16px; min-width: 16px; animation: none; cursor: inherit; }
+@keyframes viz-in { from { opacity: 0; transform: scale(.6); } }
+@media (prefers-reduced-motion: reduce) { .viz-cell { animation: none; } }
+.viz-hint { margin-top: 10px; }
+.viz-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 0; border: 0; background: none; text-align: left; cursor: pointer; border-top: 1px solid var(--line); transition: opacity .2s; }
+.viz-row:first-child { border-top: 0; }
+.viz-row .l { flex: 1; min-width: 0; }
+.viz-row .n { width: 36px; text-align: right; }
+.viz-row .v { white-space: nowrap; text-align: right; min-width: 92px; font-variant-numeric: tabular-nums; }
+.viz-row .v.bold { font-weight: 700; }
+.viz-row.dim { opacity: .4; }
+.viz-row.on .l { font-weight: 600; }

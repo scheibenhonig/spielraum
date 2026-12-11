@@ -106,7 +106,7 @@ async def main():
         check(await pg.text_content('#title') == 'Spielraum · Demo', 'profile and data survive a reload')
 
         print('backup and restore (AES-256 zip with the Android SQLite database)')
-        await pg.click('#more'); await pg.click('.menu button:has-text("Back up data")')
+        await pg.click('#more'); await pg.click('#more-sheet button:has-text("Back up data")')
         await pg.wait_for_selector('.dialog')
         await fill_form(pg, {'a': 'secret1', 'b': 'secret1'}); await ok(pg)
         await pg.wait_for_selector('#backup-now')
@@ -118,7 +118,7 @@ async def main():
         data = open(path, 'rb').read()
         check(data[:2] == b'PK' and (data[6] & 1) == 1, f'backup is an encrypted zip ({len(data)} bytes)')
         # wipe all data, then restore from the file
-        await pg.click('#more'); await pg.click('.menu button:has-text("Delete all data")')
+        await pg.click('#more'); await pg.click('#more-sheet button:has-text("Delete all data")')
         await pg.click('#dlg-ok'); await pg.wait_for_timeout(600)
         check(await pg.locator('#welcome-import').count() == 1, 'after "Delete all data" the welcome screen is back')
         # the saved backup password is kept by "Delete all data": the restore needs no question
@@ -131,17 +131,17 @@ async def main():
         free1 = await amount(pg)
         check(free1 > 0, f'Spielraum after the restore: {free1}')
         # a different password on this device: the backup asks for its own (first wrong, then right)
-        await pg.click('#more'); await pg.click('.menu button:has-text("Back up data")')
+        await pg.click('#more'); await pg.click('#more-sheet button:has-text("Back up data")')
         await pg.wait_for_selector('.dialog'); await pg.click('.dialog >> text=Change password'); await pg.wait_for_selector('.dialog')
         await fill_form(pg, {'a': 'other999', 'b': 'other999'}); await ok(pg)
         await pg.wait_for_timeout(300)
         async with pg.expect_file_chooser() as fc:
-            await pg.click('#more'); await pg.click('.menu button:has-text("Restore backup")')
+            await pg.click('#more'); await pg.click('#more-sheet button:has-text("Restore backup")')
         await (await fc.value).set_files(path)
         await pg.wait_for_selector('.dialog'); await fill_form(pg, {'pw': 'wrong'}); await ok(pg)
         await pg.wait_for_selector('.dialog:has-text("Wrong password")'); await ok(pg)
         async with pg.expect_file_chooser() as fc:
-            await pg.click('#more'); await pg.click('.menu button:has-text("Restore backup")')
+            await pg.click('#more'); await pg.click('#more-sheet button:has-text("Restore backup")')
         await (await fc.value).set_files(path)
         await pg.wait_for_selector('.dialog'); await fill_form(pg, {'pw': 'secret1'}); await ok(pg)
         await pg.wait_for_selector('.dialog:has-text("Restore backup?")'); await ok(pg)

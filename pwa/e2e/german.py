@@ -39,7 +39,7 @@ async def dialog_text(pg, where):
 async def close_dialog(pg):
     await pg.locator('.dialog button', has_text=re.compile('^(Abbrechen|Schließen|Cancel|Close|OK)$')).last.click(); await pg.wait_for_timeout(150)
 async def tab(pg, i): await pg.click(f'.nav button[data-tab="{i}"]'); await pg.wait_for_timeout(250)
-async def menu(pg, item): await pg.click('#more'); await pg.wait_for_selector('.menu'); await pg.click(f'.menu button:has-text("{item}")')
+async def menu(pg, item): await pg.click('#more'); await pg.wait_for_selector('#more-sheet'); await pg.click(f'#more-sheet button:has-text("{item}")')
 FAKE_PROMPT = """() => window.dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: async () => {}, userChoice: Promise.resolve({ outcome: 'dismissed' }) }))"""
 async def no_overflow(pg, lang):
     """the page is never wider than the phone: all four tabs at 360, 390 and 412 px; the top bar keeps all its buttons"""
@@ -164,9 +164,24 @@ async def main():
         await menu(pg, 'Installation / Info'); await pg.wait_for_selector('.dialog'); d = await dialog_text(pg, 'about')
         check(re.search(r'\d\.\d MB', d) is None, 'about: numbers with a decimal comma')
         await close_dialog(pg)
-        await pg.click('#more'); await pg.wait_for_selector('.menu')
-        menu_txt = await pg.inner_text('.menu'); check('Daten sichern' in menu_txt and 'Language / Sprache' in menu_txt, 'menu in German with the language item')
-        await pg.click('.menu button:has-text("Zurückgelegt & Defizit")'); await pg.wait_for_selector('#reserve-total')
+        await pg.click('#more'); await pg.wait_for_selector('#more-sheet')
+        menu_txt = await pg.inner_text('#more-sheet'); check('Daten sichern' in menu_txt and 'Language / Sprache' in menu_txt and 'EINSTELLUNGEN' in menu_txt.upper(), 'grouped menu in German with the language item')
+        # help centre: every topic in German, with a button to the matching screen
+        await pg.click('#more-sheet button:has-text("Hilfethemen")'); await pg.wait_for_selector('.help-list')
+        await german_text(pg, 'help topics')
+        for hid in ['spielraum', 'import', 'recurring', 'budgets', 'plan', 'reserve', 'transactions', 'data', 'links']:
+            await pg.click(f'#help-{hid}'); await pg.wait_for_selector('.help-body')
+            await german_text(pg, f'help topic {hid}')
+            check(await pg.locator('#help-go').count() == 1, f'help topic {hid}: button to the screen')
+            await pg.click('#back'); await pg.wait_for_selector('.help-list')
+        await pg.click('#back')
+        # ⓘ at the calculation: short answer, “Mehr …” opens the topic
+        await pg.click('.section .helpdot'); await pg.wait_for_selector('#helpdot-more')
+        await pg.click('#helpdot-more'); await pg.wait_for_selector('.help-body')
+        check('Was ist der Spielraum?' in await pg.inner_text('.pagehead'), 'ⓘ opens the matching help topic')
+        await pg.click('#back')
+        await pg.click('#more'); await pg.wait_for_selector('#more-sheet')
+        await pg.click('#more-sheet button:has-text("Zurückgelegt & Defizit")'); await pg.wait_for_selector('#reserve-total')
         await german_text(pg, 'reserve page'); await pg.click('text=Ergebnis dieses Jahres & Defizit'); await pg.wait_for_selector('#deficit-summary')
         txt = await german_text(pg, 'deficit page'); await pg.screenshot(path=f'{SHOTS}/de-deficit.png', full_page=True)
         check('läuft' in txt, 'deficit page: the running cycle is marked “läuft”')
