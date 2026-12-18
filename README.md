@@ -22,6 +22,9 @@ about 0.7 MB. **No internet permission**: all data stays on the phone (SQLite in
     and other German bank CSVs with `Buchungstag` + `Betrag`/`Umsatz`;
   - Revolut statement CSV (app: account → ⋯ → Statement → Excel); completed rows, fees included,
     one account per product and currency (only EUR counted);
+  - Trade Republic transaction export CSV (app: profile → Kontoauszüge → Transaktionsexport; **web app
+    only so far**): euro rows of the cash account, fee and tax netted in; buys/sells as savings &
+    investing; no balance in the file;
   - ISO 20022 CAMT.052/.053/.054 XML, also inside a ZIP.
   - Overlapping exports are fine: each booking has a stable id, duplicates are skipped.
 - **Cycle** (⋮ → Cycle): salary to salary (default; main income = the largest confirmed monthly

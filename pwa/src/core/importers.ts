@@ -155,6 +155,46 @@ function revolutCsv(rows: string[][]): ImportResult | null {
   return { format: 'Revolut CSV', accounts: balances(accounts, txs), txs, skipped }
 }
 
+/** Trade Republic transaction export (app: profile → Kontoauszüge → Transaktionsexport). Only EUR cash flows are taken. */
+export const TR_PREFIX = 'traderepublic:'
+function tradeRepublicCsv(rows: string[][]): ImportResult | null {
+  if (rows.length === 0) return null
+  const head = rows[0]
+  const iTxId = col(head, 'transactionid'), iAccType = col(head, 'accounttype'), iAsset = col(head, 'assetclass')
+  const iDate = col(head, 'date'), iAmount = col(head, 'amount')
+  if (iTxId < 0 || iAccType < 0 || iAsset < 0 || iDate < 0 || iAmount < 0) return null
+  const iTime = col(head, 'datetime')
+  const iType = col(head, 'type'), iName = col(head, 'name'), iFee = col(head, 'fee'), iTax = col(head, 'tax')
+  const iCur = col(head, 'currency'), iDesc = col(head, 'description'), iCp = col(head, 'counterpartyname')
+  const iIban = col(head, 'counterpartyiban'), iRef = col(head, 'paymentreference')
+  // plain decimal point numbers ("-122.55", "-6.400000"), no thousands separators
+  const num = (s: string): number | null => { if (s === '') return null; const v = Number(s); return Number.isFinite(v) ? Math.round(v * 100) : null }
+  const accId = `${TR_PREFIX}EUR`
+  const accounts = new Map<string, Account>()
+  const ids = new Ids()
+  const txs: Tx[] = []
+  let skipped = 0
+  rows.slice(1).forEach((r) => {
+    const cur = at(r, iCur) || 'EUR'
+    const date = Text.date(at(r, iDate))
+    const am = num(at(r, iAmount)), fee = num(at(r, iFee)), tax = num(at(r, iTax))
+    // other currencies, unreadable rows and rows without money (splits, deliveries) are left out
+    if (cur !== 'EUR' || !date || (am === null && fee === null && tax === null)) { skipped++; return }
+    const amount = (am ?? 0) + (fee ?? 0) + (tax ?? 0)
+    if (amount === 0) { skipped++; return }
+    if (!accounts.has(accId)) accounts.set(accId, account({ id: accId, name: 'Trade Republic (EUR)', currency: 'EUR', bank: 'Trade Republic' }))
+    const desc = at(r, iDesc).replace(/\s+/g, ' ')
+    const cp = at(r, iCp) || at(r, iName) || desc
+    const t = /T(\d{2}):(\d{2}):(\d{2})/.exec(at(r, iTime))
+    txs.push(tx({
+      id: ids.next(accId, date, amount, at(r, iTxId) || desc), account: accId, date, amount, currency: 'EUR', counterparty: cp,
+      iban: at(r, iIban).replace(/ /g, '').toUpperCase(), purpose: at(r, iRef).replace(/\s+/g, ' ') || desc, bookingText: at(r, iType),
+      sortKey: daysBetween('1970-01-01', date) * 100000 + (t ? +t[1] * 3600 + +t[2] * 60 + +t[3] : 0),
+    }))
+  })
+  return { format: 'Trade Republic CSV', accounts: [...accounts.values()], txs, skipped }
+}
+
 // ---- CAMT (ISO 20022)
 const els = (n: Element): Element[] => Array.from(n.children)
 const ln = (e: Element) => e.localName || e.nodeName.split(':').pop()!
@@ -233,7 +273,7 @@ function camt(xml: string): ImportResult {
   return { format: 'CAMT XML', accounts: [...accounts.values()], txs, skipped }
 }
 
-/** Reads bank exports: Volksbank CSV, Revolut CSV, CAMT XML, also inside a ZIP. */
+/** Reads bank exports: Volksbank CSV, Revolut CSV, Trade Republic CSV, CAMT XML, also inside a ZIP. */
 export function readImport(bytes: Uint8Array, name: string): ImportResult {
   if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b) return readZip(bytes)
   if (bytes.length >= 4 && new TextDecoder('latin1').decode(bytes.subarray(0, 4)) === '%PDF')
@@ -244,10 +284,10 @@ export function readImport(bytes: Uint8Array, name: string): ImportResult {
   if (head.startsWith(':20:') || head.includes('\n:60F:')) throw new ImportError(`${name} looks like MT940. Please export CSV or CAMT instead.`)
   for (const d of [';', ',', '\t']) {
     const rows = Text.parseCsv(text, d)
-    const r = revolutCsv(rows) ?? germanCsv(rows)
+    const r = tradeRepublicCsv(rows) ?? revolutCsv(rows) ?? germanCsv(rows)
     if (r) return r
   }
-  throw new ImportError(`${name}: unknown format. Supported: Volksbank CSV, Revolut CSV, CAMT XML.`)
+  throw new ImportError(`${name}: unknown format. Supported: Volksbank CSV, Revolut CSV, Trade Republic CSV, CAMT XML.`)
 }
 
 function readZip(bytes: Uint8Array): ImportResult {
