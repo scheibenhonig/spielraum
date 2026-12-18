@@ -49,12 +49,13 @@ export const Cycles = {
   },
 }
 
-/** One bank the data comes from (all Revolut accounts are one source, a Volksbank's accounts another). */
+/** One bank the data comes from (all Revolut accounts are one source, a Volksbank's accounts another, Trade Republic a third). */
 export interface Source { id: string; name: string; accounts: Account[]; asOf: D | null }
 
 export const Sources = {
   id(a: Account): string {
     if (a.id.startsWith('revolut:')) return 'revolut'
+    if (a.id.startsWith('traderepublic:')) return 'traderepublic'
     if (a.iban.length >= 12 && a.iban.startsWith('DE')) return 'blz:' + a.iban.slice(4, 12)
     return a.id
   },
