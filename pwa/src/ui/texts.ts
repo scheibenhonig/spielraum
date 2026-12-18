@@ -44,6 +44,14 @@ In the Revolut app:
 4. Save the file and import it with ⤓.
 Each currency / pocket becomes its own account; only EUR accounts are counted.
 
+TRADE REPUBLIC
+In the Trade Republic app:
+1. Tap the profile icon at the top → Kontoauszüge (statements).
+2. Transaktionsexport (transaction export), choose the period (e.g. since opening the account).
+3. Tap “Erstellen” (create) and save or share the file.
+4. Import it with ⤓.
+Only euro bookings of the cash account are taken: card payments, transfers, interest, dividends and buys/sells (as savings & investing). The file has no balance; set it by hand if you like.
+
 OTHER BANKS
 Most German banks can export CAMT.053 (XML) or a CSV with “Buchungstag” and “Betrag”; both usually work.
 
@@ -95,6 +103,14 @@ In der Revolut-App:
 3. „Excel“ wählen (das ergibt eine CSV-Datei, kein PDF) und den Zeitraum festlegen.
 4. Die Datei speichern und in Spielraum mit ⤓ importieren.
 Jede Währung und jeder Pocket wird ein eigenes Konto; nur EUR-Konten zählen.
+
+TRADE REPUBLIC
+In der Trade-Republic-App:
+1. Oben auf das Profilsymbol tippen → Kontoauszüge.
+2. Transaktionsexport wählen und den Zeitraum festlegen (z. B. seit Kontoeröffnung).
+3. Auf „Erstellen“ tippen und die Datei speichern oder teilen.
+4. Mit ⤓ importieren.
+Übernommen werden nur Euro-Buchungen des Verrechnungskontos: Kartenzahlungen, Überweisungen, Zinsen, Dividenden sowie Käufe und Verkäufe (als Sparen & Anlegen). Die Datei enthält keinen Kontostand; du kannst ihn von Hand eintragen.
 
 ANDERE BANKEN
 Die meisten deutschen Banken können CAMT.053 (XML) oder eine CSV-Datei mit „Buchungstag“ und „Betrag“ exportieren; beides funktioniert in der Regel.
