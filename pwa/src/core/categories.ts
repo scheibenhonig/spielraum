@@ -92,6 +92,14 @@ export const Categories = {
         case 'FEE': return 'fees'
       }
     }
+    if (t.account.startsWith('traderepublic:')) {
+      const ty = t.bookingText.toUpperCase()
+      if (['BUY', 'SELL', 'SAVINGS_PLAN', 'BENEFITS_SAVEBACK'].includes(ty)) return 'savings'
+      if (['DIVIDEND', 'DISTRIBUTION', 'INTEREST_PAYMENT'].includes(ty) && t.amount > 0) return INCOME
+      if (['TAX_OPTIMIZATION', 'EARNINGS', 'PRE_DETERMINED_TAX_BASE'].includes(ty)) return t.amount > 0 ? TAX_REFUND : 'fees'
+      if (ty.endsWith('_FEE')) return 'fees'
+      if (ty.includes('ATM')) return 'cash'
+    }
     const text = Text.fold([t.counterparty, t.purpose, t.bookingText, t.bankCategory].join('  '))
     for (const [id, kws] of compiled) {
       if ((id === INCOME || id === REIMBURSEMENT || id === TAX_REFUND) && t.amount <= 0) continue

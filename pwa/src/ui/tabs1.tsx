@@ -26,7 +26,7 @@ export function Overview({ s }: { s: State }) {
       <div class="col">
         <Card>
           <div style="font-size:20px;font-weight:600">{T('Welcome to Spielraum')}</div>
-          <p class="sub big" style="margin:12px 0">{T('Import an export of your account transactions (Volksbank CSV, Revolut CSV or CAMT XML). Spielraum finds your recurring payments, you confirm them, and it shows how much you can still spend in this cycle.')}</p>
+          <p class="sub big" style="margin:12px 0">{T('Import an export of your account transactions (Volksbank CSV, Revolut CSV, Trade Republic CSV or CAMT XML). Spielraum finds your recurring payments, you confirm them, and it shows how much you can still spend in this cycle.')}</p>
           <p class="sub big" style="margin:0 0 12px">{T('Tip: export 6–12 months so recurring payments can be recognised.')}</p>
           <div style="display:grid;gap:8px">
             <Btn id="welcome-import" onClick={X.importFiles}>{T('Import bank export')}</Btn>
