@@ -3,7 +3,7 @@ import { type ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type D, daysBetween, minusDays, plusMonths } from '../core/dates'
 import { Categories, Keys, OTHER, notSpending } from '../core/categories'
-import { Carry, CARRY_LABEL, type CarryMode, type BudgetKind, type CycleRow, KIND_LABEL, KIND_SHORT, budgetHistory } from '../core/carry'
+import { Carry, CARRY_LABEL, type CarryMode, type BudgetKind, type CycleRow, KIND_LABEL, KIND_SHORT, budgetHistory, startPot } from '../core/carry'
 import { History } from '../core/cycle'
 import { type Bucket, stateCounted } from '../core/forecast'
 import { CASH, isManual } from '../core/manual'
@@ -299,8 +299,8 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
   const shown = done.slice(-6)
   const bars: Bar[] = [...shown.map((c) => {
     const sp = split(c), r = rows.find((x) => x.start === c.start)
-    return { label: monthShort(c.start), value: sp.variable, current: false, fixed: sp.fixed, limit: r?.avail ?? null, selected: sel === c.start }
-  }), { label: T('now'), value: spent - fixedNow, current: true, fixed: fixedNow, limit: b?.effLimit ?? null, selected: sel === null }]
+    return { label: monthShort(c.start), value: sp.variable, current: false, fixed: sp.fixed, limit: kind === 'BOTH' ? null : r?.avail ?? null, selected: sel === c.start }
+  }), { label: T('now'), value: spent - fixedNow, current: true, fixed: fixedNow, limit: kind === 'BOTH' ? null : b?.effLimit ?? null, selected: sel === null }]
   const selCycle = sel ? done.find((c) => c.start === sel)! : null
   const inBudget = selCycle
     ? s.txs.filter((t) => counted.has(t.account) && t.date >= selCycle.start && t.date <= selCycle.end && s.cat.of(t) === cat)
@@ -331,8 +331,11 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
         <Row label={T('Spent this cycle')} bold value={money(spent) + (b ? T` of ${money(b.effLimit)}` : '')} sub={fixedNow !== 0 ? T`recurring payments ${money(fixedNow)} · other ${money(spent - fixedNow)}` : undefined} />
         {b ? <>
           <Progress value={spent} max={b.effLimit} color={over ? 'var(--red)' : spent * 100 > b.effLimit * 85 ? 'var(--amber)' : 'var(--green)'} />
-          <div class={`sub big ${over ? 'red' : ''}`}>{over ? T`${money(spent - b.effLimit)} over` : T`${money(b.effLimit - spent)} left`}{b.fixedOpen > 0 && T` · ${money(b.fixedOpen)} of it for recurring payments still due`}</div>
-          {potNow !== 0 && <div class="sub big">{kind === 'BOTH' ? T`Budget ${money(b.limit)} + pot ${money(potNow, true)}` : T`Budget ${money(b.limit)} ${money(potNow, true)} carried from before`}</div>}
+          {kind === 'BOTH'
+            ? <><div class={`sub big ${over ? 'red' : ''}`}>{T`In the pot now: ${money(b.effLimit - spent, true)}`}{b.fixedOpen > 0 && T` · ${money(b.fixedOpen)} of it for recurring payments still due`}</div>
+              <div class="sub big">{T`before this cycle ${money(potNow, true)} · this cycle +${money(b.limit)} paid in, ${money(spent)} spent`}</div></>
+            : <><div class={`sub big ${over ? 'red' : ''}`}>{over ? T`${money(spent - b.effLimit)} over` : T`${money(b.effLimit - spent)} left`}{b.fixedOpen > 0 && T` · ${money(b.fixedOpen)} of it for recurring payments still due`}</div>
+              {potNow !== 0 && <div class="sub big">{T`Budget ${money(b.limit)} ${money(potNow, true)} carried from before`}</div>}</>}
           {recM > b.limit && <div class="sub big red">{T`⚠ The recurring payments of this category (${money(recM)} / month) are more than the budget.`}</div>}
         </> : <div class="sub big">{T('No budget for this category yet.')}</div>}
         {recM > 0 && <Row label={T('Recurring payments')} value={T`${money(recM)} / month`} color="muted" sub={T('confirmed, in this category')} />}
@@ -341,6 +344,16 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
           const i = await choose(T`Kind of ${Categories.name(cat)}`, kinds.map((k) => (k === kind ? '● ' : '○ ') + TR(KIND_LABEL[k])), {
             text: T('Monthly budget: a leftover lapses at the end of the cycle; an overrun can be made up in the next one.\nPot: leftovers stay in the pot and add up, e.g. for holidays or presents; an overrun takes from it, it may go negative and fills up again with the next leftovers.\n\nApplies to every cycle end not decided yet (also the cycle that just ended). Exceptions per cycle: tap a row under “History”.') })
           if (i === undefined) return
+          if (kinds[i] === 'BOTH' && kind !== 'BOTH' && done.length > 0) {
+            const settle = (all: boolean) => startPot(cat, b.limit, done, Carry.parse(s.settings), (c) => split(c).total, all)
+            const potOf = (w: Record<string, string>) => (budgetHistory(cat, b.limit, done, Carry.parse({ ...s.settings, ...w }), (c) => split(c).total).at(-1)?.pot ?? 0) + b.limit - spent
+            const all = settle(true), now = settle(false)
+            const k = await choose(T('Start the pot'), [T`With all earlier cycles (${done.length}) — in the pot now ${money(potOf(all), true)}`, T`From this cycle — in the pot now ${money(potOf(now), true)}`],
+              { text: T('With all earlier cycles, every leftover and overrun since then goes into the pot, as if it had always been one. From this cycle, the pot starts empty with this cycle’s budget.') })
+            if (k === undefined) return
+            await write(async () => { await A.store.setSetting(Carry.PER_CATEGORY + cat, 'BOTH'); for (const [key, v] of Object.entries(k === 0 ? all : now)) await A.store.setSetting(key, v) })
+            return
+          }
           await write(() => A.store.setSetting(Carry.PER_CATEGORY + cat, kinds[i]))
         }} />}
         <Row label={T('Average per month')} value={s.avg[cat] !== undefined ? money(s.avg[cat]) : '–'} color="muted" sub={T('last 3 complete months, recurring payments included')} />
@@ -351,9 +364,9 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
       {bars.length >= 2 && <><Section>{T('Previous cycles')}</Section><Card><BarChart bars={bars} limit={b?.limit} onPick={(i) => pick(i < shown.length ? shown[i].start : null)} />
         <div class="sub">{T`${bars.some((x) => (x.fixed ?? 0) !== 0) ? T('Grey: recurring payments · colour: other spending. ') : ''}${b ? T('Line: the budget of that cycle; red: above it. ') : T('No budget set. ')}Tap a bar to see its bookings.`}</div></Card></>}
       {b && kind === 'BOTH' && rows.length > 0 && <><Section>{T('Pot')}</Section><Card>
-        <PotChart bars={[...rows.slice(-6).map((r) => ({ label: monthShort(r.start), value: r.pot, selected: sel === r.start })), { label: T('now'), value: potNow, current: true, selected: sel === null }]}
+        <PotChart bars={[...rows.slice(-6).map((r) => ({ label: monthShort(r.start), value: r.pot, selected: sel === r.start })), { label: T('now'), value: b.effLimit - spent, current: true, selected: sel === null }]}
           onPick={(i) => { const last = rows.slice(-6); pick(i < last.length ? last[i].start : null) }} />
-        <div class="sub">{T('In the pot after each cycle. Below zero: taken in advance; the next leftovers fill it up again.')}</div></Card></>}
+        <div class="sub">{T`In the pot after each cycle; “now” with this cycle (+${money(b.limit)} paid in, minus what is spent). Below zero: taken in advance; the next leftovers fill it up again.`}</div></Card></>}
       {selRow && <Card><Row label={T`${selName}: spent ${money(selRow.spent)} of ${money(selRow.avail)}`} bold value={selRow.result < 0 ? T`${money(-selRow.result)} over` : T`${money(selRow.result)} left`} color={selRow.result < 0 ? 'red' : 'green'}
         sub={status(selRow) + (kind !== 'BOTH' && Math.abs(selRow.result) >= 100 ? T(' · tap to change') : '')} onClick={() => exception(selRow)} />
         <Chip onClick={() => pick(null)}>{T('Back to this cycle')}</Chip></Card>}
