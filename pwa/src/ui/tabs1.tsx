@@ -135,7 +135,7 @@ export function TodoStrip({ s }: { s: State }) {
   if (nf > 0) chips.push([T`? ${nf} not found`, () => { A.recDue = 2; goTab(1) }])
   const others = s.txs.filter((t) => s.cat.of(t) === OTHER).length
   if (others > 0) chips.push([T`🏷 ${others} in Other`, () => open({ t: 'review' })])
-  for (const a of wealthSummary(s.accounts, s.data.assets, fc.today).stale) chips.push([T`📈 Update ${a.name}`, () => X.updateAsset(a)])
+  for (const a of X.staleAssets(s)) chips.push([T`📈 Update ${a.name}`, () => X.updateAsset(a)])
   if (s.carryPending.length) chips.push([T`◔ Budgets of ${monthName(s.carryPending[0].start, plusMonths)}: decide`, () => open({ t: 'carryReview' })])
   const rd = fc.plans.filter((p) => isRefund(p.plan) && psOpen(p) && p.plan.date < fc.today).length
   if (rd > 0) chips.push([T`↺ ${rd} refund${rd === 1 ? '' : 's'} overdue`, () => X.showPlans(1)])
@@ -143,7 +143,7 @@ export function TodoStrip({ s }: { s: State }) {
   if (modeOf(s.settings) === 'SALARY' && fc.cycle.mode !== 'SALARY') chips.push([T('💶 Main income?'), X.cycleDialog])
   const lb = s.settings[K.LAST_BACKUP] ?? s.settings[K.LAST_AUTO_BACKUP]
   const prof = X.activeProfile()
-  if (!prof.demo && (!lb || lb < minusDays(fc.today, 7))) chips.push([T('🔒 Back up'), X.backupDialog])
+  if (!prof.demo && X.backupDue(s, lb)) chips.push([T('🔒 Back up'), X.backupDialog])
   const rr = X.reserveTodo(s)
   if (rr) chips.push(rr)
   if (folderChip) chips.push(folderChip)

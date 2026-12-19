@@ -1000,6 +1000,18 @@ export const DE: Record<string, string> = {
   "🔒 Allow the backup folder": "🔒 Backup-Ordner erlauben",
   "🔒 Back up": "🔒 Backup erstellen",
   "🧪 Demo data of {0}": "🧪 Demodaten vom {0}",
+  "Please enter whole days (0–999).": "Bitte ganze Tage eingeben (0–999).",
+  "⤓ {0}: bank data older than … days": "⤓ {0}: Bankdaten älter als … Tage",
+  "📈 {0}: value older than … days": "📈 {0}: Wert älter als … Tage",
+  "🔒 Backup older than … days": "🔒 Backup älter als … Tage",
+  "Reminders": "Erinnerungen",
+  "When something is older than this, a reminder shows at the top of the overview. 0 = no reminder.": "Ist etwas älter, erscheint oben in der Übersicht eine Erinnerung. 0 = keine Erinnerung.",
+  "Reminder: {0}": "Erinnerung: {0}",
+  "Remind me when the value is older than … days": "Erinnern, wenn der Wert älter ist als … Tage",
+  "A reminder shows at the top of the overview. 0 = no reminder.": "Die Erinnerung erscheint oben in der Übersicht. 0 = keine Erinnerung.",
+  "Reminder: off…": "Erinnerung: aus…",
+  "Reminder: after {0} days…": "Erinnerung: nach {0} Tagen…",
+  "Reminders…": "Erinnerungen…",
 }
 
 /** texts made by the core with values in them */
