@@ -32,6 +32,11 @@ about 0.7 MB. **No internet permission**: all data stays on the phone (SQLite in
   (once per device; all notes under ⋮ → What's new). One file per note in `pwa/src/news/`.
 - **New accounts**: when an import brings an unknown euro account, Spielraum asks whether it
   is an everyday account (counts) or for saving / investing (doesn't count), with an explanation.
+- **Budget page** (web app): tap a bar of an earlier cycle to see and add its bookings; "History" lists every
+  finished cycle with its result and what was carried (tap for an exception); "All bookings of this category".
+  Each budget has a **kind**: monthly budget (overruns made up in the next cycle, or nothing carried) or **pot**
+  (leftovers add up, may go negative). Stored as the existing carry settings (`carrycat:<cat>` OVERRUNS / OFF /
+  BOTH, entries `carry:<cat>:<start>` with one cycle), so backups stay compatible. *Android: still 1.10 behaviour.*
 - **Cycle** (⋮ → Cycle): salary to salary (default; main income = the largest confirmed monthly
   income ≥ 1 000 €, or the one you choose), calendar month, or a fixed start day.
 - **Spielraum** = what you can still spend in the cycle and end it no poorer than you started:

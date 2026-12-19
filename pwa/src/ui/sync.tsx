@@ -5,7 +5,7 @@ import { type Data, Profiles, profileDb } from '../data/store'
 import { readZip, WrongPassword } from '../core/securezip'
 import { type Local, type Outcome, type SyncConfig, SyncError, dataHash, emptyConfig, fetchHttp, keepLocal, keepRemote, syncOnce } from '../data/sync'
 import { A, notify, reload, afterReload } from './ctx'
-import { Dialog, form, message, showDialog, toast } from './kit'
+import { Dialog, form, message, onDialogOpen, showDialog, toast } from './kit'
 import { activeProfile, askNewPassword, makeBackup } from './actions'
 
 // ---------------------------------------------------------------- settings of this device (per profile)
@@ -96,9 +96,20 @@ function schedule() {
   timer = window.setTimeout(() => { syncNow() }, 4000)
 }
 
-/** start: sync now, after changes, when the app comes back, and before it goes to the background */
+/** a quick look at the server, at most every 30 s (dialogs open often) */
+let lastLook = 0
+function look() {
+  if (busy || !active() || document.hidden || Date.now() - lastLook < 30_000) return
+  lastLook = Date.now()
+  syncNow()
+}
+
+/** start: sync now, after changes, when the app comes back, before it goes to the background, every 2 minutes
+ * while it is in the foreground, and when a dialog opens (so another device's change is here before an edit) */
 export function startSync() {
   afterReload.push(schedule)
+  onDialogOpen.push(look)
+  window.setInterval(() => { if (!document.hidden) { lastLook = 0; look() } }, 120_000)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (timer) syncNow() } else syncNow()
   })

@@ -3,7 +3,7 @@ import { type VNode } from 'preact'
 import { useState } from 'preact/hooks'
 import { type D, daysBetween, minusDays, plusMonths, withDayOfMonth } from '../core/dates'
 import { Categories, type Category, Keys, OTHER, Patterns, type PatternRule, Treatment, patternMatches, notSpending } from '../core/categories'
-import { Carry, CARRY_LABEL, type CarryMode } from '../core/carry'
+import { Carry, CARRY_LABEL, type CarryMode, type BudgetKind, KIND_LABEL } from '../core/carry'
 import { CYCLE_LABEL, Cycles, type Source } from '../core/cycle'
 import { type Bucket, BUCKET_LABEL, type Due } from '../core/forecast'
 import { readImport } from '../core/importers'
@@ -24,7 +24,7 @@ import { type Profile, Profiles, MAIN, profileDb, Store } from '../data/store'
 import { seedDemo } from '../data/seed'
 import * as AB from '../data/autobackup'
 import { A, appToday, notify, open, openStore, reload, resetFilters, write, back, goTab, replacePage } from './ctx'
-import { Btn, Card, Chip, Chips, Dialog, Divider, Row, Section, amountClass, askText, choose, confirmDialog, form, hideToast, message, showDialog, toast, type Field } from './kit'
+import { needs, Btn, Card, Chip, Chips, Dialog, Divider, Row, Section, amountClass, askText, choose, confirmDialog, form, hideToast, message, showDialog, toast, type Field } from './kit'
 import { accountLabel, date, day, eurosInput, money, monthName, num, profileLabel } from './format'
 import { explain, help } from './texts'
 import { DEFAULT_DAYS, RemindKey, isDue, remindDays } from '../core/reminders'
@@ -277,7 +277,7 @@ export async function cycleDialog() {
 
 export async function askAmount(title: string, initial: number | null, extra?: string, neutral?: string): Promise<number | 'neutral' | undefined> {
   const r = await form(title, [{ key: 'a', label: T('Amount (€)'), type: 'number', value: initial !== null ? eurosInput(initial) : '', placeholder: '0,00' }], {
-    text: extra, neutral, validate: (v) => (Text.cents(v.a as string) === null ? T('Please enter an amount like 12,50.') : null) })
+    text: extra, neutral, validate: (v) => needs(v, { a: 'amount' }) })
   if (!r) return undefined
   if ('neutral' in r) return 'neutral'
   return Text.cents(r.a as string)!
@@ -342,7 +342,7 @@ export async function recurringForm(s: State) {
     { key: 'first', label: T('First date'), type: 'date', value: first },
     { key: 'cat', label: T('Category'), type: 'select', value: OTHER, options: Categories.all.map((c) => [c.id, Categories.name(c.id)]) },
     { key: 'acc', label: T('Account'), type: 'select', value: defAcc, options: [...accounts.filter((a) => a.id !== CASH).map((a) => [a.id, accountLabel(a)] as [string, string]), [CASH, T('Cash')]] },
-  ], { ok: T('Save'), validate: (v) => ((v.name as string).trim() === '' || !Text.cents(v.amount as string) ? T('Please enter a name and an amount.') : null) })
+  ], { ok: T('Save'), validate: (v) => needs(v, { name: 'text', amount: 'amount' }) })
   if (!r || !('name' in r)) return
   const a = abs(Text.cents(r.amount as string)!)
   const item = withoutBooking((r.name as string).trim(), r.hint as string, r.kind === 'in' ? a : -a, r.per as PeriodName, (r.first as string) || first, r.cat as string, r.acc as string)
@@ -396,7 +396,7 @@ export async function pickCategory(title: string, withAuto: boolean): Promise<st
 
 export async function newCategory(): Promise<string | null> {
   const r = await form(T('New category'), [{ key: 'name', label: T('Name, e.g. Hobby') }, { key: 'icon', label: T('Symbol or emoji (optional)') }], { ok: T('Create'),
-    validate: (v) => ((v.name as string).trim() === '' ? T('Please enter a name.') : null) })
+    validate: (v) => needs(v, { name: 'text' }) })
   if (!r || !('name' in r)) return null
   const n = (r.name as string).trim(), ic = (Array.from(r.icon as string).slice(0, 4).join('') || '🏷')
   const id = Categories.newId(n)
@@ -516,14 +516,12 @@ export async function textRulesDialog() {
 
 // ---------------------------------------------------------------- budgets
 export async function carrySettings(s: State) {
-  const modes: CarryMode[] = ['OFF', 'OVERRUNS', 'BOTH']
+  const kinds: BudgetKind[] = ['OVERRUNS', 'OFF', 'BOTH']
   const cur = Carry.mode(s.settings)
-  const i = await choose(T('Carry-over of budgets'), modes.map((m) => (m === cur ? '● ' : '○ ') + TR(CARRY_LABEL[m])), { neutral: T('Help') })
-  if (i === -1) return message(T('Carry-over'), T('At the end of a cycle, a budget\'s overrun (or leftover) can be carried into the next cycles: an overrun makes the budget smaller and is made up in the Spielraum (line “Budget overruns”), so you end the cycle that much better off; a leftover makes the budget bigger and comes from the earlier cycle (line “Budget leftover”), so it does not cut into the new Spielraum.\n\nOn: applied automatically when a new cycle starts (Undo on the budget\'s page). Off: Spielraum asks you per budget. Each budget can have its own setting (its page → Carry-over).'))
+  const i = await choose(T('Budgets without their own kind'), kinds.map((m) => (m === cur ? '● ' : '○ ') + TR(KIND_LABEL[m])), {
+    text: T('Each budget can have its own kind: open it and tap “Kind”. This is for all budgets that have none.') })
   if (i === undefined) return
-  if (modes[i] === 'OFF') return write(() => A.store.setSetting(Carry.MODE, 'OFF'))
-  const k = await choose(T('Spread over'), [T('The next cycle'), T('The next 2 cycles'), T('The next 3 cycles')])
-  if (k !== undefined) await write(async () => { await A.store.setSetting(Carry.MODE, modes[i]); await A.store.setSetting(Carry.SPREAD, String(k + 1)) })
+  await write(async () => { await A.store.setSetting(Carry.MODE, kinds[i]); await A.store.setSetting(Carry.SPREAD, null) })
 }
 
 export async function takeOverBudgets(s: State) {
@@ -616,7 +614,7 @@ export async function planForm(existing: Planned | null) {
     { key: 'aside', label: T('Put the money aside when it arrives (gift, bonus …) — income only, see Set aside'), type: 'checkbox', value: existing?.setAside ?? false },
     { key: 'hint', label: T('Shop / name in the booking (optional, for matching)'), value: existing?.hint ?? '' },
   ], { ok: T('Save'), text: T('It counts in the Spielraum of the cycle it is due in, until a booking with a similar amount around the date is found. Saving up spreads it over the time until the date instead; the purchase is then paid from the savings. Money set aside on arrival never raises the Spielraum.'),
-    validate: (v) => ((v.name as string).trim() === '' || !Text.cents(v.amount as string) ? T('Please enter a name and an amount.') : null) })
+    validate: (v) => needs(v, { name: 'text', amount: 'amount' }) })
   if (!r || !('name' in r)) return
   const a = abs(Text.cents(r.amount as string)!)
   const income = r.kind === 'in'
@@ -693,7 +691,7 @@ export async function assetForm(existing: Asset | null) {
     { key: 'value', label: T('Current value (€), e.g. 8400'), type: 'number', value: existing ? eurosInput(existing.value) : '' },
     { key: 'kind', label: T('Available …'), type: 'select', value: existing?.kind ?? 'SECURITIES', options: kinds.map((k) => [k, T`${TR(ASSET_LABEL[k])} — ${TR(ASSET_HINT[k])}`]) },
     { key: 'note', label: T('Note (optional), e.g. Tagesgeld 2.5 %'), value: existing?.note ?? '' },
-  ], { ok: T('Save'), validate: (v) => ((v.name as string).trim() === '' || Text.cents(v.value as string) === null ? T('Please enter a name and a value.') : null) })
+  ], { ok: T('Save'), validate: (v) => needs(v, { name: 'text', value: 'amount' }) })
   if (!r || !('name' in r)) return
   const v = Text.cents(r.value as string)!
   const changed = !existing || existing.value !== v

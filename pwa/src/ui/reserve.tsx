@@ -9,7 +9,7 @@ import { type Reserve, reserveKey, reserveLeft, reserveValue, released, totalRes
 import { Text } from '../core/text'
 import { type State, K } from '../data/compute'
 import { A, appToday, open, write, back } from './ctx'
-import { Btn, Card, Chip, Divider, Row, Section, amountClass, choose, confirmDialog, form, message, toast, Note } from './kit'
+import { needs, Btn, Card, Chip, Divider, Row, Section, amountClass, choose, confirmDialog, form, message, toast, Note } from './kit'
 import { date, day, eurosInput, money, monthShort } from './format'
 import { ActionRow, PageFrame } from './pages'
 import { askAmount, showTx } from './actions'
@@ -41,7 +41,7 @@ export async function planMoney(s: State, t: Tx) {
     { key: 'note', label: T('Note (optional)'), value: existing?.note ?? '' },
   ], { ok: existing ? T('Save') : T('Put aside'), neutral: existing ? T('Count it again') : T('Count as income'),
     text: T`${Keys.display(t)} · ${money(t.amount, true)} on ${date(t.date)}\n\nMoney put aside stays in your balance, but not in the Spielraum — as if it were not there. Release parts of it later, whenever you want to use them.`,
-    validate: (v) => { const c = Text.cents(v.amount as string); return c === null || c <= 0 ? T('Please enter an amount.') : c > t.amount ? T`At most ${money(t.amount)}.` : null } })
+    validate: (v) => { const c = Text.cents(v.amount as string); return c === null || c <= 0 ? { amount: T('Please enter an amount.') } : c > t.amount ? { amount: T`At most ${money(t.amount)}.` } : null } })
   if (!r) return
   if ('neutral' in r) {
     if (existing) await write(() => A.store.setSetting(reserveKey(existing.id), null))
@@ -146,7 +146,7 @@ async function planExpectedGift(s: State) {
     { key: 'name', label: T('What, e.g. Gift from Oma') }, { key: 'amount', label: T('Amount (€)'), type: 'number' },
     { key: 'date', label: T('Expected by'), type: 'date', value: plusMonths(s.today, 1) }], {
     ok: T('Save'), text: T('It shows up as expected money and in the liquidity forecast, but never raises the Spielraum. When a matching booking arrives it is put aside automatically.'),
-    validate: (v) => ((v.name as string).trim() === '' || !Text.cents(v.amount as string) ? T('Please enter a name and an amount.') : null) })
+    validate: (v) => needs(v, { name: 'text', amount: 'amount' }) })
   if (!r || !('name' in r)) return
   const { planned } = await import('../core/planned')
   const d = (r.date as string) || plusMonths(s.today, 1)
@@ -268,7 +268,7 @@ async function planRepayment(s: State, deficit: number) {
     { key: 'from', label: T('Start with'), type: 'select', value: 'next', options: [['this', T`this cycle (${day(s.fc.start)})`], ['next', T`the next cycle (${day(plusDays1(s.fc.end))})`]] },
     { key: 'name', label: T('Name'), value: T`Deficit ${s.today.slice(0, 4)}` },
   ], { ok: T('Start'), text: T('Each cycle a share is subtracted from the Spielraum (line “Deficit repayment”) — like carrying an overrun over several cycles. Nothing is booked: you just plan to spend less.'),
-    validate: (v) => { const c = Text.cents(v.amount as string); const n = parseInt(v.cycles as string, 10); return c === null || c <= 0 ? T('Please enter an amount.') : !(n >= 1 && n <= 24) ? T('Cycles: 1 to 24.') : null } })
+    validate: (v): Record<string, string> | null => { const c = Text.cents(v.amount as string); const n = parseInt(v.cycles as string, 10); return c === null || c <= 0 ? { amount: T('Please enter an amount.') } : !(n >= 1 && n <= 24) ? { cycles: T('Cycles: 1 to 24.') } : null } })
   if (!r || !('amount' in r)) return
   const p: DeficitPlan = { id: `d${Date.now().toString(36)}`, name: (r.name as string).trim() || T('Deficit'), amount: abs(Text.cents(r.amount as string)!), from: r.from === 'this' ? s.fc.start : plusDays1(s.fc.end), cycles: parseInt(r.cycles as string, 10) }
   await write(() => A.store.setSetting(`deficit:${p.id}`, deficitValue(p)))

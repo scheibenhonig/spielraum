@@ -40,6 +40,7 @@ object De {
         Regex("""^(.+) is a PDF\. PDF statements cannot be read; please export CSV \(or CAMT\) instead\.$""") to "\$1 ist ein PDF. PDF-Kontoauszüge kann Spielraum nicht lesen – exportiere stattdessen eine CSV-Datei (oder CAMT).",
         Regex("""^(.+) looks like MT940\. Please export CSV or CAMT instead\.$""") to "\$1 sieht nach MT940 aus. Bitte exportiere stattdessen CSV oder CAMT.",
         Regex("""^(.+): unknown format\. Supported: Volksbank CSV, Revolut CSV, Trade Republic CSV, CAMT XML\.$""") to "\$1: unbekanntes Format. Unterstützt werden Volksbank-CSV, Revolut-CSV, Trade-Republic-CSV und CAMT-XML.",
+        Regex("""^Upload: the server does not let Spielraum write \((\d+)\)\. Check on the server that the folder is writable \(owner and rights\) and has space\.$""") to "Hochladen: Der Server lässt Spielraum nicht schreiben (\$1). Prüfe auf dem Server, ob der Ordner beschreibbar ist (Besitzer und Rechte) und genug Platz hat.",
         Regex("""^(Upload|Download): access denied \((\d+)\)\. Check user name and password\.$""") to "\$1: Zugriff verweigert (\$2). Benutzername und Passwort prüfen.",
         Regex("""^(Upload|Download): folder not found \(404\)\. Check the address\.$""") to "\$1: Ordner nicht gefunden (404). Adresse prüfen.",
         Regex("""^(Upload|Download): the server answered (\d+)\.$""") to "\$1: Der Server hat mit \$2 geantwortet.",

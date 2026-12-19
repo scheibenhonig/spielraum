@@ -2,6 +2,7 @@ import { t as T, tr as TR } from '../i18n'
 import { type ComponentChildren, type JSX, type VNode } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type D, daysBetween, epoch } from '../core/dates'
+import { Text } from '../core/text'
 import { date as fmtDate, moneyShort, money } from './format'
 
 // ---- small building blocks
@@ -50,7 +51,11 @@ const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 
 /** Opens a dialog whose content is [render]; resolves with what it passes to `close`. */
+/** called when a dialog opens (the sync uses it to fetch other devices' changes before an edit is saved) */
+export const onDialogOpen: (() => void)[] = []
+
 export function showDialog<T = void>(render: (close: (v?: T) => void) => VNode): Promise<T | undefined> {
+  onDialogOpen.forEach((f) => f())
   return new Promise((resolve) => {
     const d: Dlg = { id: nextId++, render, resolve }
     dialogs = [...dialogs, d]
@@ -88,22 +93,45 @@ export const choose = (title: string, labels: string[], opts: { text?: string; n
       <div class="items" style="margin:0 -20px">{labels.map((l, i) => <button key={i} onClick={() => close(i)}>{l}</button>)}</div>
     </Dialog>)
 
-export interface Field { key: string; label?: string; type?: 'text' | 'number' | 'date' | 'password' | 'select' | 'checkbox' | 'area'; value?: string | boolean; options?: [string, string][]; placeholder?: string; hint?: string; autofocus?: boolean }
+export interface Field { required?: boolean; key: string; label?: string; type?: 'text' | 'number' | 'date' | 'password' | 'select' | 'checkbox' | 'area'; value?: string | boolean; options?: [string, string][]; placeholder?: string; hint?: string; autofocus?: boolean }
 
-/** a simple form dialog; resolves with the field values (strings, checkboxes as booleans) */
-export const form = (title: string, fields: Field[], opts: { ok?: string; text?: string; neutral?: string; validate?: (v: Record<string, string | boolean>) => string | null } = {}) =>
+/** a form check: one message for the form, or a message per field key (the field is marked red), or null if fine */
+export type Validate = (v: Record<string, string | boolean>) => string | Record<string, string> | null
+
+/** the usual checks per field: 'text' must not be empty, 'amount' must be an amount like 12,50 */
+export function needs(v: Record<string, string | boolean>, rules: Record<string, 'text' | 'amount'>): Record<string, string> | null {
+  const out: Record<string, string> = {}
+  for (const [k, r] of Object.entries(rules)) {
+    const s = String(v[k] ?? '').trim()
+    if (r === 'text' && s === '') out[k] = T('Please fill in.')
+    if (r === 'amount' && Text.cents(s) === null) out[k] = s === '' ? T('Please enter an amount.') : T('Please enter an amount like 12,50.')
+  }
+  return Object.keys(out).length ? out : null
+}
+
+/** a simple form dialog; resolves with the field values (strings, checkboxes as booleans); stays open while invalid */
+export const form = (title: string, fields: Field[], opts: { ok?: string; text?: string; neutral?: string; validate?: Validate } = {}) =>
   showDialog<Record<string, string | boolean> | { neutral: true }>((close) => <FormBody title={title} fields={fields} opts={opts} close={close} />)
 
-function FormBody(p: { title: string; fields: Field[]; opts: { ok?: string; text?: string; neutral?: string; validate?: (v: Record<string, string | boolean>) => string | null }; close: (v?: any) => void }) {
+function FormBody(p: { title: string; fields: Field[]; opts: { ok?: string; text?: string; neutral?: string; validate?: Validate }; close: (v?: any) => void }) {
   const [vals, setVals] = useState<Record<string, string | boolean>>(() => Object.fromEntries(p.fields.map((f) => [f.key, f.value ?? (f.type === 'checkbox' ? false : '')])))
   const [err, setErr] = useState<string | null>(null)
+  const [bad, setBad] = useState<Record<string, string>>({})
   const first = useRef<HTMLInputElement>(null)
   useEffect(() => { first.current?.focus(); first.current?.select?.() }, [])
-  const set = (k: string, v: string | boolean) => setVals((o) => ({ ...o, [k]: v }))
+  const set = (k: string, v: string | boolean) => { setVals((o) => ({ ...o, [k]: v })); if (bad[k]) setBad((o) => { const n = { ...o }; delete n[k]; return n }) }
   const submit = (e?: Event) => {
     e?.preventDefault()
-    const m = p.opts.validate?.(vals) ?? null
-    if (m) { setErr(m); return }
+    const missing: Record<string, string> = {}
+    for (const f of p.fields) if (f.required && String(vals[f.key] ?? '').trim() === '') missing[f.key] = T('Please fill in.')
+    const m = Object.keys(missing).length ? missing : p.opts.validate?.(vals) ?? null
+    if (m && typeof m === 'object') {
+      setBad(m); setErr(null)
+      const k = Object.keys(m)[0]
+      ;(document.querySelector(`.dialog [data-k="${k}"]`) as HTMLElement | null)?.focus()
+      return
+    }
+    if (m) { setErr(m); setBad({}); return }
     p.close(vals)
   }
   return (
@@ -112,8 +140,8 @@ function FormBody(p: { title: string; fields: Field[]; opts: { ok?: string; text
       <div class="body plain">
         {p.opts.text && <div class="sub big" style="white-space:pre-wrap;margin-bottom:6px">{p.opts.text}</div>}
         {p.fields.map((f, i) => (
-          <div key={f.key}>
-            {f.type !== 'checkbox' && f.label && <label class="f">{f.label}</label>}
+          <div key={f.key} class={bad[f.key] ? 'f-bad' : undefined}>
+            {f.type !== 'checkbox' && f.label && <label class="f">{f.label}{f.required ? ' *' : ''}</label>}
             {f.type === 'select' ? (
               <select value={vals[f.key] as string} onChange={(e) => set(f.key, (e.target as HTMLSelectElement).value)} data-k={f.key}>
                 {f.options!.map(([v, l]) => <option value={v}>{l}</option>)}
@@ -126,6 +154,7 @@ function FormBody(p: { title: string; fields: Field[]; opts: { ok?: string; text
               <input {...({ type: f.type === 'number' ? 'text' : f.type ?? 'text' } as any)} ref={i === 0 || f.autofocus ? first : undefined} inputMode={f.type === 'number' ? 'decimal' : undefined}
                 value={vals[f.key] as string} placeholder={f.placeholder} data-k={f.key} onInput={(e) => set(f.key, (e.target as HTMLInputElement).value)} autocomplete="off" />
             )}
+            {bad[f.key] && <div class="f-err" role="alert">{bad[f.key]}</div>}
             {f.hint && <div class="sub">{f.hint}</div>}
           </div>
         ))}
@@ -264,29 +293,72 @@ export function LineChart(p: { points: [D, number][]; color?: string; dots?: boo
   )
 }
 
-export interface Bar { label: string; value: number; current: boolean; fixed?: number }
-export function BarChart(p: { bars: Bar[]; limit?: number | null }) {
-  const W = 640, H = 150, top = 16, bottom = H - 18
+export interface Bar {
+  label: string; value: number; current: boolean; fixed?: number
+  /** the budget of this cycle (base + carried); the part above it is red */
+  limit?: number | null
+  /** chosen (the list below shows this cycle) */
+  selected?: boolean
+}
+/** spending per cycle: grey = recurring, green = other, red = above that cycle's budget (tick); tap a bar to choose it */
+export function BarChart(p: { bars: Bar[]; limit?: number | null; onPick?: (i: number) => void }) {
+  const W = 640, H = 160, top = 18, bottom = H - 20
   const bars = p.bars
   if (!bars.length) return null
   const total = (b: Bar) => (b.fixed ?? 0) + b.value
-  const max = Math.max(...bars.map(total), p.limit ?? 0, 1) * 1.1
+  const max = Math.max(...bars.map((b) => Math.max(total(b), b.limit ?? 0)), p.limit ?? 0, 1) * 1.12
   const slot = W / bars.length
   const y = (v: number) => bottom - ((bottom - top) * Math.max(0, v)) / max
+  const anySel = bars.some((b) => b.selected)
   return (
     <svg class="chart" viewBox={`0 0 ${W} ${H}`}>
+      {p.limit != null && <line x1="0" x2={W} y1={y(p.limit)} y2={y(p.limit)} stroke="var(--sub)" stroke-width="1" stroke-dasharray="4 4" opacity="0.6" />}
       {bars.map((b, i) => {
-        const over = p.limit != null && total(b) > p.limit
         const x0 = slot * i + slot * 0.2, w = slot * 0.6
-        const base = Math.max(0, b.fixed ?? 0)
-        return <g>
-          {base > 0 && <rect x={x0} y={y(base)} width={w} height={bottom - y(base)} rx="3" fill="var(--sub)" opacity={b.current ? 0.35 : 0.6} />}
-          {b.value > 0 && <rect x={x0} y={y(base + b.value)} width={w} height={y(base) - y(base + b.value)} rx="3" fill={over ? 'var(--red)' : 'var(--green)'} opacity={b.current ? 0.55 : 1} />}
-          <text x={x0 + w / 2} y={H - 4} text-anchor="middle" font-size="10.5" fill="var(--sub)">{b.label}</text>
-          <text x={x0 + w / 2} y={y(total(b)) - 3} text-anchor="middle" font-size="10" fill="var(--text)">{moneyShort(total(b))}</text>
+        const base = Math.max(0, b.fixed ?? 0), tot = total(b)
+        const lim = b.limit ?? p.limit ?? null
+        const fade = anySel && !b.selected ? 0.45 : b.current ? 0.7 : 1
+        // the variable part, split at the cycle's budget into green and red
+        const greenTop = lim == null ? base + b.value : Math.max(base, Math.min(base + b.value, lim))
+        return <g style={p.onPick ? 'cursor:pointer' : undefined} onClick={p.onPick ? () => p.onPick!(i) : undefined} class="bar" data-i={i}>
+          <rect x={slot * i} y="0" width={slot} height={H} fill="transparent" />
+          {b.selected && <rect x={slot * i + 2} y="2" width={slot - 4} height={H - 4} rx="8" fill="var(--accent)" opacity="0.08" />}
+          {base > 0 && <rect x={x0} y={y(base)} width={w} height={bottom - y(base)} rx="3" fill="var(--sub)" opacity={0.55 * fade} />}
+          {greenTop > base && <rect x={x0} y={y(greenTop)} width={w} height={y(base) - y(greenTop)} rx="3" fill="var(--green)" opacity={fade} />}
+          {lim != null && tot > lim && <rect x={x0} y={y(tot)} width={w} height={y(Math.max(lim, base)) - y(tot)} rx="3" fill="var(--red)" opacity={fade} />}
+          {b.limit != null && <line x1={x0 - 5} x2={x0 + w + 5} y1={y(b.limit)} y2={y(b.limit)} stroke="var(--text)" stroke-width="2" opacity={fade} />}
+          <text x={x0 + w / 2} y={H - 5} text-anchor="middle" font-size="10.5" fill={b.selected ? 'var(--accent)' : 'var(--sub)'} font-weight={b.selected ? '700' : '400'}>{b.label}</text>
+          <text x={x0 + w / 2} y={Math.min(y(tot), b.limit != null ? y(b.limit) : H) - 5} text-anchor="middle" font-size="10" fill="var(--text)" opacity={fade}>{moneyShort(tot)}</text>
         </g>
       })}
-      {p.limit != null && <line x1="0" x2={W} y1={y(p.limit)} y2={y(p.limit)} stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="6 4" />}
+    </svg>
+  )
+}
+
+export interface PotBar { label: string; value: number; current?: boolean; selected?: boolean }
+/** a pot over the cycles: above zero blue, below zero red (a pot may go negative); tap a bar to choose it */
+export function PotChart(p: { bars: PotBar[]; onPick?: (i: number) => void }) {
+  const W = 640, H = 150, top = 16, bottom = H - 20
+  const bars = p.bars
+  if (!bars.length) return null
+  const hi = Math.max(1, ...bars.map((b) => b.value)), lo = Math.min(0, ...bars.map((b) => b.value))
+  const span = (hi - lo) * 1.25 || 1
+  const y = (v: number) => top + ((hi + (hi - lo) * 0.12 - v) / span) * (bottom - top)
+  const slot = W / bars.length, anySel = bars.some((b) => b.selected)
+  return (
+    <svg class="chart" viewBox={`0 0 ${W} ${H}`}>
+      <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--sub)" stroke-width="1" opacity="0.7" />
+      {bars.map((b, i) => {
+        const x0 = slot * i + slot * 0.2, w = slot * 0.6, fade = anySel && !b.selected ? 0.45 : b.current ? 0.7 : 1
+        const y0 = y(0), y1 = y(b.value)
+        return <g style={p.onPick ? 'cursor:pointer' : undefined} onClick={p.onPick ? () => p.onPick!(i) : undefined} class="pot" data-i={i}>
+          <rect x={slot * i} y="0" width={slot} height={H} fill="transparent" />
+          {b.selected && <rect x={slot * i + 2} y="2" width={slot - 4} height={H - 4} rx="8" fill="var(--accent)" opacity="0.08" />}
+          {b.value !== 0 && <rect x={x0} y={Math.min(y0, y1)} width={w} height={Math.max(1, Math.abs(y1 - y0))} rx="3" fill={b.value > 0 ? 'var(--accent)' : 'var(--red)'} opacity={fade} />}
+          <text x={x0 + w / 2} y={b.value >= 0 ? y1 - 5 : y1 + 13} text-anchor="middle" font-size="10" fill="var(--text)" opacity={fade}>{b.value > 0 ? '+' : ''}{moneyShort(b.value)}</text>
+          <text x={x0 + w / 2} y={H - 5} text-anchor="middle" font-size="10.5" fill={b.selected ? 'var(--accent)' : 'var(--sub)'} font-weight={b.selected ? '700' : '400'}>{b.label}</text>
+        </g>
+      })}
     </svg>
   )
 }

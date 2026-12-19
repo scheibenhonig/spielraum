@@ -152,12 +152,13 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
       if (entries.some((e) => e.category === c && Math.abs(daysBetween(e.from, prev.start)) <= 7)) continue
       const spent = History.split(prev, c, data.txs, recs, counted, cat.of, treat.of, (t) => fc.countedPart.get(t.id) ?? t.amount).total
       const r: CarryResult = { category: c, start: prev.start, end: prev.end, limit: limit + (prevCarry[c] ?? 0), spent }
+      // the budget's kind decides (into the next cycle, no spreading); exceptions are set on the budget page
       const mode = Carry.mode(settings, c)
       if (mode !== 'OFF') {
         const amount = Carry.proposal(mode, r.limit - r.spent)
-        await store.setSetting(Carry.key(c, prev.start), Carry.value(amount ?? 0, amount === null ? 0 : Carry.spread(settings)))
+        await store.setSetting(Carry.key(c, prev.start), Carry.value(amount ?? 0, amount === null ? 0 : 1))
         decided = true
-      } else if (Math.abs(r.limit - r.spent) >= 100) pending.push(r)
+      }
     }
     if (decided) return null
   }

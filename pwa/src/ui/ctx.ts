@@ -8,7 +8,7 @@ import { message } from './kit'
 
 export type Page =
   | { t: 'booking'; id: string } | { t: 'rec'; id: string } | { t: 'liquidity' } | { t: 'review' } | { t: 'plan'; id: string }
-  | { t: 'budget'; cat: string } | { t: 'budgetAdd'; cat: string } | { t: 'recAdd'; id: string } | { t: 'wealth' } | { t: 'pickBooking' }
+  | { t: 'budget'; cat: string } | { t: 'budgetAdd'; cat: string; from?: D; to?: D } | { t: 'recAdd'; id: string } | { t: 'wealth' } | { t: 'pickBooking' }
   | { t: 'linkRec'; txId: string } | { t: 'planMatch'; id: string } | { t: 'carryReview' } | { t: 'reserve' } | { t: 'deficit' } | { t: 'reserveAdd' }
   | { t: 'viz' } | { t: 'help' } | { t: 'helpTopic'; id: import('./helpcenter').HelpId }
 
@@ -43,6 +43,8 @@ export const A = {
   /** recurring payment page: bookings selected (null = not selecting) */
   recSel: null as Set<string> | null,
   pageQuery: '',
+  /** budget page: the chosen cycle per category (its start), none = the running cycle */
+  budgetCycle: {} as Record<string, D | null>,
   loading: true,
   scroll: [0, 0, 0, 0] as number[],
 }
@@ -55,7 +57,7 @@ export function useApp(): typeof A {
   return A
 }
 
-export const open = (p: Page) => { A.pages.push(p); A.pageQuery = ''; A.recSel = null; notify() }
+export const open = (p: Page) => { if (p.t === 'budget') A.budgetCycle[p.cat] = null; A.pages.push(p); A.pageQuery = ''; A.recSel = null; notify() }
 export const back = () => { if (A.pages.length) { A.pages.pop(); A.recSel = null; notify() } else if (A.tab !== 0) { A.tab = 0; notify() } }
 export const goTab = (i: number) => { A.pages = []; A.tab = i; notify() }
 export const replacePage = (p: Page | null) => { A.pages.pop(); if (p) A.pages.push(p); notify() }
