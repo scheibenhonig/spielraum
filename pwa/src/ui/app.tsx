@@ -16,6 +16,7 @@ import { reloadNow, useUpdateReady } from './update'
 import { HelpPage, HelpTopicPage, moreSheet } from './helpcenter'
 import { NavIcon } from './icons'
 import { startSync } from './sync'
+import { initNews } from './whatsnew'
 import { SpielraumViz } from './viz'
 
 const TABS = (): [string, string][] => [['◎', T('Overview')], ['↻', T('Recurring')], ['◔', T('Budgets')], ['≡', T('Transactions')]]
@@ -125,6 +126,7 @@ export async function boot() {
   await openStore()
   try { if (navigator.storage?.persist) await navigator.storage.persist() } catch { /* ignore */ }
   await reload()
+  initNews(!!A.s && (A.s.data.txs.length > 0 || A.s.data.accounts.length > 0), appToday())
   X.autoBackup()
   startSync()
   await handleLinks()

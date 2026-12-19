@@ -26,7 +26,8 @@ import * as AB from '../data/autobackup'
 import { A, appToday, notify, open, openStore, reload, resetFilters, write, back, goTab, replacePage } from './ctx'
 import { Btn, Card, Chip, Chips, Dialog, Divider, Row, Section, amountClass, askText, choose, confirmDialog, form, hideToast, message, showDialog, toast, type Field } from './kit'
 import { accountLabel, date, day, eurosInput, money, monthName, num, profileLabel } from './format'
-import { explain, help, STALE_DAYS } from './texts'
+import { explain, help } from './texts'
+import { DEFAULT_DAYS, RemindKey, isDue, remindDays } from '../core/reminders'
 
 export const activeProfile = (): Profile => Profiles.active()
 const abs = Math.abs
@@ -44,7 +45,10 @@ export function showPlans(v: number) { A.tx = { sort: 0, query: '', cat: null, r
 export function showTreat(v: number) { A.tx = { sort: 0, query: '', cat: null, range: null, rangeLabel: '', dir: 0, treat: v, bucket: null, plans: 0 }; goTab(3) }
 
 export const staleSources = (s: State): Source[] => s.fc.sources.filter((src) =>
-  src.accounts.some((a) => s.fc.accounts.some((c) => c.id === a.id)) && (src.asOf === null || src.asOf < minusDays(s.fc.today, STALE_DAYS)))
+  src.accounts.some((a) => s.fc.accounts.some((c) => c.id === a.id)) && isDue(src.asOf, s.fc.today, remindDays(s.settings, RemindKey.source(src.id), DEFAULT_DAYS.source)))
+export const assetDays = (s: State, a: Asset) => remindDays(s.settings, RemindKey.asset(a.id), DEFAULT_DAYS.asset)
+export const staleAssets = (s: State): Asset[] => s.data.assets.filter((a) => isDue(a.asOf, s.fc.today, assetDays(s, a)))
+export const backupDue = (s: State, last: D | undefined): boolean => isDue(last ?? null, s.fc.today, remindDays(s.settings, RemindKey.backup, DEFAULT_DAYS.backup))
 
 // ---------------------------------------------------------------- files: import, restore, backup
 function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
@@ -62,6 +66,7 @@ function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
 export async function importFiles() { const files = await pickFiles('', true); if (files.length) await importFileList(files) }
 
 export async function importFileList(files: File[]) {
+  const known = new Set((await A.store.load()).accounts.map((a) => a.id))
   const lines: string[] = []
   let total = 0
   const manualDups: string[] = []
@@ -93,9 +98,18 @@ export async function importFileList(files: File[]) {
   let msg = lines.join('\n\n')
   if (total > 0 && sugg > 0) msg += T`\n\n${sugg} possible recurring payment${sugg === 1 ? '' : 's'} to review.`
   const r = await showDialog<string>((close) => <Dialog title={total > 0 ? T('Imported') : T('Import')} buttons={<>{total > 0 && sugg > 0 && <button onClick={() => close('review')}>{T('Review')}</button>}<button id="dlg-ok" onClick={() => close('ok')}>OK</button></>}>{msg}</Dialog>)
+  for (const a of (s?.data.accounts ?? []).filter((x) => !known.has(x.id) && x.currency === 'EUR')) await askAccountUse(a)
   if (r === 'review') goTab(1)
   const st = A.s
   if (total > 0 && st && st.settings[K.BACKUP_PW] && !activeProfile().demo) { /* a reminder chip shows when a backup is due */ }
+}
+
+/** a new account from an import: everyday account (counts) or saving / investing (doesn't count)? */
+export async function askAccountUse(a: Account) {
+  const hint = a.id.startsWith('traderepublic:') ? '\n\n' + T('Trade Republic: if you pay with its card or get your salary there, choose “everyday account”. The portfolio value is not in the export; add it under Wealth & liquidity (＋ Add investment or savings) if you like.') : ''
+  const i = await choose(T`New account: ${accountLabel(a)}`, [T('Everyday account — counts in the Spielraum'), T('Saving or investing — doesn’t count'), T('Decide later')], {
+    text: T('How do you use this account?\n\n• Everyday account (current account, card account): its income and spending decide what you can still spend.\n• Saving or investing (call money, broker, pockets): not part of the Spielraum. Money you move there leaves the Spielraum as saved; its balance shows under Wealth & liquidity.\n\nYou can change this any time under ⋮ → Accounts & balances.') + hint })
+  if (i === 0 || i === 1) await write(() => A.store.saveAccount({ ...a, include: i === 0 }))
 }
 
 const stamp = () => { const n = new Date(); const p = (x: number) => String(x).padStart(2, '0'); return `${n.getFullYear()}${p(n.getMonth() + 1)}${p(n.getDate())}-${p(n.getHours())}${p(n.getMinutes())}` }
@@ -631,11 +645,46 @@ export async function updateAsset(a: Asset) {
   const v = await askAmount(T`${a.name} today`, a.value, T('Current value, e.g. from the broker\'s app.'))
   if (typeof v === 'number') await write(() => A.store.saveAsset({ ...a, value: v, asOf: appToday() }))
 }
+// ---------------------------------------------------------------- reminders
+/** the number field of a reminder: its current days ("0" = off) */
+const daysValue = (s: State, key: string, def: number) => String(remindDays(s.settings, key, def) ?? 0)
+const daysValid = (v: Record<string, string | boolean>) =>
+  Object.values(v).some((x) => typeof x === 'string' && !/^\s*\d{1,3}\s*$/.test(x)) ? T('Please enter whole days (0–999).') : null
+async function saveDays(entries: [string, string, number][]) {
+  await write(async () => {
+    for (const [key, raw, def] of entries) { const n = parseInt(raw, 10); await A.store.setSetting(key, n === def ? null : String(n)) }
+  })
+}
+
+export async function remindersDialog() {
+  const s = A.s; if (!s) return
+  const items: [string, string, number][] = []
+  for (const src of s.fc.sources) items.push([RemindKey.source(src.id), T`⤓ ${src.name}: bank data older than … days`, DEFAULT_DAYS.source])
+  for (const a of s.data.assets) items.push([RemindKey.asset(a.id), T`📈 ${a.name}: value older than … days`, DEFAULT_DAYS.asset])
+  items.push([RemindKey.backup, T('🔒 Backup older than … days'), DEFAULT_DAYS.backup])
+  const r = await form(T('Reminders'), items.map(([key, label, def], i) => ({ key: 'f' + i, label, type: 'number' as const, value: daysValue(s, key, def) })), {
+    text: T('When something is older than this, a reminder shows at the top of the overview. 0 = no reminder.'), validate: daysValid })
+  if (!r || 'neutral' in r) return
+  await saveDays(items.map(([key, , def], i) => [key, r['f' + i] as string, def]))
+}
+
+async function assetReminder(a: Asset) {
+  const s = A.s; if (!s) return
+  const key = RemindKey.asset(a.id)
+  const r = await form(T`Reminder: ${a.name}`, [{ key: 'd', label: T('Remind me when the value is older than … days'), type: 'number', value: daysValue(s, key, DEFAULT_DAYS.asset) }], {
+    text: T('A reminder shows at the top of the overview. 0 = no reminder.'), validate: daysValid })
+  if (!r || 'neutral' in r) return
+  await saveDays([[key, r.d as string, DEFAULT_DAYS.asset]])
+}
+
 export async function assetOptions(a: Asset) {
-  const i = await choose(a.name, [T('Update value (today)…'), T('Edit…'), T('Delete')])
+  const s = A.s
+  const d = s ? assetDays(s, a) : DEFAULT_DAYS.asset
+  const i = await choose(a.name, [T('Update value (today)…'), T('Edit…'), d === null ? T('Reminder: off…') : T`Reminder: after ${d} days…`, T('Delete')])
   if (i === 0) await updateAsset(a)
   else if (i === 1) await assetForm(a)
-  else if (i === 2 && await confirmDialog(T`Delete ${a.name}?`, T('Its value history is deleted too.'), T('Delete'), true)) await write(() => A.store.deleteAsset(a.id))
+  else if (i === 2) await assetReminder(a)
+  else if (i === 3 && await confirmDialog(T`Delete ${a.name}?`, T('Its value history is deleted too.'), T('Delete'), true)) await write(() => A.store.deleteAsset(a.id))
 }
 export async function assetForm(existing: Asset | null) {
   const kinds = Object.keys(ASSET_LABEL) as AssetKind[]
