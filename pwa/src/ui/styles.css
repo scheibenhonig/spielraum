@@ -226,8 +226,8 @@ label.f { display: block; margin: 10px 0 4px; font-size: 12.5px; color: var(--su
 .more-card button.danger { color: var(--red); }
 .more-card .mi { width: 24px; text-align: center; flex: none; font-size: 17px; }
 /* ---- PROTOTYPE: the Spielraum as blocks (categorical slots validated for this order, light and dark) */
-.viz-card, #viz-legend { --v0: #9aa3ae; --v1: #2a78d6; --v2: #eb6834; --v3: #6250d6; --v4: #e87ba4; --v5: #008300; }
-@media (prefers-color-scheme: dark) { .viz-card, #viz-legend { --v0: #6b7380; --v1: #3987e5; --v2: #d95926; --v3: #9085e9; --v4: #d55181; --v5: #0ca30c; } }
+.viz-card, #viz-legend { --v0: #9aa3ae; --v1: #2a78d6; --v2: #eb6834; --v3: #6250d6; --v4: #e87ba4; --v5: #008300; --v6: #eda100; }
+@media (prefers-color-scheme: dark) { .viz-card, #viz-legend { --v0: #6b7380; --v1: #3987e5; --v2: #d95926; --v3: #9085e9; --v4: #d55181; --v5: #0ca30c; --v6: #c98500; } }
 .viz-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-bottom: 10px; }
 .viz-free { font-size: 24px; font-weight: 600; margin-top: 2px; }
 .viz-unit { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--sub); white-space: nowrap; }

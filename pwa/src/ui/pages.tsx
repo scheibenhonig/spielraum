@@ -317,7 +317,10 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
   /** what happened to a finished cycle's result (overruns can be balanced by a pot; leftovers lapse) */
   const status = (r: CycleRow): string => r.result < 0 ? T('over budget') : r.result > 0 ? T('leftover lapsed') : T('exactly used')
   // an overrun of this cycle made up later by a balancing pot
-  const balancing = s.pots.find((p) => p.from === cat && p.created === fc.cycle.start && p.advance)
+  // overruns of this cycle made up later by balancing pots (each covers at most what was confirmed)
+  const balancing = s.pots.filter((p) => p.from === cat && p.created === fc.cycle.start && p.closed === null)
+  const balanced = balancing.reduce((a, p) => a + (p.advance ?? 0), 0)
+  const openOver = b ? Math.max(0, spent - b.effLimit - balanced) : 0
   const potIncl = b ? b.effLimit - spent : 0
   const tabs = [sel ? selName : T('This cycle'), T('History')]
   const tab = Math.min(A.budgetTab[cat] ?? 0, tabs.length - 1)
@@ -336,8 +339,8 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
         </>}
         {!b && <div class="sub big">{T('No budget for this category yet.')}</div>}
         {b && recM > b.limit && <div class="sub big red">{T`⚠ The recurring payments of this category (${money(recM)} / month) are more than the budget.`}</div>}
-        {b && over && !balancing && <ActionRow label={T('Make it up later…')} sub={T`${money(spent - b.effLimit)} over budget: a balancing pot pays it now, the next cycles pay it back`} onClick={() => balanceOverrun(s, cat, spent - b.effLimit)} />}
-        {balancing && <ActionRow label={T`💰 ${balancing.name}`} sub={T`${money(balancing.advance!)} of the overrun are made up later · tap to open`} onClick={() => open({ t: 'pot', id: balancing.id })} />}
+        {balancing.map((p) => <ActionRow label={`💰 ${p.name}`} sub={T`${money(p.advance ?? 0)} of the overrun are made up later · tap to open`} onClick={() => open({ t: 'pot', id: p.id })} />)}
+        {b && openOver >= 100 && <ActionRow label={T('Make it up later…')} sub={balanced > 0 ? T`another ${money(openOver)} over budget since: a balancing pot pays it now, the next cycles pay it back` : T`${money(openOver)} over budget: a balancing pot pays it now, the next cycles pay it back`} onClick={() => balanceOverrun(s, cat, openOver)} />}
         <div style="display:flex;gap:8px;margin-top:8px"><Btn id="budget-change" onClick={() => X.budgetDialog(s, cat)}>{b ? T('Change amount') : T('Set budget')}</Btn>
           {b && <Btn ghost onClick={async () => { if (await confirmDialog(T('Delete the budget?'), '', T('Delete'), true)) await write(() => A.store.setBudget(cat, null)) }}>{T('Delete')}</Btn>}</div>
       </Card>

@@ -106,7 +106,7 @@ const GO: Partial<Record<HelpId, () => [string, () => void]>> = {
   recurring: () => [T('Go to recurring payments'), () => goTab(1)],
   budgets: () => [T('Go to budgets'), () => goTab(2)],
   plan: () => [T('Plan a payment'), () => X.planForm(null)],
-  reserve: () => [T('Open Set aside & deficit'), () => { A.pages = []; open({ t: 'reserve' }) }],
+  reserve: () => BETA ? [T('Result this year & deficit'), () => { A.pages = []; open({ t: 'deficit' }) }] : [T('Open Set aside & deficit'), () => { A.pages = []; open({ t: 'reserve' }) }],
   transactions: () => [T('Go to transactions'), () => goTab(3)],
   data: () => [T('Back up data'), () => X.backupDialog()],
   links: () => [T('Links for AI assistants'), () => X.linksHelp()],
@@ -179,7 +179,8 @@ interface Item { icon: string; label: string; run: () => void; danger?: boolean;
 
 const groups = (): [string, Item[]][] => [
   [T('Money'), [
-    { icon: '💰', label: T('Set aside & deficit'), run: () => open({ t: 'reserve' }) },
+    // beta: money set aside lives in pots; this is the year's result and making up a deficit
+    BETA ? { icon: '📉', label: T('Result this year & deficit'), run: () => open({ t: 'deficit' }) } : { icon: '💰', label: T('Set aside & deficit'), run: () => open({ t: 'reserve' }) },
     { icon: '🏦', label: T('Accounts & balances'), run: X.accountsDialog },
   ]],
   [T('Settings'), [

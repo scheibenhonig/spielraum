@@ -155,6 +155,9 @@ export function TodoStrip({ s }: { s: State }) {
   const rr = X.reserveTodo(s)
   if (rr) chips.push(rr)
   if (folderChip) chips.push(folderChip)
+  // pots that advanced money while the account runs low before the cycle's end
+  const advanced = -s.pots.filter((p) => p.closed === null).reduce((a, p) => a + Math.min(0, s.potRows.get(p.id)?.at(-1)?.balance ?? 0), 0)
+  if (advanced > 0 && fc.lowBalance < 0) chips.push([T`⚠ ${money(advanced)} advanced from pots, the account gets tight`, () => open({ t: 'liquidity' })])
   const sy = syncTodo()
   if (sy) chips.push(sy)
   return (

@@ -37,12 +37,14 @@ export interface Pot {
    * closes by itself once paid back */
   advance?: number
   from?: string
+  /** a balancing pot: the amount the user confirmed; it follows the overrun down, never above this */
+  cap?: number
 }
 
 export const POT_PREFIX = 'pot:'
 export const potKey = (id: string) => POT_PREFIX + id
 export function potValue(p: Pot): string {
-  return JSON.stringify({ name: p.name, cat: p.cat, goal: p.goal, date: p.date, monthly: p.monthly, created: p.created, closed: p.closed, initial: p.initial, dep: p.dep, adds: p.adds, outs: p.outs, ...(p.from !== undefined ? { advance: p.advance ?? 0, from: p.from } : {}) })
+  return JSON.stringify({ name: p.name, cat: p.cat, goal: p.goal, date: p.date, monthly: p.monthly, created: p.created, closed: p.closed, initial: p.initial, dep: p.dep, adds: p.adds, outs: p.outs, ...(p.from !== undefined ? { advance: p.advance ?? 0, from: p.from, cap: p.cap ?? p.advance ?? 0 } : {}) })
 }
 const isD = (x: unknown): x is D => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)
 const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x) : null)
@@ -61,7 +63,7 @@ export function parsePots(settings: Record<string, string>): Pot[] {
         created: o.created, closed: isD(o.closed) ? o.closed : null, initial: num(o.initial) ?? 0, dep,
         adds: (Array.isArray(o.adds) ? o.adds : []).filter((a: any) => isD(a?.date) && num(a?.amount) !== null).map((a: any) => ({ date: a.date, amount: num(a.amount)!, tx: String(a.tx ?? '') })),
         outs: (Array.isArray(o.outs) ? o.outs : []).filter((a: any) => isD(a?.date) && num(a?.amount) !== null).map((a: any) => ({ date: a.date, amount: num(a.amount)! })),
-        ...(typeof o.from === 'string' ? { advance: num(o.advance) ?? 0, from: o.from } : {}),
+        ...(typeof o.from === 'string' ? { advance: num(o.advance) ?? 0, from: o.from, cap: num(o.cap) ?? num(o.advance) ?? 0 } : {}),
       })
     } catch { /* ignore a damaged entry */ }
   }
@@ -82,8 +84,10 @@ export function autoDeposit(p: Pot, funded: number, start: D): number {
   if (p.closed !== null && isAfter(start, p.closed)) return 0
   if (p.date === null) return p.goal !== null ? Math.max(0, Math.min(p.monthly ?? 0, p.goal - funded)) : p.monthly ?? 0
   if (p.goal === null || isBefore(p.date, start)) return 0
+  const missing = Math.max(0, p.goal - funded)
   const n = cyclesUntil(start, p.date) + 1
-  return euros(Math.max(0, p.goal - funded) / n)
+  // whole euros per cycle, the last one exactly what is left (never more than is missing)
+  return n <= 1 ? missing : Math.min(missing, euros(missing / n))
 }
 
 export interface Cyc { start: D; end: D }
@@ -145,7 +149,8 @@ export function potEffect(pots: Pot[], rows: Map<string, PotRow[]>, cycle: Cyc):
   for (const p of pots) {
     const now = rows.get(p.id)?.find((r) => r.start === cycle.start)
     if (now) { e.deposits += now.deposit; e.overflow += now.overflow }
-    if (p.advance && !isBefore(p.created, cycle.start) && !isAfter(p.created, cycle.end)) e.release += p.advance
+    // a balancing pot relieves the cycle of its overrun (a deficit pot, [from] '', makes up a past result: no relief)
+    if (p.advance && p.from && !isBefore(p.created, cycle.start) && !isAfter(p.created, cycle.end)) e.release += p.advance
     for (const a of p.adds) {
       if (isBefore(a.date, cycle.start) || isAfter(a.date, cycle.end)) continue
       if (a.tx) e.aside[a.tx] = (e.aside[a.tx] ?? 0) + a.amount; else e.deposits += a.amount
@@ -182,3 +187,16 @@ export const perCycleFor = (goal: number, cycleStart: D, date: D) => Math.ceil(g
 
 /** a balancing pot is done when it is paid back (it closes by itself) */
 export const balancingDone = (p: Pot, rows: PotRow[]) => p.from !== undefined && p.advance !== undefined && (p.advance === 0 || (rows.length > 1 && rows[rows.length - 1].funded >= (p.goal ?? 0) && rows[rows.length - 1].balance >= 0))
+
+/** what the pots took out of the Spielraum in cycle [start] for the year result: deposits, money put in and
+ * spending beyond the pot, minus money taken out — regular pots only (a balancing or deficit pot only
+ * moves an overrun or a deficit that the year result already shows) */
+export function potsSpendingIn(pots: Pot[], rows: Map<string, PotRow[]>, start: D): number {
+  let s = 0
+  for (const p of pots) {
+    if (p.from !== undefined) continue
+    const r = rows.get(p.id)?.find((x) => x.start === start)
+    if (r) s += r.deposit + r.adds - r.outs + r.overflow
+  }
+  return s
+}

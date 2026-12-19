@@ -1,4 +1,4 @@
-import { minusDays, type D, daysBetween, isAfter, isBefore, today as todayFn } from '../core/dates'
+import { plusMonths, minusDays, type D, daysBetween, isAfter, isBefore, today as todayFn } from '../core/dates'
 import { OTHER, Categorizer, Categories, type Category, Keys, type PatternRule, Treatment } from '../core/categories'
 import { Carry, type CarryMode, type CarryResult } from '../core/carry'
 import { CYCLE_LABEL, type Cycle, type CycleMode, Cycles, History, Sources } from '../core/cycle'
@@ -7,7 +7,7 @@ import { effectiveAccounts, isManual, toPlan } from '../core/manual'
 import { type Account, type RecItem, type Tx, type Treat } from '../core/model'
 import { type PlanState, fromReimbursable, isRefund } from '../core/planned'
 import { type Reserve, asideByTx, parseReserves, releasedIn, reserveKey, reserveValue } from '../core/reserve'
-import { type DeficitPlan, parseDeficitPlans, repaymentNow } from '../core/deficit'
+import { repaidSoFar, type DeficitPlan, parseDeficitPlans, repaymentNow } from '../core/deficit'
 import { averageSpending } from '../core/projection'
 import { RecState, applyProfiles, detect, merge, withCategories } from '../core/recurring'
 import type { Data, Store } from './store'
@@ -160,13 +160,36 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
     if (settings['migrated_pots3'] === undefined) {
       const into = Carry.applied(Carry.parse(settings), prevCycles.map((c) => c.start))
       for (const [c, v] of Object.entries(into)) {
-        if (v >= 0 || !(c in data0.budgets)) continue
+        if (v === 0 || !(c in data0.budgets)) continue
+        if (v > 0) {
+          // a carried leftover stays put aside: a full pot (it is in the budget now, so the Spielraum does not change)
+          const id = Categories.newId('Rest ' + Categories.plain(c))
+          await newPot({ id, name: `Rest ${Categories.plain(c)}`, cat: id, goal: v, date: null, monthly: null, created: cycle.start, closed: null, initial: v, dep: {}, adds: [], outs: [] }, `Rest ${Categories.plain(c)}`)
+          continue
+        }
         const id = Categories.newId('Ausgleich ' + Categories.plain(c))
         await newPot({ id, name: `Ausgleich ${Categories.plain(c)}`, cat: id, goal: -v, date: cycle.end, monthly: null, created: prevStart, closed: null, initial: 0,
           dep: { [prevStart]: 0 }, adds: [], outs: [], advance: -v, from: c }, `Ausgleich ${Categories.plain(c)}`)
       }
       for (const k of Object.keys(settings)) if (k.startsWith(Carry.PREFIX) || k.startsWith(Carry.PER_CATEGORY) || k === Carry.MODE || k === Carry.SPREAD) await store.setSetting(k, null)
       await store.setSetting('migrated_pots3', '1')
+    }
+    if (settings['migrated_pots4'] === undefined) {
+      // paying a deficit back is a pot too: it owes the deficit (no relief now) and its deposits pay it back
+      const starts = [cycle.start, ...prevCycles.map((c) => c.start)]
+      for (const d of parseDeficitPlans(settings)) {
+        const paidBefore = repaidSoFar(d, starts.slice(1))
+        const left = d.amount - paidBefore
+        const k = starts.findIndex((x) => Math.abs(daysBetween(x, d.from)) <= 7)
+        const cyclesLeft = Math.max(1, d.cycles - (k < 0 ? 0 : k))
+        if (left > 0) {
+          const id = Categories.newId('Defizit')
+          await newPot({ id, name: d.name, cat: id, goal: left, date: plusMonths(cycle.end, cyclesLeft - 1), monthly: null, created: cycle.start, closed: null, initial: 0,
+            dep: {}, adds: [], outs: [], advance: left, from: '', cap: left }, d.name)
+        }
+        await store.setSetting('deficit:' + d.id, null)
+      }
+      await store.setSetting('migrated_pots4', '1')
     }
     for (const r of parseReserves(settings)) {
       const id = Categories.newId(r.name || 'Topf')
@@ -206,17 +229,22 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   const release = releasedIn(reserves, cycle.start, cycle.end)
   const fc = computeForecast({ today, cycle, accounts, txs: data.txs, recs, budgets: data.budgets, category: cat.of, treat: treat.of, plans: data.plans, skipped, carries,
     aside: mergeAside(asideByTx(reserves), potFx.aside), release: release + potFx.release, repay, potDeposits: potFx.deposits, potOverflow: potFx.overflow })
-  // a balancing pot follows the overrun of its budget in its cycle (sums of a cycle are never final):
-  // the same numbers as the budget page (counted part of each booking)
-  for (const p of pots) {
-    if (p.from === undefined || p.closed !== null) continue
-    const c = allCycles.find((x) => x.start <= p.created && p.created <= x.end)
+  // a balancing pot follows the overrun of its budget in its cycle when a booking is corrected (sums of a cycle
+  // are never final), but only down to it: never above what the user confirmed (new spending is a new decision).
+  // Several pots of one budget and cycle share the overrun in the order they were made. Same numbers as the budget page.
+  const groups = new Map<string, Pot[]>()
+  for (const p of pots) if (p.from && p.closed === null) (groups.get(p.from + '|' + p.created) ?? groups.set(p.from + '|' + p.created, []).get(p.from + '|' + p.created)!).push(p)
+  for (const ps of groups.values()) {
+    const p0 = ps[0], c = allCycles.find((x) => x.start <= p0.created && p0.created <= x.end)
     if (!c) continue
-    const limit = data.budgets[p.from] ?? 0
-    const spentC = c.start === cycle.start ? fc.spendByCategory.get(p.from) ?? 0
-      : History.split({ ...cycle, ...c }, p.from, data.txs, recs, countedIds, cat.of, treat.of, (t) => fc.countedPart.get(t.id) ?? t.amount).total
-    const over = Math.max(0, spentC - limit)
-    if (over !== (p.advance ?? 0)) { await store.setSetting(potKey(p.id), potValue({ ...p, advance: over, goal: over })); return null }
+    const limit = data.budgets[p0.from!] ?? 0
+    const spentC = c.start === cycle.start ? fc.spendByCategory.get(p0.from!) ?? 0
+      : History.split({ ...cycle, ...c }, p0.from!, data.txs, recs, countedIds, cat.of, treat.of, (t) => fc.countedPart.get(t.id) ?? t.amount).total
+    let left = Math.max(0, spentC - limit)
+    for (const p of ps) {
+      const take = Math.min(p.cap ?? p.advance ?? 0, left); left -= take
+      if (take !== (p.advance ?? 0)) { await store.setSetting(potKey(p.id), potValue({ ...p, advance: take, goal: take })); return null }
+    }
   }
   // expected income that is set aside on arrival: when its booking is there, the reserve is made (once)
   let madeReserve = false

@@ -41,7 +41,7 @@ function status(n: PotNow): string {
   const p = n.pot, dep = n.cur?.deposit ?? 0
   if (p.closed) return T`closed on ${date(p.closed)}`
   if (n.over) return n.balance > 0 ? T`goal over · ${money(n.balance)} left, you can close it` : T('goal over · used up, you can close it')
-  if (p.advance) return n.balance < 0 ? T`overrun of ${Categories.name(p.from ?? '')} · made up by ${date(p.date!)}` : T('made up · closes by itself')
+  if (p.from !== undefined) return n.balance < 0 ? (p.from ? T`overrun of ${Categories.name(p.from)} · made up by ${date(p.date ?? n.cycleStart)}` : T`deficit · made up by ${date(p.date ?? n.cycleStart)}`) : T('made up · closes by itself')
   if (p.date && p.goal !== null) {
     const adv = n.balance < 0 ? T` · ${money(-n.balance)} advanced` : ''
     return T`until ${date(p.date)} · ${money(dep)} this cycle${n.cur?.fixed ? T(' (set by you)') : ''}${adv}`
@@ -57,6 +57,8 @@ export function PotsTab({ s }: { s: State }) {
   return (
     <div class="col">
       <Section>{T('Pots')}</Section>
+      {open_.length > 0 && s.recs.some((r) => r.status === 'CONFIRMED' && r.sign < 0 && r.category === 'transfer') && s.fc.transfers < 0 &&
+        <Note>{T('Do you save for a pot by standing order onto a savings account? Then let that account count in the Spielraum (⋮ → Accounts & balances), otherwise the money is taken off twice: as a transfer and as a deposit.')}</Note>}
       {open_.length === 0 && <Note>{T('A pot saves up for something — a holiday, a bike, presents — or keeps money you put aside, e.g. a gift. Its deposits come out of the Spielraum bit by bit; what you pay from it does not.')}</Note>}
       {open_.map((p) => { const n = potNow(s, p); return (
         <Card onClick={() => open({ t: 'pot', id: p.id })} class="budget" id={`pot-${p.id}`}>
@@ -90,7 +92,7 @@ export function PotPage({ s, id }: { s: State; id: string }) {
     <PageFrame title={`💰 ${p.name}`}>
       <Card>
         {p.goal !== null ? <>
-          <Row label={p.advance ? T('Made up') : T('Saved')} bold value={T`${money(n.funded)} of ${money(p.goal)}`} />
+          <Row label={p.from !== undefined ? T('Made up') : T('Saved')} bold value={T`${money(n.funded)} of ${money(p.goal)}`} />
           <Progress value={Math.max(0, n.funded)} max={p.goal} color="var(--accent)" />
           <Row label={n.balance < 0 ? T('Advanced') : T('In the pot')} value={money(Math.abs(n.balance))} color=''
             sub={n.balance < 0 ? T`paid ahead from the pot; the deposits until ${date(p.date!)} make it up` : n.funded > n.balance ? T`${money(n.funded - n.balance)} paid from it so far` : undefined} />
@@ -105,7 +107,7 @@ export function PotPage({ s, id }: { s: State; id: string }) {
       {overflows.length > 0 && <Card>{overflows.map((r) => <Row label={T`More than in the pot · ${monthShort(plusDays(r.start, 14))}`} value={money(-r.overflow, true)} color="red"
         sub={T('spent beyond what the pot could pay: counts in the Spielraum of that cycle')} />)}</Card>}
       {!p.closed && <Card>
-        {!p.advance && <ActionRow label={T('＋ Pay a booking from the pot')} sub={T('e.g. the flight or the hotel; it then does not count in the Spielraum')} onClick={() => open({ t: 'potAdd', id: p.id })} />}
+        {p.from === undefined && <ActionRow label={T('＋ Pay a booking from the pot')} sub={T('e.g. the flight or the hotel; it then does not count in the Spielraum')} onClick={() => open({ t: 'potAdd', id: p.id })} />}
         <ActionRow label={T('＋ Put money in')} sub={T('from this cycle’s Spielraum')} onClick={() => moneyDialog(s, p, 'in')} />
         {n.balance > 0 && <ActionRow label={T('Take money out')} sub={T('into this cycle’s Spielraum')} onClick={() => moneyDialog(s, p, 'out', n.balance)} />}
         <ActionRow label={T('Edit…')} sub={p.goal !== null ? T`goal ${money(p.goal)}${p.date ? T` on ${date(p.date)}` : ''}` : T('name, goal, date')} onClick={() => potForm(s, p)} />
@@ -166,13 +168,13 @@ export async function potForm(s: State, p: Pot | null): Promise<string | undefin
 
 /** the wizard for a new pot: what for and how much → is the date fixed? → per cycle (live) → create */
 interface Preset { name: string; goal: number; from: string }
-function potWizard(s: State, preset?: Preset): Promise<string | undefined> {
+export function potWizard(s: State, preset?: Preset): Promise<string | undefined> {
   return showDialog<string>((close) => <PotWizard s={s} close={close} preset={preset} />).then(async (r) => {
     if (!r) return undefined
     const o = JSON.parse(r) as { name: string; goal: number; date: D | null; monthly: number | null }
     const id = newId(o.name)
     const np: Pot = { id, name: o.name, cat: id, goal: o.goal, date: o.date, monthly: o.monthly, created: s.fc.cycle.start, closed: null, initial: 0, dep: {}, adds: [], outs: [],
-      ...(preset ? { advance: preset.goal, from: preset.from, dep: { [s.fc.cycle.start]: 0 } } : {}) }
+      ...(preset ? { advance: preset.goal, from: preset.from, cap: preset.goal, dep: preset.from ? { [s.fc.cycle.start]: 0 } : {} } : {}) }
     await write(async () => { await A.store.setSetting('cat:' + id, '💰|' + o.name); await A.store.setSetting(potKey(id), potValue(np)) })
     open({ t: 'pot', id })
     return id
@@ -181,7 +183,7 @@ function potWizard(s: State, preset?: Preset): Promise<string | undefined> {
 
 function PotWizard({ s, close, preset }: { s: State; close: (v?: string) => void; preset?: Preset }) {
   // balancing an overrun: the deposits start with the next cycle (this one is relieved)
-  const start = preset ? plusMonths(s.fc.cycle.start, 1) : s.fc.cycle.start
+  const start = preset?.from ? plusMonths(s.fc.cycle.start, 1) : s.fc.cycle.start
   const [step, setStep] = useState(preset ? 1 : 0)
   const [name, setName] = useState(preset?.name ?? '')
   const [amount, setAmount] = useState(preset ? eurosInput(preset.goal) : '')
@@ -220,8 +222,8 @@ function PotWizard({ s, close, preset }: { s: State; close: (v?: string) => void
         <input data-k="amount" inputMode="decimal" value={amount} placeholder="2000" onInput={(e) => setAmount((e.target as HTMLInputElement).value)} autocomplete="off" />
       </>}
       {step === 1 && <>
-        <div style="font-weight:600;margin-bottom:6px">{preset ? T`${Categories.name(preset.from)}: make up ${money(goal)} by when?` : T`When will you spend the ${money(goal)}?`}</div>
-        {preset && <div class="sub" style="margin-bottom:8px">{T('A balancing pot pays the overrun now, so this cycle’s Spielraum is not hit; from the next cycle on you pay it back. If the overrun changes (a booking corrected), the pot follows; it closes by itself when done.')}</div>}
+        <div style="font-weight:600;margin-bottom:6px">{preset ? (preset.from ? T`${Categories.name(preset.from)}: make up ${money(goal)} by when?` : T`Deficit: make up ${money(goal)} by when?`) : T`When will you spend the ${money(goal)}?`}</div>
+        {preset && <div class="sub" style="margin-bottom:8px">{preset.from ? T('A balancing pot pays the overrun now, so this cycle’s Spielraum is not hit; from the next cycle on you pay it back. If a corrected booking makes the overrun smaller, the pot follows; it closes by itself when done.') : T('Each cycle a deposit goes into this pot until the deficit is made up; it closes by itself when done.')}</div>}
         <div class="seg" style="margin:0 0 10px">
           <button type="button" class={fixed === true ? 'on' : ''} data-k="fixed" onClick={() => setFixed(true)}>{preset ? T('By a date') : T('Date is fixed')}</button>
           <button type="button" class={fixed === false ? 'on' : ''} data-k="open" onClick={() => setFixed(false)}>{preset ? T('Amount per cycle') : T('Not fixed yet')}</button>
