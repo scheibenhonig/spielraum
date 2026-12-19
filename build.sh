@@ -14,8 +14,8 @@ BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-34/android.jar"
 DEF_OUT="$PWD/build"
 OUT="${OUT:-$DEF_OUT}"
-VERSION_CODE=25
-VERSION_NAME=1.9.6
+VERSION_CODE=26
+VERSION_NAME=1.10.0
 rm -rf "$OUT/apk" && mkdir -p "$OUT/apk/dex"
 
 # 1. resources + manifest
@@ -24,9 +24,10 @@ rm -rf "$OUT/apk" && mkdir -p "$OUT/apk/dex"
     --min-sdk-version 29 --target-sdk-version 34 --version-code $VERSION_CODE --version-name $VERSION_NAME \
     "$OUT/apk/res.zip"
 
-# 2. Kotlin -> classes -> dex (with the Kotlin standard library)
+# 2. Kotlin -> classes -> dex (with the Kotlin standard library); "What's new" comes from pwa/src/news/*.json
+python3 tools/news-kotlin.py "$OUT/apk/gen/News.kt"
 "$KOTLIN_HOME/bin/kotlinc" -nowarn -no-jdk -no-reflect -jvm-target 1.8 -cp "$JAR" -d "$OUT/apk/classes.jar" \
-    $(find src -name '*.kt')
+    $(find src -name '*.kt') "$OUT/apk/gen/News.kt"
 "$JAVA_HOME/bin/java" -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 29 --lib "$JAR" \
     --output "$OUT/apk/dex" "$OUT/apk/classes.jar" "$KOTLIN_HOME/lib/kotlin-stdlib.jar" >"$OUT/apk/d8.log" 2>&1 \
     || { cat "$OUT/apk/d8.log"; exit 1; }

@@ -149,7 +149,8 @@ describe('WebDAV sync', () => {
 
   it('works with a server that sends no ETags', async () => {
     const srv = server(); const a = device(['t1']); const b = device([])
-    const noTags: Http = async (u, i) => { const { ['If-None-Match']: _x, ['If-Match']: _y, ...h } = i.headers; const r = await srv.http(u, { ...i, headers: i.method === 'PUT' && !srv.files.has(u) ? { ...h, 'If-None-Match': '*' } : h }); return { ...r, etag: null } }
+    // a server without ETags: answers without them, ignores If-Match (it never sent one), but honours If-None-Match: *
+    const noTags: Http = async (u, i) => { const { ['If-Match']: _y, ...h } = i.headers; const r = await srv.http(u, { ...i, headers: h['If-None-Match'] === '*' ? h : (({ ['If-None-Match']: _x, ...rest }) => rest)(h) }); return { ...r, etag: null } }
     let [, ca] = await syncOnce(cfg(), a.local, noTags)
     let [o, cb] = await syncOnce(cfg(), b.local, noTags)
     expect(o.t).toBe('downloaded')
