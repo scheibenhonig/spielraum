@@ -27,6 +27,10 @@ about 0.7 MB. **No internet permission**: all data stays on the phone (SQLite in
     investing; no balance in the file;
   - ISO 20022 CAMT.052/.053/.054 XML, also inside a ZIP.
   - Overlapping exports are fine: each booking has a stable id, duplicates are skipped.
+- **What's new** (web app): after an update, a chip at the top of the overview shows what changed
+  (once per device; all notes under ⋮ → What's new). One file per note in `pwa/src/news/`.
+- **New accounts** (web app): when an import brings an unknown euro account, Spielraum asks whether it
+  is an everyday account (counts) or for saving / investing (doesn't count), with an explanation.
 - **Cycle** (⋮ → Cycle): salary to salary (default; main income = the largest confirmed monthly
   income ≥ 1 000 €, or the one you choose), calendar month, or a fixed start day.
 - **Spielraum** = what you can still spend in the cycle and end it no poorer than you started:

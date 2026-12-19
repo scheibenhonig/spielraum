@@ -14,6 +14,7 @@ import { A, goTab, notify, open, write } from './ctx'
 import { Btn, Card, Chip, Chips, Divider, LineChart, Note, Progress, Ring, Row, Section, amountClass, choose, confirmDialog, message, showDialog, Dialog } from './kit'
 import { date, day, money, moneyShort, monthName } from './format'
 import { explain, help, STALE_DAYS } from './texts'
+import { newsTodo } from './whatsnew'
 import * as X from './actions'
 
 export const planIcon = (p: Planned) => (isRefund(p) ? '↺ ' : p.saveUp ? '🐷 ' : '📅 ')
@@ -125,6 +126,8 @@ export function TodoStrip({ s }: { s: State }) {
   const [folderChip, setFolderChip] = useState<[string, () => void] | null>(null)
   useEffect(() => { let on = true; X.backupFolderTodo().then((c) => { if (on) setFolderChip(c) }); return () => { on = false } }, [s])
   const chips: [string, () => void][] = []
+  const news = newsTodo()
+  if (news) chips.push(news)
   for (const src of X.staleSources(s)) {
     const days = src.asOf ? daysBetween(src.asOf, fc.today) : null
     chips.push([days === null ? T`⤓ ${src.name}: no data` : T`⤓ ${src.name} ${days} days old`, X.importFiles])
