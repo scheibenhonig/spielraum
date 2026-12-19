@@ -1,13 +1,16 @@
-import { type D, isAfter, isBefore, plusDays, plusMonths } from './dates'
+import { type D, isAfter, isBefore, plusMonths } from './dates'
 
 /**
  * Pots ("Töpfe"): money saved up for something, out of the Spielraum. A pot has a name, optionally a goal
  * (amount and date) and its own category: bookings in it are paid from the pot (not from the Spielraum).
  *
- * - Deposits: each cycle a deposit counts in the Spielraum like spending. With a date it is automatic
- *   (what is still missing, spread over the cycles left), and it can be changed for single cycles; without
- *   a date it is the fixed [monthly] amount. After the date a pot below zero is paid back automatically
- *   over 3 cycles. Finished cycles keep their deposit ([dep], written when a cycle ends).
+ * - Deposits: each cycle a deposit counts in the Spielraum like spending. With a goal and a date it is
+ *   automatic: what is still missing of the goal (goal − everything put in so far), spread over the cycles
+ *   up to the date; it can be changed for single cycles. Without a date it is the fixed [monthly] amount.
+ *   Finished cycles keep their deposit ([dep], written when a cycle ends).
+ * - Paying from a pot: up to its date a pot may advance money (go below zero), but never more than its
+ *   goal; after the date (and without a goal) it pays only what is in it. What goes beyond ("more than
+ *   in the pot") counts in the Spielraum of its cycle.
  * - [adds]: money put in once — from a booking (part of an income, "put aside") or from the Spielraum.
  * - [outs]: money taken out into the Spielraum of its cycle.
  * - [initial]: what was in it when it was created by a migration (already out of the Spielraum then).
@@ -68,21 +71,14 @@ export function cyclesUntil(cycleStart: D, date: D): number {
 }
 
 const euros = (c: number) => Math.ceil(c / 100) * 100
-export const REPAY_CYCLES = 3
 
-/** the automatic deposit of a cycle starting [start], with [before] in the pot (before this cycle's deposit) */
-export function autoDeposit(p: Pot, before: number, start: D): number {
+/** the automatic deposit of a cycle starting [start], with [funded] put in so far (before this cycle) */
+export function autoDeposit(p: Pot, funded: number, start: D): number {
   if (p.closed !== null && isAfter(start, p.closed)) return 0
   if (p.date === null || p.goal === null) return p.monthly ?? 0
-  if (!isBefore(p.date, start)) {
-    const n = cyclesUntil(start, p.date) + 1
-    return euros(Math.max(0, p.goal - before) / n)
-  }
-  // after the goal: a pot below zero is paid back over REPAY_CYCLES cycles
-  if (before >= 0) return 0
-  // k-th cycle after the one holding the date (1, 2, 3 …)
-  const k = 1 + cyclesUntil(p.date, plusDays(start, -1))
-  return euros(-before / Math.max(1, REPAY_CYCLES - (k - 1)))
+  if (isBefore(p.date, start)) return 0
+  const n = cyclesUntil(start, p.date) + 1
+  return euros(Math.max(0, p.goal - funded) / n)
 }
 
 export interface Cyc { start: D; end: D }
@@ -92,46 +88,57 @@ export interface PotRow {
   /** the deposit was set by hand (or kept), not automatic */
   fixed: boolean
   adds: number
-  /** paid from the pot (positive) */
-  spent: number
   outs: number
-  /** in the pot at the end of the cycle */
+  /** spent in the pot's category (positive) */
+  spent: number
+  /** the part of it that was more than the pot could pay: counts in the Spielraum */
+  overflow: number
+  /** put in so far, after this cycle */
+  funded: number
+  /** in the pot at the end of the cycle (below zero: advanced) */
   balance: number
 }
 
 /**
  * The pot cycle by cycle, oldest first, from the cycle it was created in up to the running one (the last
- * of [cycles]). [spentIn]: what was paid from the pot in a cycle (positive cents).
+ * of [cycles]). [spentIn]: what was spent in the pot's category in a cycle (positive cents).
  */
 export function potTimeline(p: Pot, cycles: Cyc[], spentIn: (c: Cyc) => number): PotRow[] {
   const mine = cycles.filter((c) => !isBefore(c.end, p.created) && (p.closed === null || !isAfter(c.start, p.closed)))
-  let bal = p.initial
+  let funded = p.initial, covered = 0
   return mine.map((c) => {
     const inC = (d: D) => !isBefore(d, c.start) && !isAfter(d, c.end)
     const fixed = c.start in p.dep
-    const deposit = fixed ? p.dep[c.start] : autoDeposit(p, bal, c.start)
+    const deposit = fixed ? p.dep[c.start] : autoDeposit(p, funded, c.start)
     const adds = p.adds.filter((a) => inC(a.date)).reduce((s, a) => s + a.amount, 0)
     const outs = p.outs.filter((a) => inC(a.date)).reduce((s, a) => s + a.amount, 0)
+    funded += deposit + adds - outs
     const spent = spentIn(c)
-    bal = bal + deposit + adds - outs - spent
-    return { start: c.start, end: c.end, deposit, fixed, adds, spent, outs, balance: bal }
+    // how much the pot can pay in total: up to the goal while it is still being filled, else what is in it
+    const canAdvance = p.goal !== null && p.date !== null && !isBefore(p.date, c.start)
+    const limit = canAdvance ? Math.max(p.goal!, funded) : funded
+    const pay = Math.max(0, Math.min(spent, limit - covered))
+    covered += pay
+    return { start: c.start, end: c.end, deposit, fixed, adds, outs, spent, overflow: Math.max(0, spent - pay), funded, balance: funded - covered }
   })
 }
 
-/** what the pot does to the running cycle's Spielraum */
+/** what the pots do to the running cycle's Spielraum */
 export interface PotEffect {
   /** deposits and money put in from the Spielraum: out of the Spielraum (positive) */
   deposits: number
+  /** spent beyond what the pots could pay: in the Spielraum (positive) */
+  overflow: number
   /** booking id → part of it put into a pot (kept out of the Spielraum) */
   aside: Record<string, number>
   /** taken out into the Spielraum (positive) */
   release: number
 }
 export function potEffect(pots: Pot[], rows: Map<string, PotRow[]>, cycle: Cyc): PotEffect {
-  const e: PotEffect = { deposits: 0, aside: {}, release: 0 }
+  const e: PotEffect = { deposits: 0, overflow: 0, aside: {}, release: 0 }
   for (const p of pots) {
     const now = rows.get(p.id)?.find((r) => r.start === cycle.start)
-    if (now) e.deposits += now.deposit
+    if (now) { e.deposits += now.deposit; e.overflow += now.overflow }
     for (const a of p.adds) {
       if (isBefore(a.date, cycle.start) || isAfter(a.date, cycle.end)) continue
       if (a.tx) e.aside[a.tx] = (e.aside[a.tx] ?? 0) + a.amount; else e.deposits += a.amount
@@ -141,15 +148,16 @@ export function potEffect(pots: Pot[], rows: Map<string, PotRow[]>, cycle: Cyc):
   return e
 }
 
-/** look ahead: the pot at the end of each coming cycle up to its date (with automatic deposits) */
-export function potAhead(p: Pot, nowBalance: number, cycleStart: D, upTo = 24): { start: D; balance: number; goal: boolean }[] {
+/** look ahead: the pot at the end of each coming cycle up to its date (automatic deposits, nothing more spent) */
+export function potAhead(p: Pot, now: { funded: number; balance: number }, cycleStart: D, upTo = 24): { start: D; balance: number; goal: boolean }[] {
   if (p.date === null || p.goal === null || isBefore(p.date, cycleStart)) return []
   const n = Math.min(upTo, cyclesUntil(cycleStart, p.date))
   const out: { start: D; balance: number; goal: boolean }[] = []
-  let bal = nowBalance
+  let funded = now.funded, bal = now.balance
   for (let k = 1; k <= n; k++) {
     const start = plusMonths(cycleStart, k)
-    bal += autoDeposit(p, bal, start)
+    const d = autoDeposit(p, funded, start)
+    funded += d; bal += d
     out.push({ start, balance: bal, goal: k === n })
   }
   return out

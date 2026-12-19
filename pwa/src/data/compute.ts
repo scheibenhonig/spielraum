@@ -189,7 +189,7 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   const repay = repaymentNow(deficitPlans, [cycle.start, ...startsAll])
   const release = releasedIn(reserves, cycle.start, cycle.end)
   const fc = computeForecast({ today, cycle, accounts, txs: data.txs, recs, budgets: data.budgets, category: cat.of, treat: treat.of, plans: data.plans, skipped, carries,
-    aside: mergeAside(asideByTx(reserves), potFx.aside), release: release + potFx.release, repay, potDeposits: potFx.deposits })
+    aside: mergeAside(asideByTx(reserves), potFx.aside), release: release + potFx.release, repay, potDeposits: potFx.deposits, potOverflow: potFx.overflow })
   // expected income that is set aside on arrival: when its booking is there, the reserve is made (once)
   let madeReserve = false
   for (const ps of fc.plans) {

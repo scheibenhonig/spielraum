@@ -77,6 +77,7 @@ export function Overview({ s }: { s: State }) {
           {fc.budgetOverruns !== 0 && <Line label={T('Budget overruns')} v={fc.budgetOverruns} sub={T`made up from earlier cycles: ${fc.budgets.filter((b) => b.carry < 0).map((b) => Categories.name(b.category)).join(', ')}`} onClick={() => goTab(2)} />}
           {fc.budgetLeftover !== 0 && <Line label={T('Budget leftover')} v={fc.budgetLeftover} sub={T`carried from earlier cycles: ${fc.budgets.filter((b) => b.carry > 0).map((b) => Categories.name(b.category)).join(', ')}`} onClick={() => goTab(2)} />}
           {fc.potDeposits !== 0 && <Line label={T('Into pots')} v={-fc.potDeposits} sub={T('deposits of this cycle')} onClick={() => goTab(4)} />}
+          {fc.potOverflow !== 0 && <Line label={T('More than in the pot')} v={-fc.potOverflow} sub={T`spent beyond what ${s.pots.filter((p) => (s.potRows.get(p.id)?.at(-1)?.overflow ?? 0) > 0).map((p) => p.name).join(', ')} could pay`} onClick={() => goTab(4)} />}
           {fc.budgets.length > 0 && <Line label={T('Set aside for budgets')} v={-fc.budgetReserve} sub={T('what is left of your budgets')} onClick={() => goTab(2)} />}
           <Divider />
           <Row label={T('Spielraum')} value={money(fc.free, true)} color={fc.free < 0 ? 'red' : ''} bold class="spielraum" />
