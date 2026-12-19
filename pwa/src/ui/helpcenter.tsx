@@ -6,6 +6,7 @@ import { explain, help } from './texts'
 import * as X from './actions'
 import { NavIcon } from './icons'
 import { syncDialog } from './sync'
+import { showAllNews } from './whatsnew'
 import type { VNode } from 'preact'
 
 const SVG_ICON: Partial<Record<HelpId, number>> = { spielraum: 0, recurring: 1, budgets: 2, transactions: 3 }
@@ -183,6 +184,7 @@ const groups = (): [string, Item[]][] => [
   [T('Settings'), [
     { icon: '🌐', label: T('Language / Sprache'), run: X.languageDialog },
     { icon: '🗓', label: T('Cycle (what a “month” is)'), run: X.cycleDialog },
+    { icon: '🔔', label: T('Reminders…'), run: X.remindersDialog, id: 'menu-reminders' },
     { icon: '🏷', label: T('Categories & text rules'), run: X.categoriesDialog },
     { icon: '👤', label: T('Profiles (e.g. demo data)…'), run: X.profilesDialog },
   ]],
@@ -196,6 +198,7 @@ const groups = (): [string, Item[]][] => [
   ]],
   [T('Help'), [
     { icon: 'ⓘ', label: T('Help topics'), run: () => open({ t: 'help' }), id: 'menu-help' },
+    { icon: '✨', label: T('What’s new'), run: () => { showAllNews() }, id: 'menu-news' },
     { icon: '🤖', label: T('Links for AI assistants'), run: X.linksHelp },
     { icon: '📲', label: T('Install / about'), run: X.about },
   ]],
