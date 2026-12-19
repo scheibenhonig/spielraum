@@ -52,7 +52,8 @@ function status(n: PotNow): string {
 // ---------------------------------------------------------------- the tab
 export function PotsTab({ s }: { s: State }) {
   const open_ = s.pots.filter((p) => p.closed === null)
-  const closed = s.pots.filter((p) => p.closed !== null)
+  // closed balancing pots are of no interest after a month
+  const closed = s.pots.filter((p) => p.closed !== null && !(p.from !== undefined && p.closed < plusDays(s.fc.today, -30)))
   return (
     <div class="col">
       <Section>{T('Pots')}</Section>
