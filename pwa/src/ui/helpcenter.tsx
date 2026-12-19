@@ -5,6 +5,7 @@ import { PageFrame } from './pages'
 import { explain, help } from './texts'
 import * as X from './actions'
 import { NavIcon } from './icons'
+import { showAllNews } from './whatsnew'
 import type { VNode } from 'preact'
 
 const SVG_ICON: Partial<Record<HelpId, number>> = { spielraum: 0, recurring: 1, budgets: 2, transactions: 3 }
@@ -193,6 +194,7 @@ const groups = (): [string, Item[]][] => [
   ]],
   [T('Help'), [
     { icon: 'ⓘ', label: T('Help topics'), run: () => open({ t: 'help' }), id: 'menu-help' },
+    { icon: '✨', label: T('What’s new'), run: () => { showAllNews() }, id: 'menu-news' },
     { icon: '🤖', label: T('Links for AI assistants'), run: X.linksHelp },
     { icon: '📲', label: T('Install / about'), run: X.about },
   ]],
