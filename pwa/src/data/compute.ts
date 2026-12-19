@@ -68,7 +68,7 @@ const T_RESERVE = 'Zurückgelegt'
 const mergeAside = (a: Record<string, number>, b: Record<string, number>) => { const o = { ...a }; for (const [k, v] of Object.entries(b)) o[k] = (o[k] ?? 0) + v; return o }
 
 export async function computeState(store: Store, today: D = todayFn()): Promise<State> {
-  for (let round = 0; round < 6; round++) {
+  for (let round = 0; round < 12; round++) {
     const r = await computeOnce(store, today)
     if (r) return r
   }
@@ -206,21 +206,24 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   const allCycles = [...History.cycles(cycle, data0.txs, day, 36), cycle]
   const potRows = new Map<string, PotRow[]>()
   const countedIds = new Set(accounts.filter((a) => a.include).map((a) => a.id))
+  // all pots in one round (one round per pot did not settle with many older pots, e.g. after a restore)
+  let potsChanged = false
   for (const p of pots) {
     const spentIn = (c: { start: D; end: D }) => -data0.txs.filter((t) => countedIds.has(t.account) && t.date >= c.start && t.date <= c.end && cat.of(t) === p.cat).reduce((a, t) => a + t.amount, 0)
     const rows = potTimeline(p, allCycles, spentIn)
     if (p.closed === null && balancingDone(p, rows)) {
       const rest = rows.length ? rows[rows.length - 1].balance : 0
       await store.setSetting(potKey(p.id), potValue({ ...p, closed: today, outs: rest > 0 ? [...p.outs, { date: today, amount: rest }] : p.outs }))
-      return null
+      potsChanged = true; continue
     }
     const keep = rows.filter((r) => r.start !== cycle.start && !r.fixed)
     if (keep.length) {
       const dep = { ...p.dep }; for (const r of keep) dep[r.start] = r.deposit
-      await store.setSetting(potKey(p.id), potValue({ ...p, dep })); return null
+      await store.setSetting(potKey(p.id), potValue({ ...p, dep })); potsChanged = true; continue
     }
     potRows.set(p.id, rows)
   }
+  if (potsChanged) return null
   const potFx = potEffect(pots, potRows, cycle)
   const entries = Carry.parse(settings)
   const carriesAll = Carry.applied(entries, prevCycles.map((c) => c.start))
@@ -237,6 +240,7 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   // Several pots of one budget and cycle share the overrun in the order they were made. Same numbers as the budget page.
   const groups = new Map<string, Pot[]>()
   for (const p of pots) if (p.from && p.closed === null) (groups.get(p.from + '|' + p.created) ?? groups.set(p.from + '|' + p.created, []).get(p.from + '|' + p.created)!).push(p)
+  let followed = false
   for (const ps of groups.values()) {
     const p0 = ps[0], c = allCycles.find((x) => x.start <= p0.created && p0.created <= x.end)
     if (!c) continue
@@ -246,9 +250,10 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
     let left = Math.max(0, spentC - limit)
     for (const p of ps) {
       const take = Math.min(p.cap ?? p.advance ?? 0, left); left -= take
-      if (take !== (p.advance ?? 0)) { await store.setSetting(potKey(p.id), potValue({ ...p, advance: take, goal: take })); return null }
+      if (take !== (p.advance ?? 0)) { await store.setSetting(potKey(p.id), potValue({ ...p, advance: take, goal: take })); followed = true }
     }
   }
+  if (followed) return null
   // expected income that is set aside on arrival: when its booking is there, the reserve is made (once)
   let madeReserve = false
   for (const ps of fc.plans) {

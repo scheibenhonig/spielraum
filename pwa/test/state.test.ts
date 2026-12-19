@@ -4,6 +4,7 @@ import { Store } from '../src/data/store'
 import { seedDemo } from '../src/data/seed'
 import { computeState } from '../src/data/compute'
 import { plusMonths } from '../src/core/dates'
+import { potKey, potValue } from '../src/core/pots'
 
 describe('state from the demo profile (IndexedDB)', () => {
   it('seeds, detects, confirms and computes', async () => {
@@ -37,5 +38,14 @@ describe('state from the demo profile (IndexedDB)', () => {
     expect(names.filter((n) => n.includes('Rest'))).toEqual([])
     expect(s.pots.find((p) => p.id === 'b_leisure')?.initial).toBe(2500)
     expect(names.some((n) => n.startsWith('Ausgleich'))).toBe(true)
+  })
+  it('settles with many pots from earlier cycles (e.g. a restored backup): their deposits are kept in one round', async () => {
+    const store = await new Store('t3').open()
+    await seedDemo(store, '2026-10-18')
+    await computeState(store, '2026-10-18')
+    for (let i = 0; i < 30; i++) await store.setSetting(potKey('x' + i), potValue({ id: 'x' + i, name: 'Topf ' + i, cat: 'x' + i, goal: 100000, date: '2027-06-30', monthly: null, created: '2026-05-01', closed: null, initial: 0, dep: {}, adds: [], outs: [] }))
+    const s = await computeState(store, '2026-10-18')
+    expect(s.pots.filter((p) => p.id.startsWith('x')).length).toBe(30)
+    expect(Object.keys(s.pots.find((p) => p.id === 'x0')!.dep).length).toBeGreaterThanOrEqual(5)
   })
 })
