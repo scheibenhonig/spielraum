@@ -13,7 +13,8 @@ import { computeProjection, monthEnds, recurringMonthly } from '../core/projecti
 import { RecState, UNLINKED, canSplit, keyMatches, matches } from '../core/recurring'
 import { searchMatches, amountMatches } from '../core/search'
 import { Text } from '../core/text'
-import { assetKinds, wealthHistory, wealthSummary, ASSET_LABEL, STALE_DAYS as ASSET_STALE } from './wealthui'
+import { assetKinds, wealthHistory, wealthSummary, ASSET_LABEL } from './wealthui'
+import { isDue } from '../core/reminders'
 import { type State, K, cycleText } from '../data/compute'
 import { A, back, notify, open, goTab, write, replacePage } from './ctx'
 import { Btn, BarChart, type Bar, Card, Chip, Chips, Divider, LineChart, type Marker, Note, Progress, Row, Section, amountClass, choose, confirmDialog, form, message, toast } from './kit'
@@ -397,7 +398,7 @@ export function WealthPage({ s }: { s: State }) {
       const sum = assets.reduce((a, x) => a + x.value, 0) + accs.reduce((a, x) => a + (x.balance ?? 0), 0)
       return <><Section>{TR(ASSET_LABEL[kind])} · {money(sum)}</Section><Card>
         {accs.map((a) => <Row label={accountLabel(a)} value={a.balance !== null ? money(a.balance) : '–'} sub={T`account · ${a.include ? T('in the Spielraum') : T('not in the Spielraum')}${a.balanceDate ? T` · as of ${date(a.balanceDate)}` : ''}`} onClick={() => X.accountOptions(a)} />)}
-        {assets.map((a) => { const age = daysBetween(a.asOf, s.fc.today); return <Row label={a.name} value={money(a.value)} sub={<span class={age > ASSET_STALE ? 'red' : ''}>{T`as of ${date(a.asOf)}${age > ASSET_STALE ? T(' · please update') : ''}${a.note.trim() ? ` · ${a.note}` : ''}`}</span>} onClick={() => X.assetOptions(a)} /> })}</Card></>
+        {assets.map((a) => { const old = isDue(a.asOf, s.fc.today, X.assetDays(s, a)); return <Row label={a.name} value={money(a.value)} sub={<span class={old ? 'red' : ''}>{T`as of ${date(a.asOf)}${old ? T(' · please update') : ''}${a.note.trim() ? ` · ${a.note}` : ''}`}</span>} onClick={() => X.assetOptions(a)} /> })}</Card></>
     })}
     <Card><ActionRow label={T('＋ Add investment or savings')} sub={T('e.g. Scalable cash, Scalable portfolio, Quirion')} onClick={() => X.assetForm(null)} /></Card>
   </PageFrame>
