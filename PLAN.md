@@ -2,6 +2,11 @@
 
 Collected feedback, newest at the bottom.
 
+**Status 1.10:** same as the web app: Trade Republic import (same booking ids), sync between devices through
+your own WebDAV server (encrypted backup file; INTERNET permission only for this, off by default),
+adjustable reminders (per bank, per investment, backup), "What's new" after updates (from
+`pwa/src/news/*.json`), and asking how a new account is used (everyday / saving & investing).
+
 **Status 1.7:** money set aside (💰 reserves: put an incoming booking or an expected gift aside, it stays in the balance but not in the Spielraum; release parts later)
 and the year's result / deficit (📉 income against spending per cycle since 1 January, pay a deficit back over several cycles, saving ideas). Same logic and
 same stored data (`reserve:*`, `deficit:*`, `plan_aside:*` settings) as the web app, so backups move between both.

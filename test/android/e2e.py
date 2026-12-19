@@ -119,6 +119,9 @@ if args.csv:
     check(m is not None and int(m.group(2)) > 50, f'import result: {m.group(0) if m else "none"}')
     check('wiederkehrende Zahlungen zum Prüfen' in txt, 'recurring payments suggested')
     shot('a02-import'); tap('OK', exact=True, scroll=0, wait=2)
+    # new in 1.10: a new euro account asks how it is used
+    check(wait_for('Neues Konto:', 5), 'asks how the new account is used'); shot('a02-new-account')
+    tap('Alltagskonto', exact=True, scroll=0, wait=2)
     check(wait_for('Spielraum bis', 10), 'overview with the imported data')
 
 case('A03', 'Demo data in its own profile')
@@ -246,6 +249,14 @@ check(has('Übersicht') and has('Wiederkehrend'), 'tabs in German again')
 case('A18', 'About shows the version')
 tap('⋮', exact=True, scroll=0); tap('Über Spielraum', scroll=3, wait=2)
 check(bool(re.search(r'Spielraum \d+\.\d+', screen())), 'version in the title'); tap('OK', exact=True, scroll=0)
+
+case('A18a', 'More sheet: What’s new and reminders')
+tap('⋮', exact=True, scroll=0); tap('Was ist neu', scroll=3, wait=2)
+check(has('Was ist neu') and has('Trade Republic', scroll=2), 'what’s new lists the news'); no_english('what’s new'); shot('a18-news')
+tap('OK', exact=True, scroll=0)
+check(not has('Was ist neu ('), 'no “what’s new” chip after reading')
+tap('⋮', exact=True, scroll=0); tap('Erinnerungen…', scroll=3, wait=2)
+check(has('Backup älter als', scroll=1), 'reminders: backup age'); no_english('reminders'); shot('a18-reminders'); back()
 
 case('A19', 'Data survives a restart of the app')
 start(); check(wait_for('Spielraum bis') and has('Demo'), 'demo profile and overview after restart')

@@ -64,6 +64,7 @@ data class Source(val id: String, val name: String, val accounts: List<Account>,
 object Sources {
     fun id(a: Account): String = when {
         a.id.startsWith("revolut:") -> "revolut"
+        a.id.startsWith(TradeRepublic.PREFIX) -> "traderepublic"
         a.iban.length >= 12 && a.iban.startsWith("DE") -> "blz:" + a.iban.substring(4, 12) // German bank code
         else -> a.id
     }

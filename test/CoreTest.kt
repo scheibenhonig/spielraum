@@ -67,6 +67,16 @@ fun main(args: Array<String>) {
     eq(atm.amount, -4200L, "rv fee included")
     eq(rv.accounts.single().balance, rv.txs.sumOf { it.amount }, "rv balance = sum")
 
+    // --- Trade Republic CSV: same ids, amounts and order as the web app (pwa/test/traderepublic.test.ts)
+    val tr = Importers.read(TR_CSV.toByteArray(), "transactions.csv")
+    eq(tr.format, "Trade Republic CSV", "tr format")
+    eq(tr.accounts.map { it.id }, listOf("traderepublic:EUR"), "tr account")
+    eq(tr.skipped, 2, "tr skipped (split, USD)")
+    eq(tr.txs.map { "${it.id} ${it.amount} ${it.sortKey}" }, TR_IDS, "tr ids as in the web app")
+    val trCat = Categorizer(emptyMap(), setOf("DE44500105175407324931"))
+    eq(tr.txs.map { trCat.of(it) }, listOf("savings", "transfer", "groceries", "other", "income", "income", "taxrefund"), "tr categories")
+    eq(Sources.id(tr.accounts[0]), "traderepublic", "tr source")
+
     // --- CAMT (also inside a zip)
     val zipBytes = ByteArrayOutputStream().also { bo ->
         ZipOutputStream(bo).use { z -> z.putNextEntry(ZipEntry("camt/2026-10-02.xml")); z.write(camt.toByteArray()); z.closeEntry() }
@@ -671,5 +681,128 @@ fun main(args: Array<String>) {
     }
 
     if (failures > 0) { println("$failures FAILED"); System.exit(1) }
+    syncTests()
+    remindTests()
     println("all core tests OK")
+}
+
+val TR_CSV = """"datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"
+"2026-01-01T12:00:00.000Z","2026-01-01","DEFAULT","TRADING","BUY","CRYPTO","Bitcoin","BTC","0.0001000000","50000.0000000000","-5.00","-1.00","","EUR","","","","Buy trade XF000BTC0000 Bitcoin, quantity: 0.0001","00000000-0000-0000-0000-000000000001","","","",""
+"2026-01-02T08:00:00.000Z","2026-01-02","DEFAULT","CASH","CUSTOMER_INBOUND","","","","","","500.00","","","EUR","","","","Incoming transfer from Max Mustermann","00000000-0000-0000-0000-000000000002","Max Mustermann","DE44500105175407324931","Sparen",""
+"2026-01-03T18:30:00.000Z","2026-01-03","DEFAULT","CASH","CARD_TRANSACTION","","REWE Markt","","","","-23.45","","","EUR","","","","REWE Markt GmbH","00000000-0000-0000-0000-000000000003","REWE Markt","","","5411"
+"2026-01-04T10:00:00.000Z","2026-01-04","DEFAULT","CASH","CARD_TRANSACTION_INTERNATIONAL","","Shop NYC","","","","-9.20","","","EUR","-10.00","USD","0.92","Shop NYC","00000000-0000-0000-0000-000000000004","Shop NYC","","","5999"
+"2026-01-05T00:00:00.000Z","2026-01-05","DEFAULT","CASH","DIVIDEND","STOCK","Apple","US0378331005","","","2.87","","-0.76","EUR","3.12","USD","0.919872","Dividend","00000000-0000-0000-0000-000000000005","","","",""
+"2026-01-31T23:00:00.000Z","2026-02-01","DEFAULT","CASH","INTEREST_PAYMENT","","","","","","4.12","","-1.09","EUR","","","","Interest payment Booking","00000000-0000-0000-0000-000000000006","","","",""
+"2026-02-02T09:00:00.000Z","2026-02-02","DEFAULT","CORPORATE_ACTION","SPLIT","STOCK","Apple","US0378331005","4.0000000000","","","","","EUR","","","","Split","00000000-0000-0000-0000-000000000007","","","",""
+"2026-02-03T09:00:00.000Z","2026-02-03","DEFAULT","CASH","TAX_OPTIMIZATION","","","","","","0.00","","0.42","EUR","","","","Steueroptimierung","00000000-0000-0000-0000-000000000008","","","",""
+"2026-02-04T09:00:00.000Z","2026-02-04","DEFAULT","CASH","CARD_TRANSACTION","","Shop","","","","-1.00","","","USD","","","","Other currency","00000000-0000-0000-0000-000000000009","","","",""
+"""
+
+val TR_IDS = listOf("1923142d270961b3e4ee64a9 -600 2045443200", "dc116dfa036680ed57c9b228 50000 2045528800", "3acebc428594293997a30764 -2345 2045666600", "86fdb281a8b577f14ef7df3f -920 2045736000", "77b4c24ab3d1079582a22c45 211 2045800000", "0da93834a0a1fb8d383b49a3 303 2048582800", "cdf5e05cf69d046ab80033d6 42 2048732400")
+
+// ---------------------------------------------------------------- sync (same cases as pwa/test/sync.test.ts)
+
+/** in-memory WebDAV: ETags count up, honours If-Match / If-None-Match; [tags] false = a server without ETags */
+class FakeDav(val tags: Boolean = true) : SyncHttp {
+    val files = HashMap<String, Pair<ByteArray, String>>()
+    val log = ArrayList<String>()
+    private var n = 0
+    override fun call(method: String, url: String, headers: Map<String, String>, body: ByteArray?): HttpResult {
+        log.add(method + (if (headers.containsKey("If-Match")) " if-match" else "") + (if (headers.containsKey("If-None-Match")) " if-none-match" else ""))
+        if (headers["Authorization"] != "Basic " + java.util.Base64.getEncoder().encodeToString("u:p".toByteArray())) return HttpResult(401, null, ByteArray(0))
+        val f = files[url]
+        fun res(st: Int, x: Pair<ByteArray, String>?) = HttpResult(st, if (tags) x?.second else null, x?.first ?: ByteArray(0))
+        if (method == "GET" || method == "HEAD") {
+            if (f == null) return res(404, null)
+            if (tags && headers["If-None-Match"] == f.second) return res(304, f)
+            return res(200, f)
+        }
+        if (tags && headers["If-Match"] != null && (f == null || f.second != headers["If-Match"])) return res(412, null)
+        if (headers["If-None-Match"] == "*" && f != null) return res(412, null)
+        val nf = body!! to "\"${++n}\""
+        files[url] = nf
+        return res(if (f == null) 201 else 204, nf)
+    }
+}
+
+/** a device whose data is a list of booking ids; the "backup" is the ids as text */
+class FakeDevice(var ids: MutableList<String>) : SyncLocal {
+    private fun h(list: List<String>) = Sync.dataHash(emptyList(), list.map { Tx(it, "a", LocalDate.of(2026, 12, 1), -100) }, emptyMap(), emptyMap(), emptyList(), emptyList(), emptyList(), emptyList(), mapOf("backup_pw" to "secret1"))
+    private fun parse(b: ByteArray) = String(b).let { if (it.isEmpty()) mutableListOf() else it.split(",").toMutableList() }
+    override fun hash() = h(ids)
+    override fun hashOf(bytes: ByteArray) = h(parse(bytes))
+    override fun empty() = ids.isEmpty()
+    override fun export() = ids.joinToString(",").toByteArray() to h(ids)
+    override fun replace(bytes: ByteArray): String { ids = parse(bytes); return h(ids) }
+}
+
+fun syncTests() {
+    val cfg = SyncConfig(on = true, url = "https://dav.example/spielraum/", user = "u", pass = "p")
+    val url = "https://dav.example/spielraum/spielraum.zip"
+    val now = "2026-12-19T10:00:00Z"
+    fun t(o: SyncOutcome) = o::class.simpleName
+    // upload first, then only on changes; a second device takes the data; changes travel both ways
+    run {
+        val srv = FakeDav(); val a = FakeDevice(mutableListOf("t1")); val b = FakeDevice(mutableListOf())
+        var (o, ca) = Sync.once(cfg, a, srv, now); eq(t(o), "Uploaded", "sync first upload")
+        Sync.once(ca, a, srv, now).let { eq(t(it.first), "Unchanged", "sync unchanged"); ca = it.second }
+        var (o2, cb) = Sync.once(cfg, b, srv, now); eq(t(o2), "Downloaded", "sync second device downloads"); eq(b.ids, listOf("t1"), "sync b data")
+        b.ids.add("t2"); Sync.once(cb, b, srv, now).let { eq(t(it.first), "Uploaded", "sync b uploads"); cb = it.second }
+        Sync.once(ca, a, srv, now).let { eq(t(it.first), "Downloaded", "sync a downloads"); ca = it.second }
+        eq(a.ids, listOf("t1", "t2"), "sync a data")
+        eq(srv.log.filter { it.startsWith("PUT") }, listOf("PUT if-none-match", "PUT if-match"), "sync conditional PUTs")
+    }
+    // conflicts, same change is no conflict, deleted data asks, first sync with own data asks
+    run {
+        val srv = FakeDav(); val a = FakeDevice(mutableListOf("t1")); val b = FakeDevice(mutableListOf())
+        var ca = Sync.once(cfg, a, srv, now).second; var cb = Sync.once(cfg, b, srv, now).second
+        a.ids.add("from-a"); b.ids.add("from-b")
+        cb = Sync.once(cb, b, srv, now).second
+        val (o, same) = Sync.once(ca, a, srv, now)
+        check(o is SyncOutcome.Conflict && same == ca) { "sync conflict" }
+        ca = Sync.keepRemote(ca, a, (o as SyncOutcome.Conflict).remote, o.etag, now)
+        eq(a.ids, listOf("t1", "from-b"), "sync keep remote")
+        eq(t(Sync.once(ca, a, srv, now).first), "Unchanged", "sync after keep remote")
+        a.ids.add("same"); b.ids.add("same")
+        ca = Sync.once(ca, a, srv, now).second
+        eq(t(Sync.once(cb, b, srv, now).first), "Unchanged", "sync same change is no conflict")
+        a.ids.clear()
+        check(Sync.once(ca, a, srv, now).first is SyncOutcome.Conflict) { "sync deleted data asks" }
+        val c = FakeDevice(mutableListOf("x"))
+        val (oc, cc) = Sync.once(cfg, c, srv, now)
+        check(oc is SyncOutcome.Conflict) { "sync first sync with own data asks" }
+        Sync.keepLocal(cc, c, srv, (oc as SyncOutcome.Conflict).etag, now)
+        eq(String(srv.files[url]!!.first), "x", "sync keep local")
+    }
+    // without ETags
+    run {
+        val srv = FakeDav(tags = false); val a = FakeDevice(mutableListOf("t1")); val b = FakeDevice(mutableListOf())
+        var ca = Sync.once(cfg, a, srv, now).second
+        var cb = Sync.once(cfg, b, srv, now).second
+        eq(t(Sync.once(cb, b, srv, now).first), "Unchanged", "sync no etag unchanged")
+        a.ids.add("t2"); Sync.once(ca, a, srv, now).let { eq(t(it.first), "Uploaded", "sync no etag upload"); ca = it.second }
+        Sync.once(cb, b, srv, now).let { eq(t(it.first), "Downloaded", "sync no etag download"); cb = it.second }
+        eq(b.ids, listOf("t1", "t2"), "sync no etag data")
+    }
+    // errors
+    check(try { Sync.once(cfg.copy(pass = "x"), FakeDevice(mutableListOf("t")), FakeDav(), now); false } catch (e: SyncError) { e.message!!.contains("access denied") }) { "sync wrong login" }
+    check(try { Sync.once(cfg, FakeDevice(mutableListOf("t")), SyncHttp { _, _, _, _ -> throw java.io.IOException("offline") }, now); false } catch (e: SyncError) { e.message!!.contains("not reachable") }) { "sync offline" }
+    // hash: row order and device-only settings don't matter, recomputed recurring values neither
+    val tx1 = Tx("a", "x", LocalDate.of(2026, 1, 1), 1); val tx2 = Tx("b", "x", LocalDate.of(2026, 1, 2), 2)
+    val r = RecItem("r1", "k", -1, null, "Netflix", Period.MONTHLY, -1299, LocalDate.of(2026, 12, 1), "subscriptions", "x", 5, true, RecStatus.CONFIRMED)
+    fun hh(txs: List<Tx>, rec: RecItem, st: Map<String, String>) = Sync.dataHash(emptyList(), txs, emptyMap(), emptyMap(), listOf(rec), emptyList(), emptyList(), emptyList(), st)
+    eq(hh(listOf(tx1, tx2), r, mapOf("cycle_mode" to "SALARY", "last_backup" to "2026-12-01")), hh(listOf(tx2, tx1), r.copy(amount = -1399, count = 6, lastDate = LocalDate.of(2027, 1, 1)), mapOf("cycle_mode" to "SALARY")), "sync hash stable")
+    check(hh(listOf(tx1), r, emptyMap()) != hh(listOf(tx1), r.copy(status = RecStatus.REJECTED), emptyMap())) { "sync hash sees decisions" }
+    eq(Sync.fileUrl(cfg.copy(file = "mein file.zip")), "https://dav.example/spielraum/mein%20file.zip", "sync file url")
+    println("sync: OK")
+}
+
+fun remindTests() {
+    val s = mapOf(Reminders.assetKey("scalable") to "7", Reminders.sourceKey("revolut") to "0", Reminders.BACKUP_KEY to "x")
+    eq(Reminders.days(s, Reminders.assetKey("scalable"), Reminders.ASSET), 7, "remind own days")
+    eq(Reminders.days(s, Reminders.assetKey("other"), Reminders.ASSET), 30, "remind default")
+    eq(Reminders.days(s, Reminders.sourceKey("revolut"), Reminders.SOURCE), null, "remind off")
+    eq(Reminders.days(s, Reminders.BACKUP_KEY, Reminders.BACKUP), 7, "remind bad value = default")
+    check(!Reminders.isDue(LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 17), 7) && Reminders.isDue(LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 18), 7)) { "remind due" }
+    check(Reminders.isDue(null, LocalDate.of(2026, 12, 18), 7) && !Reminders.isDue(LocalDate.of(2020, 1, 1), LocalDate.of(2026, 12, 18), null)) { "remind never/off" }
 }

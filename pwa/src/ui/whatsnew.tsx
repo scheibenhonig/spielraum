@@ -4,8 +4,8 @@ import { notify } from './ctx'
 import { Dialog, showDialog } from './kit'
 
 /** all entries, newest first */
-export const allNews: News[] = Object.values(import.meta.glob<{ default: News }>('../news/2*.ts', { eager: true }))
-  .map((m) => m.default).sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+export const allNews: News[] = Object.values(import.meta.glob<{ default: News }>('../news/2*.json', { eager: true }))
+  .map((m) => m.default).filter((n) => n.only !== 'android').sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
 
 /** the newest entry this device has seen (per device: localStorage) */
 const KEY = 'spielraum.news-seen'

@@ -39,7 +39,11 @@ object De {
         Regex("""^text differs \(no “(.+)”\)$""") to "anderer Text (ohne „\$1“)",
         Regex("""^(.+) is a PDF\. PDF statements cannot be read; please export CSV \(or CAMT\) instead\.$""") to "\$1 ist ein PDF. PDF-Kontoauszüge kann Spielraum nicht lesen – exportiere stattdessen eine CSV-Datei (oder CAMT).",
         Regex("""^(.+) looks like MT940\. Please export CSV or CAMT instead\.$""") to "\$1 sieht nach MT940 aus. Bitte exportiere stattdessen CSV oder CAMT.",
-        Regex("""^(.+): unknown format\. Supported: Volksbank CSV, Revolut CSV, CAMT XML\.$""") to "\$1: unbekanntes Format. Unterstützt werden Volksbank-CSV, Revolut-CSV und CAMT-XML.",
+        Regex("""^(.+): unknown format\. Supported: Volksbank CSV, Revolut CSV, Trade Republic CSV, CAMT XML\.$""") to "\$1: unbekanntes Format. Unterstützt werden Volksbank-CSV, Revolut-CSV, Trade-Republic-CSV und CAMT-XML.",
+        Regex("""^(Upload|Download): access denied \((\d+)\)\. Check user name and password\.$""") to "\$1: Zugriff verweigert (\$2). Benutzername und Passwort prüfen.",
+        Regex("""^(Upload|Download): folder not found \(404\)\. Check the address\.$""") to "\$1: Ordner nicht gefunden (404). Adresse prüfen.",
+        Regex("""^(Upload|Download): the server answered (\d+)\.$""") to "\$1: Der Server hat mit \$2 geantwortet.",
+        Regex("""^Server not reachable \((.*)\)\. Check the address and the connection\.$""") to "Server nicht erreichbar (\$1). Adresse und Verbindung prüfen.",
         Regex("""^XML file could not be read: (.*)$""") to "Die XML-Datei konnte nicht gelesen werden: \$1",
         Regex("""^The ZIP file could not be read: (.*)$""") to "Die ZIP-Datei konnte nicht gelesen werden: \$1",
         Regex("""^Not a Spielraum backup \((.*)\)$""") to "Kein Spielraum-Backup (\$1)",
@@ -1029,5 +1033,61 @@ set for this booking	für diese Buchung festgelegt
 default	Standard
 No JSON object found in the text.	Im Text wurde kein JSON-Objekt gefunden.
 The JSON is not an object.	Das JSON ist kein Objekt.
+Reminders…	Erinnerungen…
+Sync between devices (WebDAV)…	Sync zwischen Geräten (WebDAV)…
+What’s new	Was ist neu
+All data stays on this phone (app storage, deleted when the app is uninstalled). The app uses the internet only for the sync with your own server, if you turn it on (⋮ → Sync). 	Alle Daten bleiben auf diesem Handy (App-Speicher, wird beim Deinstallieren gelöscht). Das Internet nutzt die App nur für den Sync mit deinem eigenen Server, wenn du ihn einschaltest (⋮ → Sync). 
+Data comes only from bank exports you import (Volksbank CSV, Revolut CSV, Trade Republic CSV, CAMT XML).\n\n	Die Daten stammen nur aus Bankexporten, die du importierst (Volksbank-CSV, Revolut-CSV, Trade-Republic-CSV, CAMT-XML).\n\n
+\nImport an export of your account transactions (Volksbank CSV, Revolut CSV, Trade Republic CSV or CAMT XML). 	\nImportiere einen Export deiner Kontoumsätze (Volksbank-CSV, Revolut-CSV, Trade-Republic-CSV oder CAMT-XML). 
+Sync from your server (WebDAV)	Vom eigenen Server synchronisieren (WebDAV)
+Reminder: off…	Erinnerung: aus…
+Reminder: after {0} days…	Erinnerung: nach {0} Tagen…
+Reminder: {0}	Erinnerung: {0}
+A reminder shows at the top of the overview. 0 = no reminder.	Die Erinnerung erscheint oben in der Übersicht. 0 = keine Erinnerung.
+Remind me when the value is older than … days	Erinnern, wenn der Wert älter ist als … Tage
+Please enter whole days (0–999).	Bitte ganze Tage eingeben (0–999).
+⤓ {0}: bank data older than … days	⤓ {0}: Bankdaten älter als … Tage
+📈 {0}: value older than … days	📈 {0}: Wert älter als … Tage
+🔒 Backup older than … days	🔒 Backup älter als … Tage
+Reminders	Erinnerungen
+When something is older than this, a reminder shows at the top of the overview. 0 = no reminder.	Ist etwas älter, erscheint oben in der Übersicht eine Erinnerung. 0 = keine Erinnerung.
+Trade Republic: if you pay with its card or get your salary there, choose “everyday account”. The portfolio value is not in the export; add it under Wealth & liquidity (＋ Add investment or savings) if you like.	Trade Republic: Wenn du mit der Karte zahlst oder dein Gehalt dort eingeht, wähle „Alltagskonto“. Der Depotwert steht nicht im Export; du kannst ihn unter Vermögen & Liquidität eintragen (＋ Geldanlage oder Sparguthaben hinzufügen).
+How do you use this account?\n\n• Everyday account (current account, card account): its income and spending decide what you can still spend.\n• Saving or investing (call money, broker, pockets): not part of the Spielraum. Money you move there leaves the Spielraum as saved; its balance shows under Wealth & liquidity.\n\nYou can change this any time under ⋮ → Accounts & balances.	Wie nutzt du dieses Konto?\n\n• Alltagskonto (Girokonto, Kartenkonto): Seine Einnahmen und Ausgaben bestimmen, wie viel du noch ausgeben kannst.\n• Sparen oder Anlegen (Tagesgeld, Depot-Verrechnungskonto, Pockets): nicht Teil des Spielraums. Geld, das du dorthin überweist, verlässt den Spielraum als gespart; der Kontostand erscheint unter Vermögen & Liquidität.\n\nÄndern kannst du das jederzeit unter ⋮ → Konten & Kontostände.
+New account: {0}	Neues Konto: {0}
+Everyday account	Alltagskonto
+Saving / investing	Sparen / Anlegen
+Decide later	Später entscheiden
+Sync: data from the server taken over	Sync: Daten vom Server übernommen
+Sync: saved on the server	Sync: auf dem Server gespeichert
+Sync: everything up to date	Sync: alles aktuell
+Sync failed	Sync fehlgeschlagen
+Sync: changed on two devices	Sync: auf zwei Geräten geändert
+The data on the server was changed on another device, and the data here was changed too. Spielraum cannot combine them. Which one should be kept? The other one’s changes since the last sync are lost.\n\nTip: make a backup first (⋮ → Back up data) if you are unsure.	Die Daten auf dem Server wurden auf einem anderen Gerät geändert, und hier wurde auch etwas geändert. Spielraum kann beides nicht zusammenführen. Welcher Stand soll gelten? Die Änderungen des anderen seit dem letzten Sync gehen verloren.\n\nTipp: Wenn du unsicher bist, mach vorher ein Backup (⋮ → Daten sichern).
+Keep this device’s	Stand dieses Geräts
+Take the server’s	Stand vom Server
+Later	Später
+Sync	Sync
+The demo profile is not synced.	Das Demoprofil wird nicht synchronisiert.
+The data on the server is encrypted with your backup password. Choose one now — on your other devices, enter the same password.	Die Daten auf dem Server werden mit deinem Backup-Passwort verschlüsselt. Lege jetzt eins fest – auf deinen anderen Geräten gibst du dasselbe Passwort ein.
+Last sync: {0}	Letzter Sync: {0}
+Not synced yet.	Noch nicht synchronisiert.
+Keeps your devices in step through a file on your own WebDAV server (e.g. Nextcloud or rclone). The file is the encrypted backup (backup password), the server cannot read it. Without merging: if two devices changed something before syncing, you choose which one to keep. Settings here apply to this device only.	Hält deine Geräte über eine Datei auf deinem eigenen WebDAV-Server (z. B. Nextcloud oder rclone) auf demselben Stand. Die Datei ist das verschlüsselte Backup (Backup-Passwort), der Server kann sie nicht lesen. Ohne Zusammenführen: Haben zwei Geräte vor dem Sync etwas geändert, wählst du, welcher Stand gilt. Diese Einstellungen gelten nur für dieses Gerät.
+Sync this profile	Dieses Profil synchronisieren
+Folder address (WebDAV), e.g. https://dav.example.org/spielraum/	Ordneradresse (WebDAV), z. B. https://dav.example.org/spielraum/
+User name	Benutzername
+Password (of the server)	Passwort (des Servers)
+File name (the same on all devices)	Dateiname (auf allen Geräten gleich)
+Sync with your own server (WebDAV)	Sync über deinen eigenen Server (WebDAV)
+Save and sync	Speichern und synchronisieren
+Please enter an https:// address.	Bitte eine https://-Adresse eingeben.
+✨ New: {0}	✨ Neu: {0}
+✨ What’s new ({0})	✨ Was ist neu ({0})
+⚠ Sync failed	⚠ Sync fehlgeschlagen
+No server address set.	Keine Serveradresse eingetragen.
+The file on the server was changed meanwhile. Please sync again.	Die Datei auf dem Server wurde inzwischen geändert. Bitte noch einmal synchronisieren.
+Download: no data.	Download: keine Daten.
+The file on the server has another password than this device’s backup password. Enter the same backup password on all devices.	Die Datei auf dem Server hat ein anderes Passwort als das Backup-Passwort dieses Geräts. Gib auf allen Geräten dasselbe Backup-Passwort ein.
+The file on the server is not a Spielraum backup.	Die Datei auf dem Server ist kein Spielraum-Backup.
+Set a backup password first (⋮ → Back up data).	Lege zuerst ein Backup-Passwort fest (⋮ → Daten sichern).
 """
 }

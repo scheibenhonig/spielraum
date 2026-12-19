@@ -98,11 +98,11 @@ function check(status: number, what: string) {
   if (status < 200 || status >= 300) throw new SyncError(`${what}: the server answered ${status}.`)
 }
 
-/** upload; with [etag] only if the server still has that version (else the next sync sees the change) */
-async function upload(c: SyncConfig, http: Http, bytes: Uint8Array, etag: string | null): Promise<string | null> {
+/** upload; [etag]: only over that version; [isNew]: only if there is no file yet (else, without an ETag, unconditional) */
+async function upload(c: SyncConfig, http: Http, bytes: Uint8Array, etag: string | null, isNew = false): Promise<string | null> {
   const headers: Record<string, string> = { ...auth(c), 'Content-Type': 'application/zip' }
   if (etag) headers['If-Match'] = etag
-  else headers['If-None-Match'] = '*'
+  else if (isNew) headers['If-None-Match'] = '*'
   const r = await http(fileUrl(c), { method: 'PUT', headers, body: bytes })
   if (r.status === 412) throw new SyncError('The file on the server was changed meanwhile. Please sync again.')
   check(r.status, 'Upload')
@@ -127,7 +127,7 @@ export async function syncOnce(c: SyncConfig, local: Local, http: Http): Promise
   if (r.status === 404) {
     // nothing on the server yet (or it was deleted): upload
     const ex = await local.export()
-    const etag = await upload(c, http, ex.bytes, null)
+    const etag = await upload(c, http, ex.bytes, null, true)
     return [{ t: 'uploaded' }, { ...c, etag, hash: ex.hash, rhash: fp(ex.bytes), last: now, error: null }]
   }
   let remote: Uint8Array | null = null

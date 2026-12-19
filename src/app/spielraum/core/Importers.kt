@@ -12,6 +12,7 @@ import org.w3c.dom.Node
  *  - Volksbank / Raiffeisenbank CSV (online banking "Umsätze → Export → CSV", Atruvia format,
  *    and the older format with an S/H column) and similar German bank CSVs (Buchungstag + Betrag),
  *  - Revolut CSV (app: Account → Statement → Excel),
+ *  - Trade Republic transaction export CSV (app: profile → Kontoauszüge → Transaktionsexport),
  *  - ISO 20022 CAMT.052/.053/.054 XML (the standard format of European banks), also as ZIP.
  */
 object Importers {
@@ -26,10 +27,11 @@ object Importers {
             throw ImportError("$name looks like MT940. Please export CSV or CAMT instead.")
         for (d in charArrayOf(';', ',', '\t')) {
             val rows = Text.parseCsv(text, d)
+            TradeRepublic.read(rows)?.let { return it }
             Revolut.read(rows)?.let { return it }
             GermanCsv.read(rows)?.let { return it }
         }
-        throw ImportError("$name: unknown format. Supported: Volksbank CSV, Revolut CSV, CAMT XML.")
+        throw ImportError("$name: unknown format. Supported: Volksbank CSV, Revolut CSV, Trade Republic CSV, CAMT XML.")
     }
 
     private fun readZip(bytes: ByteArray): ImportResult {
@@ -216,6 +218,59 @@ object Revolut {
             }
         }
         return ImportResult("Revolut CSV", Importers.balances(accounts, txs), txs, skipped)
+    }
+}
+
+/**
+ * Trade Republic transaction export: one account "Trade Republic (EUR)", only euro rows; fee and tax are
+ * netted into the amount; rows without money (splits, deliveries) and other currencies are skipped.
+ * Same ids as the web app (pwa/src/core/importers.ts), so backups move between both without duplicates.
+ */
+object TradeRepublic {
+    const val PREFIX = "traderepublic:"
+
+    /** plain decimal point numbers ("-122.55", "-6.400000") → cents */
+    private fun num(s: String): Long? = if (s.isEmpty()) null else s.toBigDecimalOrNull()?.movePointRight(2)?.setScale(0, java.math.RoundingMode.HALF_UP)?.toLong()
+
+    fun read(rows: List<List<String>>): ImportResult? {
+        if (rows.isEmpty()) return null
+        val head = rows[0]
+        val c = Importers
+        val iTxId = c.col(head, "transactionid"); val iAccType = c.col(head, "accounttype"); val iAsset = c.col(head, "assetclass")
+        val iDate = c.col(head, "date"); val iAmount = c.col(head, "amount")
+        if (iTxId < 0 || iAccType < 0 || iAsset < 0 || iDate < 0 || iAmount < 0) return null
+        val iTime = c.col(head, "datetime"); val iType = c.col(head, "type"); val iName = c.col(head, "name")
+        val iFee = c.col(head, "fee"); val iTax = c.col(head, "tax"); val iCur = c.col(head, "currency")
+        val iDesc = c.col(head, "description"); val iCp = c.col(head, "counterpartyname")
+        val iIban = c.col(head, "counterpartyiban"); val iRef = c.col(head, "paymentreference")
+        val accId = "${PREFIX}EUR"
+        val accounts = LinkedHashMap<String, Account>()
+        val ids = Importers.Ids()
+        val txs = ArrayList<Tx>()
+        var skipped = 0
+        val time = Regex("T(\\d{2}):(\\d{2}):(\\d{2})")
+        with(Importers) {
+            for (r in rows.drop(1)) {
+                val cur = r.at(iCur).ifBlank { "EUR" }
+                val date = Text.date(r.at(iDate))
+                val am = num(r.at(iAmount)); val fee = num(r.at(iFee)); val tax = num(r.at(iTax))
+                if (cur != "EUR" || date == null || (am == null && fee == null && tax == null)) { skipped++; continue }
+                val amount = (am ?: 0) + (fee ?: 0) + (tax ?: 0)
+                if (amount == 0L) { skipped++; continue }
+                accounts.getOrPut(accId) { Account(accId, "Trade Republic (EUR)", "", "EUR", bank = "Trade Republic") }
+                val desc = r.at(iDesc).replace(Regex("\\s+"), " ")
+                val cp = r.at(iCp).ifBlank { r.at(iName) }.ifBlank { desc }
+                val t = time.find(r.at(iTime))
+                val secs = if (t != null) t.groupValues[1].toLong() * 3600 + t.groupValues[2].toLong() * 60 + t.groupValues[3].toLong() else 0L
+                txs.add(Tx(
+                    id = ids.next(accId, date, amount, r.at(iTxId).ifBlank { desc }),
+                    account = accId, date = date, amount = amount, currency = "EUR", counterparty = cp,
+                    iban = r.at(iIban).replace(" ", "").uppercase(), purpose = r.at(iRef).replace(Regex("\\s+"), " ").ifBlank { desc },
+                    bookingText = r.at(iType), sortKey = date.toEpochDay() * 100000 + secs,
+                ))
+            }
+        }
+        return ImportResult("Trade Republic CSV", accounts.values.toList(), txs, skipped)
     }
 }
 

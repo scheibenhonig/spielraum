@@ -87,6 +87,14 @@ object Categories {
             "ATM" -> return "cash"
             "FEE" -> return "fees"
         }
+        if (t.account.startsWith(TradeRepublic.PREFIX)) {
+            val ty = t.bookingText.uppercase()
+            if (ty in setOf("BUY", "SELL", "SAVINGS_PLAN", "BENEFITS_SAVEBACK")) return "savings"
+            if (ty in setOf("DIVIDEND", "DISTRIBUTION", "INTEREST_PAYMENT") && t.amount > 0) return INCOME
+            if (ty in setOf("TAX_OPTIMIZATION", "EARNINGS", "PRE_DETERMINED_TAX_BASE")) return if (t.amount > 0) TAX_REFUND else "fees"
+            if (ty.endsWith("_FEE")) return "fees"
+            if (ty.contains("ATM")) return "cash"
+        }
         val text = Text.fold(listOf(t.counterparty, t.purpose, t.bookingText, t.bankCategory).joinToString("  "))
         for ((id, kws) in compiled) {
             if ((id == INCOME || id == REIMBURSEMENT || id == TAX_REFUND) && t.amount <= 0) continue

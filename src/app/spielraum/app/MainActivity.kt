@@ -53,6 +53,13 @@ import app.spielraum.core.Account
 import app.spielraum.core.Asset
 import app.spielraum.core.AssetKind
 import app.spielraum.core.Wealth
+import app.spielraum.core.Reminders
+import app.spielraum.core.TradeRepublic
+import app.spielraum.core.Sync
+import app.spielraum.core.SyncConfig
+import app.spielraum.core.SyncError
+import app.spielraum.core.SyncLocal
+import app.spielraum.core.SyncOutcome
 import app.spielraum.core.Categories
 import app.spielraum.core.Categorizer
 import app.spielraum.core.Cycle
@@ -351,6 +358,13 @@ class MainActivity : Activity() {
         super.onResume()
         // a new day changes "today" in the forecast
         if (st != null && st!!.fc.today != LocalDate.now()) reload()
+        if (st != null) syncNow()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // a change waiting to be synced goes now, before the app is in the background
+        if (syncPending) syncNow()
     }
 
     // ---------------------------------------------------------------- shell
@@ -414,15 +428,18 @@ class MainActivity : Activity() {
             L("Settings") to listOf(
                 MoreItem("🌐", "Language / Sprache") { languageDialog() },
                 MoreItem("🗓", L("Cycle (what a “month” is)")) { cycleDialog() },
+                MoreItem("🔔", L("Reminders…")) { remindersDialog() },
                 MoreItem("🏷", L("Categories & text rules")) { categoriesDialog() },
                 MoreItem("👤", L("Profiles (e.g. demo data)…")) { profilesDialog() }),
             L("Data") to listOf(
                 MoreItem("⤓", L("Import transactions")) { pickFiles(REQ_IMPORT) },
                 MoreItem("💾", L("Back up data")) { backupDialog() },
                 MoreItem("↺", L("Restore backup")) { pickFiles(REQ_RESTORE) },
+                MoreItem("⇅", L("Sync between devices (WebDAV)…")) { syncDialog() },
                 MoreItem("📄", L("Share log")) { AppLog.share(this) }),
             L("Help") to listOf(
                 MoreItem("ⓘ", L("Help topics")) { open(Page.Help) },
+                MoreItem("✨", L("What’s new")) { showNews(all = true) },
                 MoreItem("🤖", L("Links for AI assistants")) { linksHelp() },
                 MoreItem("📱", L("About")) { about() }),
             "" to listOf(MoreItem("🗑", L("Delete all data"), danger = true) { deleteAllData() }),
@@ -617,8 +634,8 @@ class MainActivity : Activity() {
         val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "?" }
         Ui.message(this, L("Spielraum {0}", v),
             L("Tracks your fixed costs and shows how much you can still spend in this cycle.\n\n") +
-                L("All data stays on this phone (app storage, deleted when the app is uninstalled): the app has no internet permission. ") +
-                L("Data comes only from bank exports you import (Volksbank CSV, Revolut CSV, CAMT XML).\n\n") +
+                L("All data stays on this phone (app storage, deleted when the app is uninstalled). The app uses the internet only for the sync with your own server, if you turn it on (⋮ → Sync). ") +
+                L("Data comes only from bank exports you import (Volksbank CSV, Revolut CSV, Trade Republic CSV, CAMT XML).\n\n") +
                 L("Backups: ⋮ → Back up data (password-protected ZIP in Download/Spielraum).\n\nFor problems: ⋮ → Share log, and send the file."))
     }
 
@@ -764,8 +781,10 @@ class MainActivity : Activity() {
                     "${s.recs.count { it.status == RecStatus.CONFIRMED }} confirmed), ${s.data.budgets.size} budgets, " +
                     "cycle ${s.cycle.mode} ${s.cycle.start}..${s.cycle.end}, ${Profiles.active(this).logLine}")
                 runOnUiThread {
+                    initNews(s.data.txs.isNotEmpty() || s.data.accounts.isNotEmpty())
                     st = s; render(); then?.invoke(s)
                     pendingLinks?.let { pendingLinks = null; confirmLinks(it) }
+                    scheduleSync()
                 }
             } catch (e: Throwable) {
                 AppLog.e("compute failed", e)
@@ -868,7 +887,7 @@ class MainActivity : Activity() {
         if (s.data.txs.isEmpty()) {
             val c = card()
             c.addView(text(L("Welcome to Spielraum"), 20f, TEXT, true))
-            c.addView(text(L("\nImport an export of your account transactions (Volksbank CSV, Revolut CSV or CAMT XML). ") +
+            c.addView(text(L("\nImport an export of your account transactions (Volksbank CSV, Revolut CSV, Trade Republic CSV or CAMT XML). ") +
                 L("Spielraum finds your recurring payments, you confirm them, and it shows how much you can still spend in this cycle.\n\n") +
                 L("Tip: export 6–12 months so recurring payments can be recognised.\n"), 15f, SUB))
             c.addView(button(L("Import bank export")) { pickFiles(REQ_IMPORT) }, lp())
@@ -876,6 +895,8 @@ class MainActivity : Activity() {
             c.addView(button(L("How to export from my bank"), filled = false) { open(Page.HelpTopic("import")) }, lp())
             c.addView(View(this), lp(h = dp(8)))
             c.addView(button(L("Restore a backup"), filled = false) { pickFiles(REQ_RESTORE) }, lp())
+            c.addView(View(this), lp(h = dp(8)))
+            c.addView(button(L("Sync from your server (WebDAV)"), filled = false) { syncDialog() }, lp())
             c.addView(View(this), lp(h = dp(8)))
             c.addView(button(L("Try with demo data"), filled = false) { createDemo() }, lp())
             c.addView(text(L("The demo opens as a separate profile; your own data stays apart (⋮ → Profiles)."), 12.5f, SUB).apply { setPadding(0, dp(6), 0, 0) })
@@ -986,11 +1007,13 @@ class MainActivity : Activity() {
         col.addView(c)
     }
 
-    /** sources (banks) of counted accounts whose newest data is older than a week */
+    /** sources (banks) of counted accounts whose newest data is older than their reminder (default a week) */
     private fun staleSources(s: State) = s.fc.sources.filter { src ->
         src.accounts.any { a -> s.fc.accounts.any { it.id == a.id } } &&
-            (src.asOf == null || src.asOf.isBefore(s.fc.today.minusDays(STALE_DAYS)))
+            Reminders.isDue(src.asOf, s.fc.today, Reminders.days(s.settings, Reminders.sourceKey(src.id), Reminders.SOURCE))
     }
+    private fun assetDays(s: State, a: Asset) = Reminders.days(s.settings, Reminders.assetKey(a.id), Reminders.ASSET)
+    private fun staleAssets(s: State) = s.data.assets.filter { Reminders.isDue(it.asOf, s.fc.today, assetDays(s, it)) }
 
     private fun note(msg: String, action: String?, onClick: () -> Unit): View {
         val c = card()
@@ -2617,10 +2640,10 @@ class MainActivity : Activity() {
                 c.addView(r)
             }
             for (a in assets) {
-                val age = ChronoUnit.DAYS.between(a.asOf, s.fc.today)
-                val r = row(a.name, money(a.value), sub = L("as of {0}", date(a.asOf)) + (if (age > Wealth.STALE_DAYS) L(" · please update") else "") +
+                val old = Reminders.isDue(a.asOf, s.fc.today, assetDays(s, a))
+                val r = row(a.name, money(a.value), sub = L("as of {0}", date(a.asOf)) + (if (old) L(" · please update") else "") +
                     (if (a.note.isNotBlank()) " · ${a.note}" else ""))
-                if (age > Wealth.STALE_DAYS) ((r.getChildAt(0) as LinearLayout).getChildAt(1) as TextView).setTextColor(RED)
+                if (old) ((r.getChildAt(0) as LinearLayout).getChildAt(1) as TextView).setTextColor(RED)
                 clickable(r) { assetOptions(a) }
                 c.addView(r)
             }
@@ -2632,13 +2655,16 @@ class MainActivity : Activity() {
     }
 
     private fun assetOptions(a: Asset) {
+        val d = st?.let { assetDays(it, a) } ?: Reminders.ASSET
         AlertDialog.Builder(this).setTitle(a.name)
-            .setItems(arrayOf(L("Update value (today)…"), L("Edit…"), L("Delete"))) { _, i ->
+            .setItems(arrayOf(L("Update value (today)…"), L("Edit…"), if (d == null) L("Reminder: off…") else L("Reminder: after {0} days…", d), L("Delete"))) { _, i ->
                 when (i) {
                     0 -> Ui.askAmount(this, L("{0} today", a.name), a.value, L("Current value, e.g. from the broker's app.")) { v ->
                         write { store.saveAsset(a.copy(value = v, asOf = LocalDate.now())); AppLog.i("asset value updated") }
                     }
                     1 -> assetForm(a)
+                    2 -> daysDialog(L("Reminder: {0}", a.name), L("A reminder shows at the top of the overview. 0 = no reminder."),
+                        listOf(Triple(Reminders.assetKey(a.id), L("Remind me when the value is older than … days"), Reminders.ASSET)))
                     else -> AlertDialog.Builder(this).setTitle(L("Delete {0}?", a.name)).setMessage(L("Its value history is deleted too."))
                         .setPositiveButton(L("Delete")) { _, _ -> write { store.deleteAsset(a.id) } }
                         .setNegativeButton(L("Cancel"), null).show()
@@ -2678,6 +2704,181 @@ class MainActivity : Activity() {
             .setNegativeButton(L("Cancel"), null).show()
     }
 
+    // ---------------------------------------------------------------- reminders
+
+    /** number fields for reminder days ([key], label, default); 0 = off; defaults are not stored */
+    private fun daysDialog(title: String, msg: String, items: List<Triple<String, String, Int>>) {
+        val s = st ?: return
+        val box = vbox().apply { setPadding(dp(24), dp(8), dp(24), 0) }
+        box.addView(text(msg, 14f, SUB))
+        val fields = items.map { (key, label, def) ->
+            box.addView(text(label, 13f, SUB).apply { setPadding(0, dp(10), 0, 0) })
+            EditText(this).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setText((Reminders.days(s.settings, key, def) ?: 0).toString())
+                setSelectAllOnFocus(true)
+            }.also { box.addView(it) }
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(L("Save")) { _, _ ->
+                val values = fields.map { it.text.toString().trim().toIntOrNull() }
+                if (values.any { it == null || it < 0 || it > 999 }) { Ui.message(this, title, L("Please enter whole days (0–999).")); return@setPositiveButton }
+                write { items.forEachIndexed { i, (key, _, def) -> store.setSetting(key, if (values[i] == def) null else values[i].toString()) } }
+            }
+            .setNegativeButton(L("Cancel"), null).show()
+    }
+
+    private fun remindersDialog() {
+        val s = st ?: return
+        val items = ArrayList<Triple<String, String, Int>>()
+        for (src in s.fc.sources) items.add(Triple(Reminders.sourceKey(src.id), L("⤓ {0}: bank data older than … days", src.name), Reminders.SOURCE))
+        for (a in s.data.assets) items.add(Triple(Reminders.assetKey(a.id), L("📈 {0}: value older than … days", a.name), Reminders.ASSET))
+        items.add(Triple(Reminders.BACKUP_KEY, L("🔒 Backup older than … days"), Reminders.BACKUP))
+        daysDialog(L("Reminders"), L("When something is older than this, a reminder shows at the top of the overview. 0 = no reminder."), items)
+    }
+
+    // ---------------------------------------------------------------- what's new (pwa/src/news/*.json → News.kt)
+
+    private fun newsPrefs() = getSharedPreferences("news", MODE_PRIVATE)
+    private fun newsTitle(n: News.Entry) = if (I18n.de) n.deTitle else n.enTitle
+    private fun newsUnseen(): List<News.Entry> { val seen = newsPrefs().getString("seen", null) ?: return emptyList(); return News.ALL.filter { it.id > seen } }
+
+    /** first start of this feature: a new user has seen everything, someone with data sees the last 14 days */
+    private fun initNews(hasData: Boolean) {
+        if (newsPrefs().contains("seen") || News.ALL.isEmpty()) return
+        newsPrefs().edit().putString("seen", if (hasData) LocalDate.now().minusDays(14).toString() else News.ALL[0].id).apply()
+    }
+
+    private fun showNews(all: Boolean) {
+        val items = if (all) News.ALL else newsUnseen().ifEmpty { News.ALL }
+        val box = vbox().apply { setPadding(dp(24), dp(8), dp(24), dp(8)) }
+        for (n in items) {
+            val d = n.id.take(10).split('-')
+            box.addView(text(newsTitle(n) + "  · ${d[2]}.${d[1]}.${d[0]}", 15f, TEXT, true).apply { setPadding(0, dp(10), 0, dp(4)) })
+            box.addView(text(if (I18n.de) n.deText else n.enText, 14f, SUB))
+        }
+        AlertDialog.Builder(this).setTitle(L("What’s new")).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("OK", null)
+            .setOnDismissListener { if (News.ALL.isNotEmpty()) { newsPrefs().edit().putString("seen", News.ALL[0].id).apply(); render() } }
+            .show()
+    }
+
+    // ---------------------------------------------------------------- new accounts: how are they used?
+
+    private fun askAccountUse(accs: List<Account>) {
+        val a = accs.firstOrNull() ?: return
+        val hint = if (a.id.startsWith(TradeRepublic.PREFIX)) "\n\n" + L("Trade Republic: if you pay with its card or get your salary there, choose “everyday account”. The portfolio value is not in the export; add it under Wealth & liquidity (＋ Add investment or savings) if you like.") else ""
+        val box = vbox().apply { setPadding(dp(24), dp(8), dp(24), 0) }
+        box.addView(text(L("How do you use this account?\n\n• Everyday account (current account, card account): its income and spending decide what you can still spend.\n• Saving or investing (call money, broker, pockets): not part of the Spielraum. Money you move there leaves the Spielraum as saved; its balance shows under Wealth & liquidity.\n\nYou can change this any time under ⋮ → Accounts & balances.") + hint, 14f, SUB))
+        val next = { askAccountUse(accs.drop(1)) }
+        AlertDialog.Builder(this).setTitle(L("New account: {0}", accountLabel(a))).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(L("Everyday account")) { _, _ -> write { store.saveAccount(a.copy(include = true)); AppLog.i("new account: everyday") }; next() }
+            .setNeutralButton(L("Saving / investing")) { _, _ -> write { store.saveAccount(a.copy(include = false)); AppLog.i("new account: saving") }; next() }
+            .setNegativeButton(L("Decide later")) { _, _ -> next() }
+            .setCancelable(false).show()
+    }
+
+    // ---------------------------------------------------------------- sync (core/Sync.kt, SyncAndroid.kt, docs/sync.md)
+
+    private val syncHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val syncLater = Runnable { syncNow() }
+    private var syncBusy = false
+    private var syncPending = false
+    private val syncAsked = HashSet<String>()
+
+    /** sync a few seconds after a change (changes come in bursts) */
+    private fun scheduleSync() {
+        if (syncBusy || !SyncAndroid.active(this)) return
+        syncHandler.removeCallbacks(syncLater); syncPending = true
+        syncHandler.postDelayed(syncLater, 4000)
+    }
+
+    private fun syncNow(interactive: Boolean = false) {
+        syncHandler.removeCallbacks(syncLater); syncPending = false
+        if (!SyncAndroid.active(this) || syncBusy) return
+        syncBusy = true
+        Ui.bg.execute {
+            var c = SyncAndroid.config(this)
+            try {
+                val pw = store.settings()[Keys2.BACKUP_PW] ?: throw SyncError("Set a backup password first (⋮ → Back up data).")
+                val local = SyncAndroid.local(this, store, pw)
+                val (o, nc) = Sync.once(c, local, SyncAndroid.http, java.time.Instant.now().toString())
+                c = nc; SyncAndroid.save(this, c)
+                AppLog.i("sync: ${o::class.simpleName}")
+                when (o) {
+                    is SyncOutcome.Downloaded -> reload { runOnUiThread { Toast.makeText(this, L("Sync: data from the server taken over"), Toast.LENGTH_SHORT).show() } }
+                    is SyncOutcome.Uploaded -> runOnUiThread { if (interactive) Toast.makeText(this, L("Sync: saved on the server"), Toast.LENGTH_SHORT).show(); render() }
+                    is SyncOutcome.Unchanged -> runOnUiThread { if (interactive) Toast.makeText(this, L("Sync: everything up to date"), Toast.LENGTH_SHORT).show(); render() }
+                    is SyncOutcome.Conflict -> {
+                        val tag = o.etag ?: o.remote.size.toString()
+                        if (interactive || syncAsked.add(tag)) runOnUiThread { syncConflict(c, local, o) }
+                    }
+                }
+            } catch (e: Throwable) {
+                AppLog.w("sync failed: ${e.message}")
+                SyncAndroid.save(this, c.copy(error = e.message ?: e.toString()))
+                runOnUiThread { if (interactive) Ui.message(this, L("Sync failed"), I18n.tr(e.message ?: e.toString())); render() }
+            } finally { syncBusy = false }
+        }
+    }
+
+    private fun syncConflict(c: SyncConfig, local: SyncLocal, o: SyncOutcome.Conflict) {
+        fun run(block: () -> SyncConfig, msg: String, reloadAfter: Boolean) = Ui.bg.execute {
+            try {
+                SyncAndroid.save(this, block())
+                if (reloadAfter) reload { runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() } }
+                else runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+            } catch (e: Throwable) {
+                SyncAndroid.save(this, c.copy(error = e.message ?: e.toString()))
+                runOnUiThread { Ui.message(this, L("Sync failed"), I18n.tr(e.message ?: e.toString())) }
+            }
+        }
+        val now = { java.time.Instant.now().toString() }
+        AlertDialog.Builder(this).setTitle(L("Sync: changed on two devices"))
+            .setMessage(L("The data on the server was changed on another device, and the data here was changed too. Spielraum cannot combine them. Which one should be kept? The other one’s changes since the last sync are lost.\n\nTip: make a backup first (⋮ → Back up data) if you are unsure."))
+            .setPositiveButton(L("Keep this device’s")) { _, _ -> run({ Sync.keepLocal(c, local, SyncAndroid.http, o.etag, now()) }, L("Sync: saved on the server"), false) }
+            .setNeutralButton(L("Take the server’s")) { _, _ -> run({ Sync.keepRemote(c, local, o.remote, o.etag, now()) }, L("Sync: data from the server taken over"), true) }
+            .setNegativeButton(L("Later"), null).show()
+    }
+
+    private fun syncDialog() {
+        if (Profiles.active(this).demo) { Ui.message(this, L("Sync"), L("The demo profile is not synced.")); return }
+        val s = st ?: return
+        if (s.settings[Keys2.BACKUP_PW] == null) {
+            AlertDialog.Builder(this).setTitle(L("Sync"))
+                .setMessage(L("The data on the server is encrypted with your backup password. Choose one now — on your other devices, enter the same password."))
+                .setPositiveButton("OK") { _, _ -> askNewPassword { syncDialog() } }.setNegativeButton(L("Cancel"), null).show()
+            return
+        }
+        val c = SyncAndroid.config(this)
+        val box = vbox().apply { setPadding(dp(24), dp(8), dp(24), 0) }
+        val status = c.last?.let { L("Last sync: {0}", it.take(16).replace('T', ' ')) } ?: L("Not synced yet.")
+        box.addView(text(L("Keeps your devices in step through a file on your own WebDAV server (e.g. Nextcloud or rclone). The file is the encrypted backup (backup password), the server cannot read it. Without merging: if two devices changed something before syncing, you choose which one to keep. Settings here apply to this device only.") +
+            "\n\n" + status + (c.error?.let { "\n⚠ " + I18n.tr(it) } ?: ""), 14f, SUB))
+        val on = android.widget.CheckBox(this).apply { text = L("Sync this profile"); isChecked = c.on }
+        fun field(hint: String, value: String, pw: Boolean = false) = EditText(this).apply {
+            this.hint = hint; setText(value); setSingleLine()
+            inputType = if (pw) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val url = field(L("Folder address (WebDAV), e.g. https://dav.example.org/spielraum/"), c.url)
+        val user = field(L("User name"), c.user)
+        val pass = field(L("Password (of the server)"), c.pass, pw = true)
+        val file = field(L("File name (the same on all devices)"), c.file)
+        box.addView(on); box.addView(url); box.addView(user); box.addView(pass); box.addView(file)
+        AlertDialog.Builder(this).setTitle(L("Sync with your own server (WebDAV)")).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(L("Save and sync")) { _, _ ->
+                val u = url.text.toString().trim()
+                if (on.isChecked && !u.startsWith("https://", ignoreCase = true)) { Ui.message(this, L("Sync"), L("Please enter an https:// address.")); return@setPositiveButton }
+                var n = c.copy(on = on.isChecked, url = u, user = user.text.toString().trim(), pass = pass.text.toString(),
+                    file = file.text.toString().trim().ifEmpty { "spielraum.zip" }, error = null)
+                if (n.url != c.url || n.file != c.file || n.user != c.user) n = n.copy(etag = null, hash = null, rhash = null, last = null)
+                SyncAndroid.save(this, n)
+                AppLog.i("sync settings saved (on=${n.on})")
+                if (n.on) syncNow(interactive = true) else render()
+            }
+            .setNegativeButton(L("Cancel"), null).show()
+    }
+
     // ---------------------------------------------------------------- to-do strip, due states
 
     /** what is due, as chips under the top bar of the overview (only when something is due) */
@@ -2687,6 +2888,9 @@ class MainActivity : Activity() {
         fun add(label: String, onClick: () -> Unit) {
             if (chips.childCount > 0) chips.addView(View(this), lp(dp(8), 1))
             chips.addView(chip(label, onClick).apply { setTextColor(ACCENT) })
+        }
+        newsUnseen().takeIf { it.isNotEmpty() }?.let { u ->
+            add(if (u.size == 1) L("✨ New: {0}", newsTitle(u[0])) else L("✨ What’s new ({0})", u.size)) { showNews(all = false) }
         }
         for (src in staleSources(s)) {
             val days = src.asOf?.let { ChronoUnit.DAYS.between(it, fc.today) }
@@ -2698,7 +2902,7 @@ class MainActivity : Activity() {
         if (notFound > 0) add(L("? {0} not found", notFound)) { recDue = 2; tab = 1; render() }
         val others = s.txs.count { s.cat.of(it) == Categories.OTHER }
         if (others > 0) add(L("🏷 {0} in Other", others)) { open(Page.Review) }
-        for (a in Wealth.summary(s.accounts, s.data.assets, fc.today).stale) add(L("📈 Update {0}", a.name)) {
+        for (a in staleAssets(s)) add(L("📈 Update {0}", a.name)) {
             Ui.askAmount(this, L("{0} today", a.name), a.value, L("Current value, e.g. from the broker's app.")) { v ->
                 write { store.saveAsset(a.copy(value = v, asOf = LocalDate.now())) }
             }
@@ -2712,7 +2916,8 @@ class MainActivity : Activity() {
         if (s.mode == CycleMode.SALARY && fc.cycle.mode != CycleMode.SALARY) add(L("💶 Main income?")) { cycleDialog() }
         val lastBackup = s.settings[Keys2.LAST_AUTO_BACKUP]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val prof = Profiles.active(this)
-        if (!prof.demo && (lastBackup == null || lastBackup.isBefore(fc.today.minusDays(7)))) add(L("🔒 Back up")) { backupDialog() }
+        if (!prof.demo && Reminders.isDue(lastBackup, fc.today, Reminders.days(s.settings, Reminders.BACKUP_KEY, Reminders.BACKUP))) add(L("🔒 Back up")) { backupDialog() }
+        if (SyncAndroid.active(this) && SyncAndroid.config(this).error != null) add(L("⚠ Sync failed")) { syncNow(interactive = true) }
         if (chips.childCount == 0) chips.addView(chip(L("All up to date ✓")) {}.apply { setTextColor(GREEN) })
         if (prof.demo) { chips.addView(View(this), lp(dp(8), 1)); chips.addView(chip(L("🧪 Demo data of {0}", runCatching { date(LocalDate.parse(prof.demoDate)) }.getOrDefault(prof.demoDate))) { profilesDialog() }.apply { setTextColor(SUB) }) }
         col.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
@@ -3513,6 +3718,7 @@ class MainActivity : Activity() {
     private fun importUris(uris: List<Uri>) {
         Toast.makeText(this, L("Importing …"), Toast.LENGTH_SHORT).show()
         Ui.bg.execute {
+            val known = store.load().accounts.map { it.id }.toSet()
             val lines = ArrayList<String>()
             var total = 0
             for (uri in uris) {
@@ -3554,9 +3760,11 @@ class MainActivity : Activity() {
                     val sugg = s.recs.count { it.status == RecStatus.SUGGESTED && it.active }
                     var msg = lines.joinToString("\n\n")
                     if (total > 0 && sugg > 0) msg += L("\n\n{0} possible recurring payments to review.", sugg)
+                    val fresh = s.data.accounts.filter { it.id !in known && it.currency == "EUR" }
                     AlertDialog.Builder(this).setTitle(if (total > 0) L("Imported") else L("Import")).setMessage(msg)
                         .setPositiveButton("OK", null)
                         .apply { if (total > 0 && sugg > 0) setNeutralButton(L("Review")) { _, _ -> tab = 1; render() } }
+                        .setOnDismissListener { askAccountUse(fresh) }
                         .show()
                 }
             }
@@ -3615,6 +3823,14 @@ In the Revolut app:
 4. Share the file to Spielraum, or save it and import it with ⤓.
 Each currency / pocket becomes its own account; only EUR accounts are counted.
 
+TRADE REPUBLIC
+In the Trade Republic app:
+1. Tap the profile icon at the top → Kontoauszüge (statements).
+2. Transaktionsexport (transaction export), choose the period (e.g. since opening the account).
+3. Tap “Erstellen” (create) and save or share the file.
+4. Import it with ⤓, or share it to Spielraum.
+Only euro bookings of the cash account are taken: card payments, transfers, interest, dividends and buys/sells (as savings & investing). The file has no balance; set it by hand if you like.
+
 OTHER BANKS
 Most German banks can export CAMT.053 (XML) or a CSV with “Buchungstag” and “Betrag”; both usually work.
 
@@ -3664,6 +3880,14 @@ In der Revolut-App:
 3. „Excel“ wählen (das ergibt eine CSV-Datei, kein PDF) und den Zeitraum festlegen.
 4. Die Datei mit Spielraum teilen oder speichern und mit ⤓ importieren.
 Jede Währung und jeder Pocket wird ein eigenes Konto; nur EUR-Konten zählen.
+
+TRADE REPUBLIC
+In der Trade-Republic-App:
+1. Oben auf das Profilsymbol tippen → Kontoauszüge.
+2. Transaktionsexport wählen und den Zeitraum festlegen (z. B. seit Kontoeröffnung).
+3. Auf „Erstellen“ tippen und die Datei speichern oder teilen.
+4. Mit ⤓ importieren oder an Spielraum teilen.
+Übernommen werden nur Euro-Buchungen des Verrechnungskontos: Kartenzahlungen, Überweisungen, Zinsen, Dividenden sowie Käufe und Verkäufe (als Sparen & Anlegen). Die Datei enthält keinen Kontostand; du kannst ihn von Hand eintragen.
 
 ANDERE BANKEN
 Die meisten deutschen Banken können CAMT.053 (XML) oder eine CSV-Datei mit „Buchungstag“ und „Betrag“ exportieren; beides funktioniert in der Regel.

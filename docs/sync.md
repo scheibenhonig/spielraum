@@ -2,7 +2,10 @@
 
 The web app can keep several devices in step through **one file on your own WebDAV server**
 (⋮ → Sync between devices). Off unless turned on; settings (address, login) are per device and profile,
-kept in the browser's localStorage, not in the data or in backups. The Android app does not sync (yet).
+kept in the browser's localStorage (Android: the app's preferences), not in the data or in backups. The
+Android app (1.10+) syncs with the same file and rules (`src/app/spielraum/core/Sync.kt`,
+`app/SyncAndroid.kt`), so phone app, browser and computer can share one profile. It needs the INTERNET
+permission for this, and only for this.
 
 ## How it works
 
@@ -24,7 +27,7 @@ kept in the browser's localStorage, not in the data or in backups. The Android a
 
 Any WebDAV folder over HTTPS works if the browser may call it from the app's origin (**CORS**):
 
-- allow origin `https://scheibenhonig.github.io` (or wherever the app is served)
+- allow origin `https://scheibenhonig.github.io` (or wherever the app is served; the Android app needs no CORS)
 - methods `GET, HEAD, PUT, OPTIONS`; headers `Authorization, Content-Type, If-Match, If-None-Match`
 - expose `ETag, Last-Modified`
 - preflight (`OPTIONS`) must succeed **without** login (browsers send it without credentials)
@@ -55,5 +58,5 @@ Nextcloud's WebDAV sends no CORS headers for other origins by default, so it nee
 
 ## Tests
 
-`pwa/test/sync.test.ts`: an in-memory WebDAV server (ETags, `If-Match`), two devices, conflicts, a server
+`pwa/test/sync.test.ts` and `syncTests()` in `test/CoreTest.kt`: an in-memory WebDAV server (ETags, `If-Match`), two devices, conflicts, a server
 without ETags, wrong logins, and that the data hash survives the backup file.

@@ -27,7 +27,7 @@ python3 test/android/e2e.py --csv /tmp/demo.csv --shots /tmp/android-e2e
 | ID | Test case | Expected |
 |---|---|---|
 | A01 | First start | Welcome card in German, buttons “Bankexport importieren” and “Mit Demodaten ausprobieren”, no English |
-| A02 | Open a Volksbank CSV with Spielraum (file intent) | Data imported, the overview shows the Spielraum |
+| A02 | Open a Volksbank CSV with Spielraum (file intent) | Data imported, “Neues Konto: …” asks how the account is used, the overview shows the Spielraum |
 | A03 | Demo data | Own profile “Demo”, overview with “Spielraum bis …” and the calculation |
 | A04 | Overview | Rows of the calculation, liquidity, planned & expected |
 | A05 | Tabs | Recurring (per month, fixed costs), Budgets (heading, carry-over), Transactions (count and sum) – German only |
@@ -44,6 +44,7 @@ python3 test/android/e2e.py --csv /tmp/demo.csv --shots /tmp/android-e2e
 | A16 | Backup | Password dialog, ZIP written to Download/Spielraum |
 | A17 | Language | Switch to English (tabs in English) and back to German |
 | A18 | About | Shows the version |
+| A18a | ⋮ → Was ist neu, ⋮ → Erinnerungen | News listed (no “Was ist neu” chip afterwards); reminder days for backup |
 | A19 | Restart | Profile, data and the planned payment are still there |
 | A20 | Light and dark mode | Overview renders in both |
 | A21 | Delete all data | Welcome card again |

@@ -22,16 +22,15 @@ about 0.7 MB. **No internet permission**: all data stays on the phone (SQLite in
     and other German bank CSVs with `Buchungstag` + `Betrag`/`Umsatz`;
   - Revolut statement CSV (app: account → ⋯ → Statement → Excel); completed rows, fees included,
     one account per product and currency (only EUR counted);
-  - Trade Republic transaction export CSV (app: profile → Kontoauszüge → Transaktionsexport; **web app
-    only so far**): euro rows of the cash account, fee and tax netted in; buys/sells as savings &
+  - Trade Republic transaction export CSV (app: profile → Kontoauszüge → Transaktionsexport): euro rows of the cash account, fee and tax netted in; buys/sells as savings &
     investing; no balance in the file;
   - ISO 20022 CAMT.052/.053/.054 XML, also inside a ZIP.
   - Overlapping exports are fine: each booking has a stable id, duplicates are skipped.
-- **Sync between devices** (web app, ⋮ → Sync): the encrypted backup file on your own WebDAV server;
+- **Sync between devices** (⋮ → Sync, web and Android): the encrypted backup file on your own WebDAV server;
   no merging, a conflict asks which device's data to keep. See [docs/sync.md](docs/sync.md).
-- **What's new** (web app): after an update, a chip at the top of the overview shows what changed
+- **What's new**: after an update, a chip at the top of the overview shows what changed
   (once per device; all notes under ⋮ → What's new). One file per note in `pwa/src/news/`.
-- **New accounts** (web app): when an import brings an unknown euro account, Spielraum asks whether it
+- **New accounts**: when an import brings an unknown euro account, Spielraum asks whether it
   is an everyday account (counts) or for saving / investing (doesn't count), with an explanation.
 - **Cycle** (⋮ → Cycle): salary to salary (default; main income = the largest confirmed monthly
   income ≥ 1 000 €, or the one you choose), calendar month, or a fixed start day.
@@ -55,7 +54,7 @@ about 0.7 MB. **No internet permission**: all data stays on the phone (SQLite in
   (brokers' exports are not needed); every update is kept, so a chart shows them over time. Values
   older than 30 days get a reminder (adjustable per investment). Never part of the Spielraum.
 - **Reminders per source** (bank): when a bank's newest data (booking, balance or import) is older
-  than 7 days. Web app: ⋮ → Reminders sets the days per bank, per investment and for the backup
+  than 7 days. ⋮ → Reminders sets the days per bank, per investment and for the backup
   (0 = off; also in an investment's menu). Stored as settings, so they travel with backups and sync.
 - **Recurring payments**: suggestions to ✓ confirm / ✕ reject, grouped by income / spending, status
   or category. Full-screen page with an amount chart, expected amount, end date ("end by"), main
