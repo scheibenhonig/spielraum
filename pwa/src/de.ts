@@ -1000,6 +1000,15 @@ export const DE: Record<string, string> = {
   "🔒 Allow the backup folder": "🔒 Backup-Ordner erlauben",
   "🔒 Back up": "🔒 Backup erstellen",
   "🧪 Demo data of {0}": "🧪 Demodaten vom {0}",
+  "Trade Republic: if you pay with its card or get your salary there, choose “everyday account”. The portfolio value is not in the export; add it under Wealth & liquidity (＋ Add investment or savings) if you like.": "Trade Republic: Wenn du mit der Karte zahlst oder dein Gehalt dort eingeht, wähle „Alltagskonto“. Der Depotwert steht nicht im Export; du kannst ihn unter Vermögen & Liquidität eintragen (＋ Geldanlage oder Sparguthaben hinzufügen).",
+  "New account: {0}": "Neues Konto: {0}",
+  "Everyday account — counts in the Spielraum": "Alltagskonto – zählt im Spielraum",
+  "Saving or investing — doesn’t count": "Sparen oder Anlegen – zählt nicht",
+  "Decide later": "Später entscheiden",
+  "How do you use this account?\n\n• Everyday account (current account, card account): its income and spending decide what you can still spend.\n• Saving or investing (call money, broker, pockets): not part of the Spielraum. Money you move there leaves the Spielraum as saved; its balance shows under Wealth & liquidity.\n\nYou can change this any time under ⋮ → Accounts & balances.": "Wie nutzt du dieses Konto?\n\n• Alltagskonto (Girokonto, Kartenkonto): Seine Einnahmen und Ausgaben bestimmen, wie viel du noch ausgeben kannst.\n• Sparen oder Anlegen (Tagesgeld, Depot-Verrechnungskonto, Pockets): nicht Teil des Spielraums. Geld, das du dorthin überweist, verlässt den Spielraum als gespart; der Kontostand erscheint unter Vermögen & Liquidität.\n\nÄndern kannst du das jederzeit unter ⋮ → Konten & Kontostände.",
+  "What’s new": "Was ist neu",
+  "✨ New: {0}": "✨ Neu: {0}",
+  "✨ What’s new ({0})": "✨ Was ist neu ({0})",
 }
 
 /** texts made by the core with values in them */
