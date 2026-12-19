@@ -516,12 +516,9 @@ export async function textRulesDialog() {
 
 // ---------------------------------------------------------------- budgets
 export async function carrySettings(s: State) {
-  const kinds: BudgetKind[] = ['OVERRUNS', 'OFF', 'BOTH']
+  // budgets are monthly: the only choice is whether an overrun is made up in the next cycle
   const cur = Carry.mode(s.settings)
-  const i = await choose(T('Budgets without their own kind'), kinds.map((m) => (m === cur ? '● ' : '○ ') + TR(KIND_LABEL[m])), {
-    text: T('Each budget can have its own kind: open it and tap “Kind”. This is for all budgets that have none.') })
-  if (i === undefined) return
-  await write(async () => { await A.store.setSetting(Carry.MODE, kinds[i]); await A.store.setSetting(Carry.SPREAD, null) })
+  await write(async () => { await A.store.setSetting(Carry.MODE, cur === 'OVERRUNS' ? 'OFF' : 'OVERRUNS'); await A.store.setSetting(Carry.SPREAD, null) })
 }
 
 export async function takeOverBudgets(s: State) {

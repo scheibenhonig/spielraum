@@ -345,24 +345,10 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
         </>}
         {!b && <div class="sub big">{T('No budget for this category yet.')}</div>}
         {b && recM > b.limit && <div class="sub big red">{T`⚠ The recurring payments of this category (${money(recM)} / month) are more than the budget.`}</div>}
-        {b && <ActionRow label={T`Kind: ${TR(KIND_SHORT[kind])}`} sub={kind === 'BOTH' ? T`deposit ${money(b.limit)} per cycle` : T('what happens to an overrun or a leftover at the end of a cycle')} onClick={async () => {
-          const kinds: BudgetKind[] = ['OVERRUNS', 'OFF']
-          const i = await choose(T`Kind of ${Categories.name(cat)}`, kinds.map((k) => (k === kind ? '● ' : '○ ') + TR(KIND_LABEL[k])), {
-            text: T('Monthly budget: a leftover lapses at the end of the cycle; an overrun can be made up in the next one.\nPot: leftovers stay in the pot and add up, e.g. for holidays or presents; an overrun takes from it, it may go negative and fills up again with the next leftovers.\n\nApplies to every cycle end not decided yet (also the cycle that just ended). Exceptions per cycle: tap a row under “History”.') })
-          if (i === undefined) return
-          if (kinds[i] === 'BOTH' && kind !== 'BOTH' && done.length > 0) {
-            const settle = (all: boolean) => startPot(cat, b.limit, done, Carry.parse(s.settings), (c) => split(c).total, all)
-            const potOf = (w: Record<string, string>) => (budgetHistory(cat, b.limit, done, Carry.parse({ ...s.settings, ...w }), (c) => split(c).total).at(-1)?.pot ?? 0) + b.limit - spent
-            const all = settle(true), now = settle(false)
-            const k = await choose(T('Start the pot'), [T`With all earlier cycles (${done.length}) — in the pot now ${money(potOf(all), true)}`, T`From this cycle — in the pot now ${money(potOf(now), true)}`],
-              { text: T('With all earlier cycles, every leftover and overrun since then goes into the pot, as if it had always been one. From this cycle, the pot starts empty with this cycle’s budget.') })
-            if (k === undefined) return
-            await write(async () => { await A.store.setSetting(Carry.PER_CATEGORY + cat, 'BOTH'); for (const [key, v] of Object.entries(k === 0 ? all : now)) await A.store.setSetting(key, v) })
-            return
-          }
-          await write(() => A.store.setSetting(Carry.PER_CATEGORY + cat, kinds[i]))
-        }} />}
-        <div style="display:flex;gap:8px;margin-top:8px"><Btn id="budget-change" onClick={() => X.budgetDialog(s, cat)}>{b ? (kind === 'BOTH' ? T('Change deposit') : T('Change amount')) : T('Set budget')}</Btn>
+        {b && <ActionRow label={kind === 'OVERRUNS' ? T('Overrun: made up next cycle') : T('Overrun: not made up')}
+          sub={T('what happens if more is spent than the budget · tap to switch')}
+          onClick={() => write(() => A.store.setSetting(Carry.PER_CATEGORY + cat, kind === 'OVERRUNS' ? 'OFF' : 'OVERRUNS'))} />}
+        <div style="display:flex;gap:8px;margin-top:8px"><Btn id="budget-change" onClick={() => X.budgetDialog(s, cat)}>{b ? T('Change amount') : T('Set budget')}</Btn>
           {b && <Btn ghost onClick={async () => { if (await confirmDialog(T('Delete the budget?'), '', T('Delete'), true)) await write(() => A.store.setBudget(cat, null)) }}>{T('Delete')}</Btn>}</div>
       </Card>
       <div class="seg" role="tablist">{tabs.map((t, k) => <button role="tab" class={k === tab ? 'on' : ''} aria-selected={k === tab} onClick={() => setTab(k)}>{t}</button>)}</div>
