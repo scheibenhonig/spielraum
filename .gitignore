@@ -1,6 +1,7 @@
 build/
 node_modules/
 pwa/dist/
+pwa/dist-beta/
 *.apk
 !release/*.apk
 __pycache__/

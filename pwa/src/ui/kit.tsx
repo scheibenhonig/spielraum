@@ -328,7 +328,7 @@ export function BarChart(p: { bars: Bar[]; limit?: number | null; onPick?: (i: n
           {lim != null && tot > lim && <rect x={x0} y={y(tot)} width={w} height={y(Math.max(lim, base)) - y(tot)} rx="3" fill="var(--red)" opacity={fade} />}
           {b.limit != null && <line x1={x0 - 5} x2={x0 + w + 5} y1={y(b.limit)} y2={y(b.limit)} stroke="var(--text)" stroke-width="2" opacity={fade} />}
           <text x={x0 + w / 2} y={H - 5} text-anchor="middle" font-size="10.5" fill={b.selected ? 'var(--accent)' : 'var(--sub)'} font-weight={b.selected ? '700' : '400'}>{b.label}</text>
-          <text x={x0 + w / 2} y={Math.min(y(tot), b.limit != null ? y(b.limit) : H) - 5} text-anchor="middle" font-size="10" fill="var(--text)" opacity={fade}>{moneyShort(tot)}</text>
+          {tot !== 0 && <text x={x0 + w / 2} y={y(tot) - 5} text-anchor="middle" font-size="10" fill="var(--text)" opacity={fade}>{moneyShort(tot)}</text>}
         </g>
       })}
     </svg>
@@ -355,7 +355,7 @@ export function PotChart(p: { bars: PotBar[]; onPick?: (i: number) => void }) {
           <rect x={slot * i} y="0" width={slot} height={H} fill="transparent" />
           {b.selected && <rect x={slot * i + 2} y="2" width={slot - 4} height={H - 4} rx="8" fill="var(--accent)" opacity="0.08" />}
           {b.value !== 0 && <rect x={x0} y={Math.min(y0, y1)} width={w} height={Math.max(1, Math.abs(y1 - y0))} rx="3" fill={b.value > 0 ? 'var(--accent)' : 'var(--red)'} opacity={fade} />}
-          <text x={x0 + w / 2} y={b.value >= 0 ? y1 - 5 : y1 + 13} text-anchor="middle" font-size="10" fill="var(--text)" opacity={fade}>{b.value > 0 ? '+' : ''}{moneyShort(b.value)}</text>
+          {b.value !== 0 && <text x={x0 + w / 2} y={b.value >= 0 ? y1 - 5 : y1 + 13} text-anchor="middle" font-size="10" fill="var(--text)" opacity={fade}>{b.value > 0 ? '+' : ''}{moneyShort(b.value)}</text>}
           <text x={x0 + w / 2} y={H - 5} text-anchor="middle" font-size="10.5" fill={b.selected ? 'var(--accent)' : 'var(--sub)'} font-weight={b.selected ? '700' : '400'}>{b.label}</text>
         </g>
       })}

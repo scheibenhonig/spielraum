@@ -1,5 +1,6 @@
 import { t as T } from '../i18n'
 import { useEffect, useState } from 'preact/hooks'
+import { ns } from '../channel'
 import { Dialog, message, showDialog } from './kit'
 
 /**
@@ -14,7 +15,7 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform?: string }>
 }
 
-const KEY = 'spielraum.installHidden'
+const KEY = ns('spielraum.installHidden')
 const HIDE_MS = 30 * 86400000
 
 let deferred: InstallPromptEvent | null = null

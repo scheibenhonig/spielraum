@@ -16,6 +16,7 @@ import { date, day, money, moneyShort, monthName } from './format'
 import { explain, help, STALE_DAYS } from './texts'
 import { syncDialog, syncTodo } from './sync'
 import { newsTodo } from './whatsnew'
+import { BETA } from '../channel'
 import * as X from './actions'
 
 export const planIcon = (p: Planned) => (isRefund(p) ? '↺ ' : p.saveUp ? '🐷 ' : '📅 ')
@@ -34,7 +35,7 @@ export function Overview({ s }: { s: State }) {
             <Btn id="welcome-import" onClick={X.importFiles}>{T('Import bank export')}</Btn>
             <Btn ghost onClick={() => open({ t: 'helpTopic', id: 'import' })}>{T('How to export from your bank')}</Btn>
             <Btn ghost onClick={X.restoreBackup}>{T('Restore a backup')}</Btn>
-            <Btn ghost id="welcome-sync" onClick={() => { syncDialog() }}>{T('Sync from your server (WebDAV)')}</Btn>
+            <Btn ghost={!BETA} id="welcome-sync" onClick={() => { syncDialog() }}>{BETA ? T('Beta: load your real data') : T('Sync from your server (WebDAV)')}</Btn>
             <Btn ghost id="welcome-demo" onClick={X.createDemo}>{T('Try with demo data')}</Btn>
           </div>
           <div class="sub" style="padding-top:8px">{T('The demo opens as a separate profile; your own data stays apart (⋮ → Profiles).')}</div>

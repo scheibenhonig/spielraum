@@ -7,6 +7,7 @@ import * as X from './actions'
 import { NavIcon } from './icons'
 import { syncDialog } from './sync'
 import { showAllNews } from './whatsnew'
+import { BETA } from '../channel'
 import type { VNode } from 'preact'
 
 const SVG_ICON: Partial<Record<HelpId, number>> = { spielraum: 0, recurring: 1, budgets: 2, transactions: 3 }
@@ -192,7 +193,7 @@ const groups = (): [string, Item[]][] => [
     { icon: '⤓', label: T('Import transactions'), run: X.importFiles },
     { icon: '💾', label: T('Back up data'), run: X.backupDialog },
     { icon: '📁', label: T('Automatic backup into a folder…'), run: X.backupFolderDialog },
-    { icon: '⇅', label: T('Sync between devices (WebDAV)…'), run: () => { syncDialog() }, id: 'menu-sync' },
+    { icon: '⇅', label: BETA ? T('Beta: load your real data…') : T('Sync between devices (WebDAV)…'), run: () => { syncDialog() }, id: 'menu-sync' },
     { icon: '↺', label: T('Restore backup'), run: X.restoreBackup },
     { icon: '🔗', label: T('Add from a link…'), run: X.pasteLinks },
   ]],

@@ -3,6 +3,7 @@ import type { Account, ImportResult, RecItem, RecStatus, Treat, Tx } from '../co
 import { newerAccount } from '../core/importers'
 import type { Planned } from '../core/planned'
 import type { Asset, AssetValue } from '../core/wealth'
+import { ns } from '../channel'
 import type { D } from '../core/dates'
 
 export interface Data {
@@ -178,8 +179,8 @@ export class Store {
 /** profiles: separate databases (your data, a demo). The list is small and lives in localStorage. */
 export interface Profile { id: string; name: string; demo: boolean; demoDate: string }
 export const MAIN = 'main'
-const KEY = 'spielraum.profiles', ACTIVE = 'spielraum.activeProfile'
-export const profileDb = (p: Profile) => (p.id === MAIN ? 'spielraum' : `spielraum-${p.id}`)
+const KEY = ns('spielraum.profiles'), ACTIVE = ns('spielraum.activeProfile')
+export const profileDb = (p: Profile) => ns(p.id === MAIN ? 'spielraum' : `spielraum-${p.id}`)
 
 export const Profiles = {
   list(): Profile[] {

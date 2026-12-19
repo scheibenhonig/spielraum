@@ -114,3 +114,22 @@ export function budgetHistory(cat: string, limit: number, cycles: { start: D; en
     return { start: c.start, end: c.end, avail, spent, result: avail - spent, carried: e ? (e.cycles === 0 ? 0 : e.amount) : null, spread: e?.cycles ?? 0, pot }
   })
 }
+
+/**
+ * Settings that start a pot for budget [cat]: with [fromStart] every finished cycle (oldest first) adds its
+ * result to the pot, one after the other, as if it had been a pot all along; else the pot starts empty with
+ * the running cycle (the finished cycles carry nothing). Returns setting key → value for all [cycles].
+ */
+export function startPot(cat: string, limit: number, cycles: { start: D; end: D }[], entries: CarryEntry[], spentOf: (c: { start: D; end: D }) => number, fromStart: boolean): Record<string, string> {
+  const out: Record<string, string> = {}
+  let es = entries.filter((e) => e.category !== cat)
+  for (let j = 0; j < cycles.length; j++) {
+    const rows = budgetHistory(cat, limit, cycles.slice(0, j + 1), es, spentOf)
+    const r = rows[j]
+    const amount = fromStart ? r.result : 0
+    const v = Carry.value(amount, amount === 0 ? 0 : 1)
+    out[Carry.key(cat, r.start)] = v
+    es = [...es, { category: cat, from: r.start, amount, cycles: amount === 0 ? 0 : 1 }]
+  }
+  return out
+}

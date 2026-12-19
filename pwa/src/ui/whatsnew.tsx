@@ -1,6 +1,7 @@
 import { t as T, lang } from '../i18n'
 import type { News } from '../news/types'
 import { notify } from './ctx'
+import { ns } from '../channel'
 import { Dialog, showDialog } from './kit'
 
 /** all entries, newest first */
@@ -8,7 +9,7 @@ export const allNews: News[] = Object.values(import.meta.glob<{ default: News }>
   .map((m) => m.default).filter((n) => n.only !== 'android').sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
 
 /** the newest entry this device has seen (per device: localStorage) */
-const KEY = 'spielraum.news-seen'
+const KEY = ns('spielraum.news-seen')
 const seen = (): string | null => { try { return localStorage.getItem(KEY) } catch { return null } }
 const setSeen = (id: string) => { try { localStorage.setItem(KEY, id) } catch { /* ignore */ } notify() }
 
