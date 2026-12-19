@@ -24,17 +24,19 @@ export function segments(s: State): { segs: Seg[]; income: number } {
   const variable = pos(-fc.variableSpent)
   const plannedPaid = pos(-fc.plannedPaid), plannedOpen = pos(-fc.plannedOpen) + pos(fc.savings)
   const budgets = pos(fc.budgetReserve)
+  const pots = pos(fc.potDeposits) + pos(fc.potOverflow)
   const free = fc.free
-  const known = fixPaid + fixOpen + variable + plannedPaid + plannedOpen + budgets + pos(free)
+  const known = fixPaid + fixOpen + variable + plannedPaid + plannedOpen + budgets + pots + pos(free)
   const other = pos(income - known)
   const segs: Seg[] = [
     { id: 'fixPaid', label: T('Fixed costs paid'), amount: fixPaid, color: 'var(--v1)' },
     { id: 'fixOpen', label: T('Fixed costs still due'), amount: fixOpen, color: 'var(--v1)', hollow: true },
     { id: 'variable', label: T('Variable spending so far'), amount: variable, color: 'var(--v2)' },
     { id: 'plannedPaid', label: T('Planned, paid'), amount: plannedPaid, color: 'var(--v3)' },
-    { id: 'plannedOpen', label: T('Planned & saving up'), amount: plannedOpen, color: 'var(--v3)', hollow: true },
-    { id: 'budgets', label: T('Set aside for budgets'), amount: budgets, color: 'var(--v4)', hollow: true },
-    { id: 'other', label: T('Other (transfers, carry-overs)'), amount: other, color: 'var(--v0)' },
+    { id: 'plannedOpen', label: fc.savings ? T('Planned & saving up') : T('Planned, still due'), amount: plannedOpen, color: 'var(--v3)', hollow: true },
+    { id: 'budgets', label: T('Still in your budgets'), amount: budgets, color: 'var(--v4)', hollow: true },
+    { id: 'pots', label: T('Deposits into pots'), amount: pots, color: 'var(--v6)' },
+    { id: 'other', label: T('Other (transfers)'), amount: other, color: 'var(--v0)' },
     { id: 'free', label: T('Spielraum'), amount: pos(free), color: 'var(--v5)' },
   ]
   if (free < 0) segs.push({ id: 'over', label: T('More than came in'), amount: -free, color: 'var(--red)', hollow: true })

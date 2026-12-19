@@ -13,6 +13,8 @@ import { needs, Btn, Card, Chip, Divider, Row, Section, amountClass, choose, con
 import { date, day, eurosInput, money, monthShort } from './format'
 import { ActionRow, PageFrame } from './pages'
 import { askAmount, showTx } from './actions'
+import { potsSpendingIn } from '../core/pots'
+import { incomeToPot, potWizard } from './pots'
 import { monthName } from './format'
 
 const abs = Math.abs
@@ -27,7 +29,7 @@ export function isAsideCandidate(s: State, t: Tx): boolean {
   if (c === 'transfer' || c === 'reimbursement' || c === 'taxrefund') return false
   if (s.treat.of(t) !== 'COUNT') return false
   if (s.fc.countedPart.has(t.id) || s.planOf.has(t.id)) return false
-  if (s.reserves.some((r) => r.tx === t.id)) return false
+  if (s.reserves.some((r) => r.tx === t.id) || s.pots.some((p) => p.adds.some((a) => a.tx === t.id))) return false
   if (s.recs.some((r) => r.status === 'CONFIRMED' && matches(t, r))) return false
   return true
 }
@@ -68,7 +70,7 @@ export function reserveTodo(s: State): [string, () => void] | null {
   const cands = s.txs.filter((t) => t.date >= minusDays(s.fc.today, 30) && isAsideCandidate(s, t) && s.settings[`aside_skip:${t.id}`] === undefined)
   if (!cands.length) return null
   const t = cands[0]
-  return [T`💰 ${money(t.amount)} came in: plan it`, () => planMoney(s, t)]
+  return [T`💰 ${money(t.amount)} came in: plan it`, () => incomeToPot(s, t, true)]
 }
 
 // ---------------------------------------------------------------- overview cards
@@ -80,7 +82,8 @@ export function netsOf(s: State): CycleNet[] {
     const dataEnd = s.fc.asOf
     const day0 = parseInt(s.settings[K.CYCLE_DAY] ?? '1', 10) || 1
     const aside = Object.fromEntries(s.reserves.filter((r) => r.tx).map((r) => [r.tx, r.amount]))
-    n = cycleNets({ accounts: s.accounts, txs: s.data.txs, recs: s.recs, category: s.cat.of, treat: s.treat.of, plans: s.data.plans, aside }, s.fc.cycle, day0, `${year}-01-01`, dataEnd)
+    n = cycleNets({ accounts: s.accounts, txs: s.data.txs, recs: s.recs, category: s.cat.of, treat: s.treat.of, plans: s.data.plans, aside }, s.fc.cycle, day0, `${year}-01-01`, dataEnd,
+      (c) => potsSpendingIn(s.pots, s.potRows, c.start))
     netCache.set(s, n)
   }
   return n
@@ -219,13 +222,16 @@ export function DeficitPage({ s }: { s: State }) {
   const open_ = active.reduce((a, p) => a + (p.amount - repaidSoFar(p, startsNow)), 0)
   /** the part of the deficit no repayment plan covers yet */
   const unplanned = Math.max(0, deficit - open_)
+  // beta: deficit pots instead of repayment plans
+  const deficitPots = s.pots.filter((p) => p.from === '' && p.closed === null)
+  const deficitLeft = Math.max(0, deficit - deficitPots.reduce((a, p) => a + (p.goal ?? 0), 0))
   return (
     <PageFrame title={T('Result this year')}>
       <Card id="deficit-summary">
         <div class="sub big">{T`Since 1 January · ${done.length} complete cycle${done.length === 1 ? '' : 's'}`}</div>
         <div class={`big-amount mono ${cum < 0 ? 'red' : 'green'}`} id="deficit-total">{money(cum, true)}</div>
         <div class="sub big">{done.length === 0 ? T('Not enough complete cycles yet.') : cum < 0 ? T`More spent than earned: a deficit of ${money(deficit)}${defM > deficit ? T` (deficit cycles alone: ${money(defM)}; the good ones made up ${money(defM - deficit)})` : ''}.` : T('More earned than spent so far — no deficit.')}</div>
-        <div class="sub" style="margin-top:4px">{T('Income against spending per cycle, without transfers, money put aside and money expected back.')}</div>
+        <div class="sub" style="margin-top:4px">{T('Income against spending per cycle, without transfers and money expected back. Deposits into pots count as spending; what you pay from a pot does not.')}</div>
       </Card>
       {nets.length > 0 && <><Section>{T('Result per cycle')}</Section><Card><NetBars nets={nets} /><div class="sub">{T('Bars: result of the cycle · dashed line: running total · pale bar: the cycle that is still running.')}</div></Card></>}
       {nets.length > 0 && <Card id="deficit-table">
@@ -238,15 +244,14 @@ export function DeficitPage({ s }: { s: State }) {
       </Card>}
       {run && <div class="sub" style="padding:2px 16px">{T`The running cycle so far: ${money(run.net, true)} (income ${money(run.income)}, spending ${money(run.spending)}).`}</div>}
 
-      <Section>{T('Pay the deficit back')}</Section>
-      <Card id="deficit-plans">
-        {active.length === 0 && <div class="sub big">{deficit > 0 ? T`Spread the deficit over the next cycles: every cycle's Spielraum is smaller by its share, so the account recovers step by step.` : T('No repayment plan.')}</div>}
-        {active.map((p) => { const paid = repaidSoFar(p, startsNow)
-          return <><Row label={p.name} value={money(p.amount)} sub={T`${p.cycles} cycle${p.cycles === 1 ? '' : 's'} from ${date(p.from)} · ${money(paid)} paid back so far`} onClick={() => deficitOptions(s, p)} /></> })}
-        {active.length > 0 && <div class="sub big">{T`Still to pay back: ${money(open_)}`}</div>}
-        <div style="margin-top:8px"><Btn id="deficit-plan" onClick={() => planRepayment(s, unplanned)}>{unplanned > 0 ? T`Pay back ${money(unplanned)}…` : T('New repayment…')}</Btn></div>
-      </Card>
-
+      <>
+        <Section>{T('Make the deficit up')}</Section>
+        <Card id="deficit-plans">
+          {deficitPots.map((p) => <Row label={`💰 ${p.name}`} value={money(p.goal ?? 0)} sub={T('a pot · tap to open')} onClick={() => open({ t: 'pot', id: p.id })} />)}
+          {deficitPots.length === 0 && <div class="sub big">{deficit > 0 ? T('Spread the deficit over the next cycles with a pot: each cycle pays a part into it until the deficit is made up.') : T('No deficit to make up.')}</div>}
+          {deficitLeft >= 100 && <div style="margin-top:8px"><Btn id="deficit-plan" onClick={() => potWizard(s, { name: T('Make up the deficit'), goal: deficitLeft, from: '' })}>{T`Make up ${money(deficitLeft)}…`}</Btn></div>}
+        </Card>
+      </>
       <Section>{T('Ideas to save')}</Section>
       <Card id="saving-ideas">
         {ideas.length === 0 && <div class="sub big">{T('Not enough spending data yet — import a few months first.')}</div>}

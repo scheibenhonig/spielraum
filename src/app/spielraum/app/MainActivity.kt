@@ -98,6 +98,12 @@ import app.spielraum.core.Deficit
 import app.spielraum.core.DeficitPlan
 import app.spielraum.core.CycleNet
 import app.spielraum.core.Recurring
+import app.spielraum.core.Pot
+import app.spielraum.core.PotAdd
+import app.spielraum.core.PotOut
+import app.spielraum.core.PotRow
+import app.spielraum.core.Pots
+import app.spielraum.core.DataFormat
 import app.spielraum.core.SecureZip
 import app.spielraum.core.Sources
 import app.spielraum.core.Text
@@ -140,7 +146,9 @@ class State(val data: Data, val settings: Map<String, String>, val cat: Categori
             /** budgets of the previous cycle with a result to decide on (carry-over off for them) */
             val carryPending: List<app.spielraum.core.CarryResult> = emptyList(),
             /** money put aside, plans to pay a deficit back, starts of the previous cycles (newest first) */
-            val reserves: List<Reserve> = emptyList(), val deficitPlans: List<DeficitPlan> = emptyList(), val prevStarts: List<LocalDate> = emptyList()) {
+            val reserves: List<Reserve> = emptyList(), val deficitPlans: List<DeficitPlan> = emptyList(), val prevStarts: List<LocalDate> = emptyList(),
+            /** pots and their cycles, oldest first (the last one is the running cycle) */
+            val pots: List<Pot> = emptyList(), val potRows: Map<String, List<PotRow>> = emptyMap()) {
     val txs: List<Tx> = data.txs.sortedWith(compareByDescending<Tx> { it.date }.thenByDescending { it.sortKey })
     val accountName: Map<String, String> = mapOf(Manual.CASH to L("Cash")) + data.accounts.associate { it.id to accountLabel(it) }
     /** booking id → the plan it fulfils, or the refund it is money back for, or the refund expected for it (outlay) */
@@ -169,13 +177,16 @@ class State(val data: Data, val settings: Map<String, String>, val cat: Categori
                 val parts = v.split('\t', limit = 3)
                 if (parts.size < 3) null else PatternRule(k.removePrefix("prule:"), parts[2], parts[0], parts[1].toIntOrNull() ?: 0)
             }.sortedBy { it.id })
+            // pots (core/Pots.kt): bookings in a pot's category are paid from the pot, not from the Spielraum
+            val pots = Pots.parse(settings)
             val asOf = Sources.asOfByAccount(Sources.all(data0.accounts, data0.txs))
             Recurring.links = settings.filter { it.key.startsWith("rlink:") }.mapKeys { it.key.removePrefix("rlink:") }
             Recurring.profiles = emptyMap()
             val split = settings.filter { it.key.startsWith("split:") }.map { it.key.removePrefix("split:") }.toSet()
             val treat = Treatment(
                 settings.filter { it.key.startsWith("treat:") }.mapNotNull { (k, v) -> runCatching { k.removePrefix("treat:") to Treat.valueOf(v) }.getOrNull() }.toMap(),
-                settings.filter { it.key.startsWith("cattreat:") }.mapNotNull { (k, v) -> runCatching { k.removePrefix("cattreat:") to Treat.valueOf(v) }.getOrNull() }.toMap(),
+                settings.filter { it.key.startsWith("cattreat:") }.mapNotNull { (k, v) -> runCatching { k.removePrefix("cattreat:") to Treat.valueOf(v) }.getOrNull() }.toMap() +
+                    pots.associate { it.cat to Treat.IGNORE },
                 cat::of)
             if (settings["migrated_reimbursable"] == null) {
                 // 1.1: "reimbursable" became money expected back for a booking
@@ -211,52 +222,135 @@ class State(val data: Data, val settings: Map<String, String>, val cat: Categori
             val accounts = Manual.effectiveAccounts(data.accounts, data.txs, today)
             val skipped = settings.filter { it.key.startsWith("skip:") }.mapKeys { it.key.removePrefix("skip:") }
                 .mapValues { (_, v) -> v.split(',').mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet() }
-            // budget carry-over: shares of earlier results, by the previous cycles' starts (newest first)
-            val prevCycles = History.cycles(cycle, data.txs, settings[Keys2.CYCLE_DAY]?.toIntOrNull() ?: 1, 4).reversed()
-            val entries = Carry.parse(settings)
-            val carries = Carry.applied(entries, prevCycles.map { it.start }).filterKeys { it in data.budgets }
+            val day = settings[Keys2.CYCLE_DAY]?.toIntOrNull() ?: 1
+            val prevCycles = History.cycles(cycle, data.txs, day, 4).reversed()  // newest first
+            // 1.11: "save up" plans, pot budgets, carry-overs, deficit plans and money set aside become pots
+            // (the same migrations as the web app; the flags travel with a backup or sync)
+            run {
+                val prevStart = prevCycles.firstOrNull()?.start ?: cycle.start
+                var changed = false
+                val used = HashSet<String>()
+                fun newId(name: String): String { var id = Categories.newId(name); var k = 2; while (!used.add(id) || settings.containsKey(Pots.key(id))) id = Categories.newId(name) + "_" + k++; return id }
+                fun plain(c: String) = Categories.byId[c]?.let { Categories.tr(it.name) } ?: c
+                fun newPot(p: Pot, catName: String?) {
+                    if (catName != null) store.setSetting("cat:" + p.cat, "💰|" + catName)
+                    store.setSetting(Pots.key(p.id), Pots.value(p)); changed = true
+                }
+                if (settings["migrated_pots2"] == null) {
+                    for (k in settings.keys) if (k.startsWith("potgoal:")) store.setSetting(k, null)
+                    for (p in data0.plans.filter { it.saveUp && it.amount < 0 && !it.done && it.closed == null && it.origin.isEmpty() }) {
+                        val id = newId(p.name)
+                        newPot(Pot(id, p.name, id, abs(p.amount), p.date, null, p.start, null, p.savedBy(cycle.start.minusDays(1))), p.name)
+                        for (t in p.matched) store.setTxCategory(t, id)
+                        store.deletePlan(p.id)
+                    }
+                    val before = Carry.applied(Carry.parse(settings), prevCycles.map { it.start })
+                    for ((c, limit) in data0.budgets) {
+                        if (Carry.mode(settings, c) != CarryMode.BOTH) continue
+                        newPot(Pot("b_$c", plain(c), c, null, null, limit, cycle.start, null, before[c] ?: 0), null)
+                        store.setBudget(c, null); store.setSetting(Carry.PER_CATEGORY + c, null)
+                    }
+                    store.setSetting("migrated_pots2", "1")
+                }
+                if (settings["migrated_pots3"] == null) {
+                    val into = Carry.applied(Carry.parse(settings), prevCycles.map { it.start })
+                    for ((c, v) in into) {
+                        // a budget that became a pot (migrated_pots2) already holds what was carried into it
+                        if (v == 0L || c !in data0.budgets || Carry.mode(settings, c) == CarryMode.BOTH || settings.containsKey(Pots.key("b_$c"))) continue
+                        if (v > 0) {
+                            // a carried leftover stays put aside: a full pot
+                            val name = "Rest " + plain(c); val id = newId(name)
+                            newPot(Pot(id, name, id, v, null, null, cycle.start, null, v), name)
+                            continue
+                        }
+                        val name = "Ausgleich " + plain(c); val id = newId(name)
+                        newPot(Pot(id, name, id, -v, cycle.end, null, prevStart, null, 0, mapOf(prevStart to 0L), advance = -v, from = c, cap = -v), name)
+                    }
+                    for (k in settings.keys) if (k.startsWith(Carry.PREFIX) || k.startsWith(Carry.PER_CATEGORY) || k == Carry.MODE || k == Carry.SPREAD) store.setSetting(k, null)
+                    store.setSetting("migrated_pots3", "1")
+                }
+                if (settings["migrated_pots4"] == null) {
+                    // paying a deficit back is a pot too: it owes the deficit (no relief now) and its deposits pay it back
+                    val starts = listOf(cycle.start) + prevCycles.map { it.start }
+                    for (d in Deficit.parse(settings)) {
+                        val left = d.amount - Deficit.repaidSoFar(d, starts.drop(1))
+                        val k = starts.indexOfFirst { abs(ChronoUnit.DAYS.between(it, d.from)) <= 7 }
+                        val cyclesLeft = maxOf(1, d.cycles - (if (k < 0) 0 else k))
+                        if (left > 0) {
+                            val id = newId("Defizit")
+                            newPot(Pot(id, d.name, id, left, cycle.end.plusMonths((cyclesLeft - 1).toLong()), null, cycle.start, null, 0, advance = left, from = "", cap = left), d.name)
+                        }
+                        store.setSetting(Deficit.PREFIX + d.id, null)
+                    }
+                    store.setSetting("migrated_pots4", "1")
+                }
+                // the stored data is in this version's format now (a newer app may raise it; see core/DataFormat.kt)
+                if (DataFormat.of(settings) < DataFormat.VERSION) { store.setSetting(DataFormat.KEY, DataFormat.VERSION.toString()); changed = true }
+                for (r in Reserves.parse(settings)) {
+                    val name = r.name.ifEmpty { "Zurückgelegt" }; val id = newId(r.name.ifEmpty { "Topf" })
+                    newPot(Pot(id, name, id, r.amount, null, null, r.date, null, 0, adds = listOf(PotAdd(r.date, r.amount, r.tx)),
+                        outs = r.releases.map { PotOut(it.first, it.second) }), name)
+                    store.setSetting(Reserves.key(r.id), null)
+                }
+                if (changed) return compute(store)
+            }
+            // pots, cycle by cycle since the oldest one; finished cycles keep their deposit
+            val allCycles = History.cycles(cycle, data0.txs, day, 36) + cycle
+            val counted = accounts.filter { it.include }.map { it.id }.toSet()
+            val potRows = HashMap<String, List<PotRow>>()
+            for (p in pots) {
+                val rows = Pots.timeline(p, allCycles.map { it.start to it.end }) { s0, e0 ->
+                    -data0.txs.filter { it.account in counted && !it.date.isBefore(s0) && !it.date.isAfter(e0) && cat.of(it) == p.cat }.sumOf { it.amount }
+                }
+                if (p.closed == null && Pots.balancingDone(p, rows)) {
+                    val rest = rows.lastOrNull()?.balance ?: 0
+                    store.setSetting(Pots.key(p.id), Pots.value(p.copy(closed = today, outs = if (rest > 0) p.outs + PotOut(today, rest) else p.outs)))
+                    return compute(store)
+                }
+                val keep = rows.filter { it.start != cycle.start && !it.fixed }
+                if (keep.isNotEmpty()) {
+                    store.setSetting(Pots.key(p.id), Pots.value(p.copy(dep = p.dep + keep.associate { it.start to it.deposit })))
+                    return compute(store)
+                }
+                potRows[p.id] = rows
+            }
+            val potFx = Pots.effect(pots, potRows, cycle.start, cycle.end)
             val reserves = Reserves.parse(settings)
             val deficitPlans = Deficit.parse(settings)
-            val startsAll = History.cycles(cycle, data.txs, settings[Keys2.CYCLE_DAY]?.toIntOrNull() ?: 1, 12).reversed().map { it.start }
+            val startsAll = History.cycles(cycle, data.txs, day, 12).reversed().map { it.start }
             val repay = Deficit.repaymentNow(deficitPlans, listOf(cycle.start) + startsAll)
             val release = Reserves.releasedIn(reserves, cycle.start, cycle.end)
-            val fc = Forecaster.compute(today, cycle, accounts, data.txs, recs, data.budgets, cat::of, treat::of, data.plans, skipped, carries,
-                Reserves.asideByTx(reserves), release, repay)
-            // expected income put aside on arrival: when its booking is there, the reserve is made (once)
+            val aside = HashMap(Reserves.asideByTx(reserves)).also { m -> for ((k, v) in potFx.aside) m[k] = (m[k] ?: 0) + v }
+            val fc = Forecaster.compute(today, cycle, accounts, data.txs, recs, data.budgets, cat::of, treat::of, data.plans, skipped, emptyMap(),
+                aside, release + potFx.release, repay, potFx.deposits, potFx.overflow)
+            // a balancing pot follows the overrun of its budget in its cycle when a booking is corrected (sums of a
+            // cycle are never final), but only down: never above what the user confirmed. Several pots of one budget
+            // and cycle share the overrun in the order they were made. Same numbers as the budget page.
+            for (ps in pots.filter { !it.from.isNullOrEmpty() && it.closed == null }.groupBy { it.from + "|" + it.created }.values) {
+                val p0 = ps[0]
+                val c = allCycles.firstOrNull { !it.start.isAfter(p0.created) && !p0.created.isAfter(it.end) } ?: continue
+                val limit = data.budgets[p0.from!!] ?: 0
+                val spentC = if (c.start == cycle.start) fc.spendByCategory[p0.from] ?: 0
+                    else History.split(c, p0.from, data.txs, recs, counted, cat::of, treat::of) { fc.countedPart[it.id] ?: it.amount }.total
+                var left = maxOf(0, spentC - limit)
+                for (p in ps) {
+                    val take = minOf(p.cap ?: p.advance ?: 0, left); left -= take
+                    if (take != (p.advance ?: 0)) { store.setSetting(Pots.key(p.id), Pots.value(p.copy(advance = take, goal = take))); return compute(store) }
+                }
+            }
+            // expected income put aside on arrival: when its booking is there, the reserve is made (once; it becomes a pot)
             var made = false
             for (ps in fc.plans) {
                 if (!ps.plan.setAside || ps.plan.amount <= 0) continue
                 for (t in ps.txs) {
-                    if (t.amount <= 0 || reserves.any { it.tx == t.id }) continue
+                    if (t.amount <= 0 || reserves.any { it.tx == t.id } || pots.any { p -> p.adds.any { it.tx == t.id } }) continue
                     val r = Reserve("a" + Math.abs((ps.plan.id + t.id).hashCode()).toString(36), ps.plan.name, t.amount, t.date, t.id, ps.plan.id)
                     store.setSetting(Reserves.key(r.id), Reserves.value(r)); made = true
                 }
             }
             if (made) return compute(store)
             val avg = Budgets.average(today, data.txs, recs, fc.accounts.map { it.id }.toSet(), cat::of, treat = treat::of, amountOf = { fc.countedPart[it.id] ?: it.amount })
-            // the previous cycle's results, once its data is complete
-            val prev = prevCycles.first()
-            val first = data.txs.minOfOrNull { it.date }
-            val complete = fc.asOf?.let { !it.isBefore(prev.end) } == true && first != null && !first.isAfter(prev.start)
-            val pending = ArrayList<app.spielraum.core.CarryResult>()
-            if (complete && data.budgets.isNotEmpty()) {
-                val prevCarry = Carry.applied(entries, prevCycles.drop(1).map { it.start })
-                val counted = fc.accounts.map { it.id }.toSet()
-                var decided = false
-                for ((c, limit) in data.budgets) {
-                    if (entries.any { it.category == c && abs(ChronoUnit.DAYS.between(it.from, prev.start)) <= 7 }) continue
-                    val spent = History.split(prev, c, data.txs, recs, counted, cat::of, treat::of) { fc.countedPart[it.id] ?: it.amount }.total
-                    val r = app.spielraum.core.CarryResult(c, prev, limit + (prevCarry[c] ?: 0), spent)
-                    val mode = Carry.mode(settings, c)
-                    if (mode != CarryMode.OFF) {
-                        val amount = Carry.proposal(mode, r.result)
-                        store.setSetting(Carry.key(c, prev.start), Carry.value(amount ?: 0, if (amount == null) 0 else Carry.spread(settings)))
-                        decided = true
-                    } else if (abs(r.result) >= 100) pending.add(r)
-                }
-                if (decided) { AppLog.i("budget carry-over applied for the cycle of ${prev.start}"); return compute(store) }
-            }
-            return State(data, settings, cat, recs, fc, avg, treat, accounts, pending, reserves, deficitPlans, startsAll)
+            return State(data, settings, cat, recs, fc, avg, treat, accounts, emptyList(), reserves, deficitPlans, startsAll, pots, potRows)
         }
     }
 }
@@ -294,7 +388,7 @@ class MainActivity : Activity() {
     private var txTreat = 0
     /** one line of the overview: exactly the bookings behind that number (this cycle) */
     private var txBucket: Bucket? = null
-    private val scrollPos = IntArray(4)
+    private val scrollPos = IntArray(5)
     private lateinit var nav: LinearLayout
     private lateinit var topBar: LinearLayout
 
@@ -313,6 +407,8 @@ class MainActivity : Activity() {
         data class LinkRec(val txId: String) : Page()
         data class PlanMatch(val id: String) : Page()
         object CarryReview : Page()
+        data class Pot(val id: String) : Page()
+        data class PotAdd(val id: String) : Page()
         object Reserve : Page()
         object DeficitPage : Page()
         object Viz : Page()
@@ -359,10 +455,13 @@ class MainActivity : Activity() {
         // a new day changes "today" in the forecast
         if (st != null && st!!.fc.today != LocalDate.now()) reload()
         if (st != null) syncNow()
+        // while the app is in the foreground: look on the server every 2 minutes (another device's change)
+        syncHandler.removeCallbacks(syncPoll); syncHandler.postDelayed(syncPoll, 120_000)
     }
 
     override fun onPause() {
         super.onPause()
+        syncHandler.removeCallbacks(syncPoll)
         // a change waiting to be synced goes now, before the app is in the background
         if (syncPending) syncNow()
     }
@@ -388,8 +487,8 @@ class MainActivity : Activity() {
         content = FrameLayout(this)
         root.addView(content, lp(h = 0, weight = 1f))
         nav = hbox().apply { setBackgroundColor(CARD); setPadding(0, dp(4), 0, dp(4)) }
-        listOf("◎" to L("Overview"), "↻" to L("Recurring"), "◔" to L("Budgets"), "≡" to L("Transactions")).forEachIndexed { i, (icon, label) ->
-            val t = text("$icon\n$label", 12.5f, SUB).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(6)) }
+        listOf("◎" to L("Overview"), "↻" to L("Recurring"), "◔" to L("Budgets"), "≡" to L("Transactions"), "💰" to L("Pots")).forEachIndexed { i, (icon, label) ->
+            val t = text("$icon\n$label", 12f, SUB).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(6)); maxLines = 2 }
             clickable(t) { pages.clear(); tab = i; render() }
             tabViews.add(t)
             nav.addView(t, lp(0, weight = 1f))
@@ -405,6 +504,7 @@ class MainActivity : Activity() {
             0 -> planForm(null)
             1 -> addRecurringDialog(s)
             2 -> addBudget(s)
+            4 -> potWizard(s, null)
             else -> manualBookingForm(s)
         }
     }
@@ -423,7 +523,7 @@ class MainActivity : Activity() {
     private fun moreSheet() {
         val groups: List<Pair<String, List<MoreItem>>> = listOf(
             L("Money") to listOf(
-                MoreItem("💰", L("Set aside & deficit")) { open(Page.Reserve) },
+                MoreItem("📉", L("Result this year & deficit")) { open(Page.DeficitPage) },
                 MoreItem("🏦", L("Accounts & balances")) { accountsDialog() }),
             L("Settings") to listOf(
                 MoreItem("🌐", "Language / Sprache") { languageDialog() },
@@ -476,7 +576,7 @@ class MainActivity : Activity() {
         "recurring" -> L("Go to recurring payments") to { goTab(1) }
         "budgets" -> L("Go to budgets") to { goTab(2) }
         "plan" -> L("Plan a payment") to { planForm(null) }
-        "reserve" -> L("Open Set aside & deficit") to { pages.clear(); open(Page.Reserve) }
+        "reserve" -> L("Result this year & deficit") to { pages.clear(); open(Page.DeficitPage) }
         "transactions" -> L("Go to transactions") to { goTab(3) }
         "data" -> L("Back up data") to { backupDialog() }
         "links" -> L("Links for AI assistants") to { linksHelp() }
@@ -808,7 +908,7 @@ class MainActivity : Activity() {
         tabViews.forEachIndexed { i, t -> t.setTextColor(if (i == tab) ACCENT else SUB) }
         val profiles = Profiles.list(this)
         titleView.text = if (profiles.size > 1) L("Spielraum · {0}", profileName(Profiles.active(this))) else L("Spielraum")
-        addBtn.text = when (tab) { 0 -> L("＋ Plan"); 1 -> L("＋ Recurring"); 2 -> L("＋ Budget"); else -> L("＋ Booking") }
+        addBtn.text = when (tab) { 0 -> L("＋ Plan"); 1 -> L("＋ Recurring"); 2 -> L("＋ Budget"); 4 -> L("＋ Pot"); else -> L("＋ Booking") }
         (content.getChildAt(0) as? ScrollView)?.let { sv -> (sv.tag as? Int)?.let { scrollPos[it] = sv.scrollY } }
         content.removeAllViews()
         val s = st ?: run { content.addView(text(L("Loading …"), 15f, SUB).apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }); return }
@@ -827,6 +927,8 @@ class MainActivity : Activity() {
                 is Page.RecAdd -> s.recs.firstOrNull { it.id == p.id }?.let { recAddPage(s, it) } ?: run { pages.removeAt(pages.size - 1); render() }
                 is Page.Plan -> s.fc.plans.firstOrNull { it.plan.id == p.id }?.let { planPage(s, it) } ?: run { pages.removeAt(pages.size - 1); render() }
                 Page.CarryReview -> carryReviewPage(s)
+                is Page.Pot -> potPage(s, p.id)
+                is Page.PotAdd -> potAddPage(s, p.id)
                 Page.Reserve -> reservePage(s)
                 Page.DeficitPage -> deficitPage(s)
                 Page.Viz -> vizPage(s)
@@ -841,6 +943,7 @@ class MainActivity : Activity() {
             0 -> overview(s)
             1 -> recurringTab(s)
             2 -> budgetsTab(s)
+            4 -> potsTab(s)
             else -> transactionsTab(s)
         }
     }
@@ -942,10 +1045,15 @@ class MainActivity : Activity() {
         if (fc.refundShortfall != 0L) line(L("Money back that did not come"), fc.refundShortfall, L("refunds closed with less than expected")) { showPlans(2) }
         if (fc.budgetOverruns != 0L) line(L("Budget overruns"), fc.budgetOverruns, L("made up from earlier cycles: {0}", fc.budgets.filter { it.carry < 0 }.joinToString { Categories.name(it.category) })) { tab = 2; render() }
         if (fc.budgetLeftover != 0L) line(L("Budget leftover"), fc.budgetLeftover, L("carried from earlier cycles: {0}", fc.budgets.filter { it.carry > 0 }.joinToString { Categories.name(it.category) })) { tab = 2; render() }
-        if (fc.budgets.isNotEmpty()) line(L("Set aside for budgets"), -fc.budgetReserve, L("what is left of your budgets")) { tab = 2; render() }
+        if (fc.potDeposits != 0L) line(L("Deposits into pots"), -fc.potDeposits, s.pots.mapNotNull { p -> val d = s.potRows[p.id]?.firstOrNull { it.start == fc.cycle.start }?.deposit ?: 0
+            if (d > 0) "${p.name} ${money(d)}" else null }.joinToString(" · ")) { pages.clear(); tab = 4; render() }
+        if (fc.potOverflow != 0L) line(L("More than in the pot"), -fc.potOverflow, L("spent beyond what {0} could pay", s.pots.filter { (s.potRows[it.id]?.lastOrNull()?.overflow ?: 0) > 0 }.joinToString { it.name })) { pages.clear(); tab = 4; render() }
+        if (fc.reserveReleased != 0L) line(L("From pots"), fc.reserveReleased, s.pots.mapNotNull { p -> val r = Pots.releaseIn(p, fc.cycle.start, fc.cycle.end)
+            if (r > 0) "${p.name} ${money(r)}" else null }.joinToString(" · ")) { pages.clear(); tab = 4; render() }
+        if (fc.budgets.isNotEmpty()) line(L("Still in your budgets"), -fc.budgetReserve, L("not spent yet this cycle, kept for your budgets")) { tab = 2; render() }
         calc.addView(divider())
         calc.addView(row(L("Spielraum"), money(fc.free, true), if (fc.free < 0) RED else TEXT, bold = true))
-        if (fc.excluded != 0L) calc.addView(text(L("Not in the Spielraum: {0} (tax refunds, money expected back) — still in the balance.", money(fc.excluded, true)),
+        if (fc.excluded != 0L) calc.addView(text(L("Not in the Spielraum: {0} (tax refunds, money expected back, paid from pots) — still in the balance.", money(fc.excluded, true)),
             12.5f, SUB).also { t -> clickable(t) { showBucket(Bucket.EXCLUDED) } })
         calc.addView(text(L("Cycle: {0}", cycleLabel), 12.5f, SUB).also { t -> clickable(t) { cycleDialog() } })
         col.addView(calc)
@@ -971,7 +1079,7 @@ class MainActivity : Activity() {
             sub = L("on {0} · with fixed costs and budgets", day(fc.lowDate))))
         liq.addView(row(L("Expected at cycle end"), money(fc.endBalance), if (fc.endBalance < 0) RED else TEXT,
             sub = L("if you spend nothing beyond fixed costs and budgets")))
-        if (fc.excluded != 0L) liq.addView(row(L("Not in the Spielraum"), money(fc.excluded, true), amountColor(fc.excluded), sub = L("this cycle: tax refunds, money expected back")))
+        if (fc.excluded != 0L) liq.addView(row(L("Not in the Spielraum"), money(fc.excluded, true), amountColor(fc.excluded), sub = L("this cycle: tax refunds, money expected back, paid from pots")))
         val refunds = fc.plans.filter { it.plan.isRefund && it.open }
         if (refunds.isNotEmpty()) liq.addView(row(L("Still to come back"), money(fc.refundsOpen), GREEN,
             sub = refunds.sortedBy { it.plan.date }.joinToString(" · ") { "${it.plan.name} ${money(it.remaining)}" }).also { r -> clickable(r) { showPlans(1) } })
@@ -979,7 +1087,6 @@ class MainActivity : Activity() {
         liq.addView(row(L("Forecast for 6 months"), "›", ACCENT, bold = true, sub = L("balance with recurring payments and budgets")).also { r -> clickable(r) { open(Page.Liquidity) } })
         col.addView(liq)
         wealthCard(col, s)
-        reserveCard(col, s)
         if (fc.lowBalance < 0) col.addView(note(L("Your balance is expected to go below zero on {0}, before money comes in. ", date(fc.lowDate)) +
             L("The Spielraum may be positive, but there is not enough money on the account at that time."), null) {})
 
@@ -1214,28 +1321,6 @@ class MainActivity : Activity() {
 
     private fun monthName(d: LocalDate): String = d.month.getDisplayName(TextStyle.SHORT, I18n.locale) + (if (d.dayOfMonth > 15) "/" + d.plusMonths(1).month.getDisplayName(TextStyle.SHORT, I18n.locale) else "")
 
-    /** global carry-over: what is carried, and over how many cycles */
-    private fun carrySettings(s: State) {
-        val modes = CarryMode.values()
-        val cur = Carry.mode(s.settings)
-        AlertDialog.Builder(this).setTitle(L("Carry-over of budgets"))
-            .setItems(modes.map { (if (it == cur) "● " else "○ ") + L(it.label) }.toTypedArray()) { _, i ->
-                val m = modes[i]
-                if (m == CarryMode.OFF) { write { store.setSetting(Carry.MODE, m.name) }; return@setItems }
-                AlertDialog.Builder(this).setTitle(L("Spread over"))
-                    .setItems(arrayOf(L("The next cycle"), L("The next 2 cycles"), L("The next 3 cycles"))) { _, k ->
-                        write { store.setSetting(Carry.MODE, m.name); store.setSetting(Carry.SPREAD, (k + 1).toString()); AppLog.i("carry-over: $m over ${k + 1}") }
-                    }.show()
-            }
-            .setNegativeButton(L("Help")) { _, _ ->
-                Ui.message(this, L("Carry-over"), L("At the end of a cycle, a budget's overrun (or leftover) can be carried into the next cycles: ") +
-                    L("an overrun makes the budget smaller and is made up in the Spielraum (line “Budget overruns”), so you end the cycle that much better off; ") +
-                    L("a leftover makes the budget bigger and comes from the earlier cycle (line “Budget leftover”), so it does not cut into the new Spielraum.\n\n") +
-                    L("On: applied automatically when a new cycle starts (Undo on the budget's page). Off: Spielraum asks you per budget. ") +
-                    L("Each budget can have its own setting (its page → Carry-over)."))
-            }.show()
-    }
-
     /** the previous cycle's budget results: carry each into the next cycles, or not */
     private fun carryReviewPage(s: State) {
         val col = page(L("Budgets of the last cycle"))
@@ -1268,11 +1353,8 @@ class MainActivity : Activity() {
     private fun budgetsTab(s: State) {
         val col = scroll()
         val fc = s.fc
-        val mode = Carry.mode(s.settings)
-        val banner = row(L("Carry-over: {0}", L(mode.label)) + (if (mode != CarryMode.OFF) L(" · over {0} cycle{1}", Carry.spread(s.settings), if (Carry.spread(s.settings) == 1) "" else "s") else ""),
-            "▾", ACCENT, sub = if (mode == CarryMode.OFF) L("results are offered at the end of each cycle to carry by hand") else L("applied automatically when a new cycle starts"))
+        // no carry-over since 1.11 (as in the web app): a leftover lapses, an overrun is made up with a balancing pot
         col.addView(sectionHelp(L("Budgets this cycle"), "budgets"))
-        col.addView(card().apply { addView(banner); clickable(this) { carrySettings(s) } })
         if (s.carryPending.isNotEmpty()) col.addView(note(L("Budgets of {0}: {1} over, ", monthName(s.carryPending[0].cycle.start), s.carryPending.count { it.result < 0 }) +
             L("{0} with money left. Carry into the next cycles?", s.carryPending.count { it.result > 0 }), L("Decide")) { open(Page.CarryReview) })
         col.addView(button(L("Use average spending as budgets"), filled = false) { takeOverBudgets(s) }, lp().apply { setMargins(dp(12), dp(4), dp(12), dp(6)) })
@@ -1763,7 +1845,7 @@ class MainActivity : Activity() {
             setTextColor(TEXT)
         }
         val aside = android.widget.CheckBox(this).apply {
-            text = L("Put the money aside when it arrives (gift, bonus …) — income only")
+            text = L("Put the money into a pot when it arrives (gift, bonus …) — income only")
             isChecked = existing?.setAside ?: false
             setTextColor(TEXT); isEnabled = income
         }
@@ -1782,24 +1864,25 @@ class MainActivity : Activity() {
         val catRow = hbox().apply { setPadding(0, dp(4), 0, dp(4)) }
         catRow.addView(catChip); catRow.addView(View(this), lp(dp(8), 1)); catRow.addView(accChip)
         box.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(catRow) })
-        box.addView(save)
+        if (existing?.saveUp == true) box.addView(save)
         box.addView(aside)
         box.addView(hint)
-        box.addView(text(L("It counts in the Spielraum of the cycle it is due in, until a booking with a similar amount around the date is found. ") +
-            L("Saving up spreads it over the time until the date instead; the purchase is then paid from the savings."), 12.5f, SUB).apply { setPadding(0, dp(6), 0, 0) })
-        AlertDialog.Builder(this).setTitle(if (existing == null) L("Plan a payment") else L("Edit plan")).setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton(L("Save")) { _, _ ->
+        box.addView(text(L("It counts in the Spielraum of the cycle it is due in, until a booking with a similar amount around the date is found. To save up for it bit by bit, make a pot instead (💰 Pots). Money put into a pot on arrival never raises the Spielraum."),
+            12.5f, SUB).apply { setPadding(0, dp(6), 0, 0) })
+        keepOpen(AlertDialog.Builder(this).setTitle(if (existing == null) L("Plan a payment") else L("Edit plan")).setView(ScrollView(this).apply { addView(box) })
+            .setNegativeButton(L("Cancel"), null), L("Save")) {
                 val n = name.text.toString().trim()
-                val a = Text.cents(amount.text.toString())?.let { abs(it) }
-                if (n.isEmpty() || a == null || a == 0L) { Ui.message(this, L("Plan"), L("Please enter a name and an amount.")); return@setPositiveButton }
+                if (n.isEmpty()) name.error = L("Please fill in.")
+                val a = needAmount(amount)
+                if (n.isEmpty() || a == null) return@keepOpen false
                 val today = LocalDate.now()
                 val p = (existing ?: Planned("p${System.currentTimeMillis()}", n, 0, day, minOf(today, day))).copy(
                     name = n, amount = if (income) a else -a, date = day, saveUp = save.isChecked && !income,
                     hint = hint.text.toString().trim(), category = category, account = account)
                 val asideOn = aside.isChecked && income
                 write { store.savePlan(p); store.setSetting("plan_aside:${p.id}", if (asideOn) "1" else null); AppLog.i("plan saved (saveUp=${p.saveUp}, aside=$asideOn)") }
+                true
             }
-            .setNegativeButton(L("Cancel"), null).show()
     }
 
     private fun planPage(s: State, ps: PlanState) {
@@ -1934,7 +2017,7 @@ class MainActivity : Activity() {
         val c = s.cat.of(t)
         if (c == Categories.TRANSFER || c == Categories.REIMBURSEMENT || c == Categories.TAX_REFUND) return false
         if (s.treat.of(t) != Treat.COUNT || t.id in s.fc.countedPart || s.planOf.containsKey(t.id)) return false
-        if (s.reserves.any { it.tx == t.id }) return false
+        if (s.reserves.any { it.tx == t.id } || s.pots.any { p -> p.adds.any { it.tx == t.id } }) return false
         return s.recs.none { it.status == RecStatus.CONFIRMED && Recurring.matches(t, it) }
     }
 
@@ -1973,12 +2056,435 @@ class MainActivity : Activity() {
         b.show()
     }
 
+    // ---------------------------------------------------------------- pots (core/Pots.kt; the same as pwa/src/ui/pots.tsx)
+
+    private class PotNow(val pot: Pot, val rows: List<PotRow>, val cur: PotRow?, val balance: Long, val funded: Long, val over: Boolean, val cycleStart: LocalDate)
+
+    private fun potNow(s: State, p: Pot): PotNow {
+        val rows = s.potRows[p.id] ?: emptyList()
+        val last = rows.lastOrNull()
+        return PotNow(p, rows, rows.firstOrNull { it.start == s.fc.cycle.start }, last?.balance ?: p.initial, last?.funded ?: p.initial,
+            p.date != null && p.date.isBefore(s.fc.cycle.start), s.fc.cycle.start)
+    }
+
+    private fun plainCat(c: String) = Categories.byId[c]?.let { L(it.name) } ?: c
+    private fun toast(msg: String) = runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+    private fun noteView(t: String) = text(t, 13f, SUB).apply { setPadding(dp(16), dp(4), dp(16), dp(4)) }
+    private fun shortMonth(d: LocalDate) = d.plusDays(14).month.getDisplayName(TextStyle.SHORT, I18n.locale)
+
+    /** a dialog that stays open while [onOk] returns false (fields marked red with their error) */
+    private fun keepOpen(b: AlertDialog.Builder, ok: String, onOk: () -> Boolean): AlertDialog {
+        b.setPositiveButton(ok, null)
+        val d = b.create()
+        d.setOnShowListener { d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (onOk()) d.dismiss() } }
+        d.show()
+        return d
+    }
+
+    /** a required amount field: the cents, or null with the field marked */
+    private fun needAmount(e: EditText): Long? {
+        val v = e.text.toString().trim()
+        val c = Text.cents(v)
+        if (c == null) e.error = if (v.isEmpty()) L("Please enter an amount.") else L("Please enter an amount like 12,50.")
+        return c?.let { abs(it) }
+    }
+
+    /** one line about where the pot stands */
+    private fun potStatus(n: PotNow): String {
+        val p = n.pot; val dep = n.cur?.deposit ?: 0
+        if (p.closed != null) return L("closed on {0}", date(p.closed))
+        if (n.over) return if (n.balance > 0) L("goal over · {0} left, you can close it", money(n.balance)) else L("goal over · used up, you can close it")
+        if (p.from != null) return if (n.balance < 0) (if (p.from.isNotEmpty()) L("overrun of {0} · made up by {1}", Categories.name(p.from), date(p.date ?: n.cycleStart))
+            else L("deficit · made up by {0}", date(p.date ?: n.cycleStart))) else L("made up · closes by itself")
+        if (p.date != null && p.goal != null) {
+            val adv = if (n.balance < 0) L(" · {0} advanced", money(-n.balance)) else ""
+            return L("until {0} · {1} this cycle{2}{3}", date(p.date), money(dep), if (n.cur?.fixed == true) L(" (set by you)") else "", adv)
+        }
+        return if (dep > 0) L("{0} per cycle", money(dep)) else L("no regular deposit")
+    }
+
+    private fun potsTab(s: State) {
+        val col = scroll()
+        val fc = s.fc
+        val active = s.pots.filter { it.closed == null }
+        // closed balancing pots are of no interest after a month
+        val closed = s.pots.filter { it.closed != null && !(it.from != null && it.closed.isBefore(fc.today.minusDays(30))) }
+        col.addView(section(L("Pots")))
+        if (active.isNotEmpty() && s.recs.any { it.status == RecStatus.CONFIRMED && it.sign < 0 && it.category == Categories.TRANSFER } && fc.transfers < 0)
+            col.addView(noteView(L("Do you save for a pot by standing order onto a savings account? Then let that account count in the Spielraum (⋮ → Accounts & balances), otherwise the money is taken off twice: as a transfer and as a deposit.")))
+        if (active.isEmpty()) col.addView(noteView(L("A pot saves up for something — a holiday, a bike, presents — or keeps money you put aside, e.g. a gift. Its deposits come out of the Spielraum bit by bit; what you pay from it does not.")))
+        for (p in active) {
+            val n = potNow(s, p)
+            val c = card()
+            c.addView(row("💰 " + p.name, if (p.goal != null) L("{0} of {1}", money(n.funded), money(p.goal)) else money(n.balance), bold = true))
+            if (p.goal != null) c.addView(progress(maxOf(0L, n.funded), p.goal, ACCENT))
+            c.addView(text(potStatus(n), 13f, SUB))
+            clickable(c) { open(Page.Pot(p.id)) }
+            col.addView(c)
+        }
+        col.addView(button(L("＋ New pot")) { potWizard(s, null) }, lp().apply { setMargins(dp(16), dp(8), dp(16), dp(4)) })
+        if (fc.potDeposits > 0) col.addView(noteView(L("Into pots this cycle: {0} — out of the Spielraum.", money(fc.potDeposits))))
+        if (closed.isNotEmpty()) {
+            col.addView(section(L("Closed")))
+            val c = card()
+            closed.forEachIndexed { i, p ->
+                if (i > 0) c.addView(divider())
+                val n = potNow(s, p)
+                val r = row("💰 " + p.name, money(n.balance), SUB, sub = potStatus(n))
+                clickable(r) { open(Page.Pot(p.id)) }
+                c.addView(r)
+            }
+            col.addView(c)
+        }
+    }
+
+    private fun potPage(s: State, id: String) {
+        val p = s.pots.firstOrNull { it.id == id }
+        if (p == null) { page(L("Pot")).addView(noteView(L("This pot is gone."))); return }
+        val col = page("💰 " + p.name)
+        val fc = s.fc
+        val n = potNow(s, p)
+        val counted = fc.accounts.map { it.id }.toSet()
+        val paid = s.txs.filter { it.account in counted && s.cat.of(it) == p.cat }
+        val ahead = if (p.closed != null) emptyList() else Pots.ahead(p, n.funded, n.balance, fc.cycle.start)
+        val overflows = n.rows.filter { it.overflow > 0 }
+        val bars = n.rows.takeLast(6).map { PotChart.Bar(shortMonth(it.start), it.balance, it.start == fc.cycle.start) } +
+            ahead.map { (st, bal, goal) -> PotChart.Bar((if (goal) "🎯" else "") + shortMonth(st), bal, ahead = true) }
+        val dep = n.cur?.deposit ?: 0
+        val c = card()
+        if (p.goal != null) {
+            c.addView(row(if (p.from != null) L("Made up") else L("Saved"), L("{0} of {1}", money(n.funded), money(p.goal)), bold = true))
+            c.addView(progress(maxOf(0L, n.funded), p.goal, ACCENT))
+            c.addView(row(if (n.balance < 0) L("Advanced") else L("In the pot"), money(abs(n.balance)),
+                sub = if (n.balance < 0) L("paid ahead from the pot; the deposits until {0} make it up", date(p.date ?: fc.cycle.end))
+                    else if (n.funded > n.balance) L("{0} paid from it so far", money(n.funded - n.balance)) else null))
+        } else c.addView(row(L("In the pot"), money(n.balance), bold = true))
+        c.addView(text(potStatus(n), 13f, SUB))
+        if (p.closed == null && !((p.advance ?: 0L) != 0L && n.cur?.start == p.created))
+            actionRow(c, L("This cycle: {0} into the pot", money(dep)), if (n.cur?.fixed == true) L("set by you · tap to change")
+                else if (p.date != null) L("automatic: what is missing, spread over the cycles left · tap to change for this cycle") else L("tap to change for this cycle")) { potDepositDialog(p, n) }
+        if (p.closed == null && n.over) c.addView(button(L("Close the pot")) { closePot(s, p, n.balance) }, lp().apply { setMargins(0, dp(8), 0, 0) })
+        col.addView(c)
+        if (bars.size >= 2) {
+            val cc = card()
+            cc.addView(PotChart(this).apply { this.bars = bars })
+            cc.addView(text((if (ahead.isNotEmpty()) L("In the pot at the end of each cycle, with the look ahead to the goal (🎯).") else L("In the pot at the end of each cycle.")) +
+                (if (n.balance < 0) " " + L("Below zero: paid ahead; the next deposits make it up.") else ""), 12f, SUB))
+            col.addView(cc)
+        }
+        if (overflows.isNotEmpty()) {
+            val oc = card()
+            for (r in overflows) oc.addView(row(L("More than in the pot · {0}", shortMonth(r.start)), money(-r.overflow, true), RED,
+                sub = L("spent beyond what the pot could pay: counts in the Spielraum of that cycle")))
+            col.addView(oc)
+        }
+        if (p.closed == null) {
+            val a = card()
+            if (p.from == null) actionRow(a, L("＋ Pay a booking from the pot"), L("e.g. the flight or the hotel; it then does not count in the Spielraum")) { open(Page.PotAdd(p.id)) }
+            actionRow(a, L("＋ Put money in"), L("from this cycle’s Spielraum")) { potMoneyDialog(s, p, true, 0) }
+            if (n.balance > 0) actionRow(a, L("Take money out"), L("into this cycle’s Spielraum")) { potMoneyDialog(s, p, false, n.balance) }
+            actionRow(a, L("Edit…"), if (p.goal != null) L("goal {0}{1}", money(p.goal), p.date?.let { L(" on {0}", date(it)) } ?: "") else L("name, goal, date")) { potEdit(s, p) }
+            if (!n.over) actionRow(a, L("Close the pot"), if (n.balance > 0) L("{0} go back into the Spielraum", money(n.balance))
+                else if (n.balance < 0) L("the {0} advanced come out of this cycle’s Spielraum", money(-n.balance)) else L("nothing left in it")) { closePot(s, p, n.balance) }
+            col.addView(a)
+        }
+        txList(col, s, L("Paid from the pot"), paid)
+        if (paid.isEmpty()) col.addView(noteView(L("Nothing paid from it yet. Open a booking and choose “Pay from a pot”, or book into the category of the pot.")))
+        if (p.adds.isNotEmpty() || p.outs.isNotEmpty()) {
+            col.addView(section(L("Put in and taken out")))
+            val m = card()
+            for (ad in p.adds) {
+                val t = if (ad.tx.isNotEmpty()) s.data.txs.firstOrNull { it.id == ad.tx } else null
+                val r = row(if (t != null) L("From {0}", Keys.display(t)) else L("Put in"), money(ad.amount, true), GREEN, sub = date(ad.date))
+                if (t != null) clickable(r) { open(Page.Booking(t.id)) }
+                m.addView(r)
+            }
+            for (o in p.outs) m.addView(row(L("Taken out"), money(-o.amount, true), RED, sub = date(o.date)))
+            col.addView(m)
+        }
+        if (p.closed != null) {
+            val d = card()
+            d.addView(button(L("Delete the pot"), filled = false) {
+                AlertDialog.Builder(this).setTitle(L("Delete {0}?", p.name)).setMessage(L("The pot goes; its bookings stay and count in the Spielraum again."))
+                    .setPositiveButton(L("Delete")) { _, _ -> pages.removeAt(pages.size - 1); write { store.setSetting(Pots.key(p.id), null); AppLog.i("pot deleted") } }
+                    .setNegativeButton(L("Cancel"), null).show()
+            }, lp())
+            col.addView(d)
+        }
+    }
+
+    /** pick a booking to pay from the pot */
+    private fun potAddPage(s: State, id: String) {
+        val p = s.pots.firstOrNull { it.id == id } ?: run { pages.removeAt(pages.size - 1); render(); return }
+        val col = page(L("Pay from {0}", p.name))
+        col.addView(noteView(L("Tap a booking to pay it from the pot {0}: it then does not count in the Spielraum.", p.name)))
+        val counted = s.fc.accounts.map { it.id }.toSet()
+        val cand = s.txs.filter { it.account in counted && it.amount < 0 && s.cat.of(it) != p.cat && s.cat.of(it) !in Categories.notSpending }.take(400)
+        searchableTxList(col, s, L("Search name, purpose, amount"), L("Nothing to add."), { q ->
+            if (q.isEmpty()) cand else cand.filter { Search.matches(it, q, Categories.name(s.cat.of(it))) }
+        }, { t -> "${date(t.date)} · ${Categories.name(s.cat.of(t))}" }) { t -> write { store.setTxCategory(t.id, p.cat) }; toast(L("Paid from {0}", p.name)) }
+    }
+
+    /** change a pot: name, goal, date or deposit per cycle */
+    private fun potEdit(s: State, p: Pot) {
+        val box = vbox().apply { setPadding(dp(24), dp(8), dp(24), 0) }
+        box.addView(text(L("With a date the deposit is automatic: what is missing, spread over the cycles until then. Without a date you put a fixed amount in each cycle until the goal is reached.") +
+            (if (p.date != null && !p.date.isAfter(s.fc.cycle.end)) "\n\n" + L("The date is in this cycle: raising the goal now comes out of this cycle’s Spielraum at once. To spread it, move the date later.") else ""), 13f, SUB))
+        val name = editText(L("What for, e.g. Holiday"), p.name)
+        val goal = editText(L("Goal (€)"), p.goal?.let { eur(it) } ?: "", true)
+        var day: LocalDate? = p.date
+        val dateC = text("", 15f, ACCENT).apply { setPadding(0, dp(12), 0, dp(12)) }
+        val monthly = editText(L("Without a date: per cycle (€)"), p.monthly?.let { eur(it) } ?: "", true)
+        fun show() { dateC.text = day?.let { L("By {0}", date(it)) } ?: L("By when (empty: not fixed yet)"); monthly.visibility = if (day == null) View.VISIBLE else View.GONE }
+        clickable(dateC) {
+            val d0 = day ?: s.fc.cycle.end.plusMonths(6)
+            android.app.DatePickerDialog(this, { _, y, m, dd -> day = LocalDate.of(y, m + 1, dd); show() }, d0.year, d0.monthValue - 1, d0.dayOfMonth).apply {
+                setButton(android.content.DialogInterface.BUTTON_NEUTRAL, L("No date")) { _, _ -> day = null; show() }
+            }.show()
+        }
+        show()
+        box.addView(name); box.addView(goal); box.addView(dateC); box.addView(monthly)
+        keepOpen(AlertDialog.Builder(this).setTitle(L("Edit {0}", p.name)).setView(ScrollView(this).apply { addView(box) }).setNegativeButton(L("Cancel"), null), L("Save")) {
+            if (name.text.isBlank()) { name.error = L("Please fill in."); return@keepOpen false }
+            val g = needAmount(goal) ?: return@keepOpen false
+            val m = if (day == null) {
+                if (monthly.text.isBlank()) { monthly.error = L("Without a date, choose how much goes in per cycle."); return@keepOpen false }
+                needAmount(monthly) ?: return@keepOpen false
+            } else null
+            write { store.setSetting(Pots.key(p.id), Pots.value(p.copy(name = name.text.toString().trim(), goal = g, date = day, monthly = m))) }
+            true
+        }
+    }
+
+    /** a balancing pot (from = the budget's category) or a deficit pot (from = "") */
+    private class PotPreset(val name: String, val goal: Long, val from: String)
+
+    /** the wizard for a new pot: what for and how much → is the date fixed? → per cycle (live) → create */
+    private fun potWizard(s: State, preset: PotPreset?, done: ((Pot) -> Unit)? = null) {
+        val fc = s.fc
+        // balancing an overrun: the deposits start with the next cycle (this one is relieved)
+        val start = if (!preset?.from.isNullOrEmpty()) fc.cycle.start.plusMonths(1) else fc.cycle.start
+        var step = if (preset != null) 1 else 0
+        val first = step
+        var fixed: Boolean? = if (preset != null) true else null
+        var date0 = fc.cycle.end.plusMonths(if (preset != null) 1 else 6)
+        val name = editText(L("e.g. Holiday, bike, emergency fund"), preset?.name ?: "")
+        val amount = editText("2000", preset?.let { eur(it.goal) } ?: "", true)
+        var monthly = preset?.let { maxOf(1000L, (it.goal / 2 + 999) / 1000 * 1000) } ?: 0L
+        val box = vbox().apply { setPadding(dp(24), dp(8), dp(24), 0) }
+        val err = text("", 13f, RED)
+        var dlgRef: AlertDialog? = null
+        fun goal() = Text.cents(amount.text.toString())?.let { abs(it) } ?: 0L
+        fun maxMonthly() = maxOf(100000L, (goal() + 299) / 300 * 100)
+        fun per() = if (fixed == true && goal() > 0) Pots.perCycleFor(goal(), start, date0) else 0L
+        fun months(): Int? = if (fixed == true) Pots.cyclesUntil(start, date0) + 1 else Pots.monthsToGoal(goal(), 0, monthly)
+        fun reach() = months()?.let { if (fixed != true && it > 0) start.plusMonths((it - 1).toLong()) else null }
+        fun cycles(n: Int) = L(" · {0} cycle{1} until {2}", n, if (n == 1) "" else "s", date(date0))
+        fun build() {
+            box.removeAllViews()
+            if (preset == null) box.addView(text(L("Step {0} of 3", step + 1), 12.5f, SUB))
+            when (step) {
+                0 -> {
+                    box.addView(text(L("I save for …"), 13f, SUB)); box.addView(name)
+                    box.addView(text(L("Amount (€)"), 13f, SUB)); box.addView(amount)
+                }
+                1 -> {
+                    val g = goal()
+                    box.addView(text(if (preset != null) (if (preset.from.isNotEmpty()) L("{0}: make up {1} by when?", Categories.name(preset.from), money(g)) else L("Deficit: make up {0} by when?", money(g)))
+                        else L("When will you spend the {0}?", money(g)), 15f, TEXT, true))
+                    if (preset != null) box.addView(text(if (preset.from.isNotEmpty()) L("A balancing pot pays the overrun now, so this cycle’s Spielraum is not hit; from the next cycle on you pay it back. If a corrected booking makes the overrun smaller, the pot follows; it closes by itself when done.")
+                        else L("Each cycle a deposit goes into this pot until the deficit is made up; it closes by itself when done."), 12.5f, SUB))
+                    val seg = hbox().apply { setPadding(0, dp(8), 0, dp(8)) }
+                    val a = chip((if (fixed == true) "● " else "○ ") + (if (preset != null) L("By a date") else L("Date is fixed"))) { fixed = true; build() }
+                    val b = chip((if (fixed == false) "● " else "○ ") + (if (preset != null) L("Amount per cycle") else L("Not fixed yet"))) { fixed = false; build() }
+                    seg.addView(a, lp(0, weight = 1f)); seg.addView(b, lp(0, weight = 1f).apply { setMargins(dp(8), 0, 0, 0) })
+                    box.addView(seg)
+                    if (fixed == true) {
+                        val h = hbox()
+                        h.addView(chip("◀") { val d = date0.minusMonths(1); if (d.isAfter(fc.today)) { date0 = d; build() } })
+                        val dt = text(date(date0), 15f, ACCENT, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(10)) }
+                        clickable(dt) { android.app.DatePickerDialog(this, { _, y, m, dd -> date0 = LocalDate.of(y, m + 1, dd); build() }, date0.year, date0.monthValue - 1, date0.dayOfMonth).show() }
+                        h.addView(dt, lp(0, weight = 1f))
+                        h.addView(chip("▶") { date0 = date0.plusMonths(1); build() })
+                        box.addView(h)
+                        box.addView(text(L("{0} per cycle", money(per())) + cycles(months() ?: 1), 15f, TEXT, true).apply { setPadding(0, dp(8), 0, 0) })
+                    } else if (fixed == false) {
+                        box.addView(text(L("Put aside per cycle"), 13f, SUB))
+                        val res = text("", 15f, TEXT, true)
+                        fun showRes() { res.text = L("{0} per cycle", money(monthly)) + (reach()?.let { L(" · goal reached in {0} ({1} cycles)", monthName(it), months()) } ?: "") }
+                        val steps = (maxMonthly() / 1000).toInt()
+                        box.addView(android.widget.SeekBar(this).apply {
+                            max = steps - 1; progress = ((monthly / 1000).toInt() - 1).coerceIn(0, steps - 1)
+                            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                                override fun onProgressChanged(sb: android.widget.SeekBar, v: Int, user: Boolean) { monthly = (v + 1) * 1000L; showRes() }
+                                override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
+                                override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
+                            })
+                        }, lp().apply { setMargins(0, dp(8), 0, dp(8)) })
+                        showRes()
+                        box.addView(res)
+                    }
+                }
+                else -> {
+                    val g = goal()
+                    box.addView(text("💰 " + name.text.toString().trim(), 18f, TEXT, true))
+                    box.addView(text(if (fixed == true) L("{0} by {1} · {2} per cycle, automatic", money(g), date(date0), money(per()))
+                        else L("{0} · {1} per cycle · reached about {2}", money(g), money(monthly), reach()?.let { monthName(it) } ?: "–"), 14f, SUB).apply { setPadding(0, dp(6), 0, dp(6)) })
+                    box.addView(text(if (preset != null) L("This cycle’s Spielraum is relieved by the overrun; from the next cycle on the deposits pay it back. You can change a single cycle’s deposit at any time.")
+                        else L("The deposits come out of the Spielraum each cycle. What you pay from the pot does not count in it: open a booking and choose “Pay from a pot”. You can change the deposit for a single cycle at any time."), 12.5f, SUB))
+                }
+            }
+            err.text = ""
+            box.addView(err)
+            dlgRef?.let { dlg ->
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.text = if (step == 2) L("Create") else L("Next")
+                dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = if (step == first) L("Cancel") else L("Back")
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = !(step == 1 && fixed == null)
+            }
+        }
+        build()
+        val dlg = AlertDialog.Builder(this).setTitle(L("New pot")).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(L("Next"), null).setNegativeButton(L("Cancel"), null).create()
+        dlgRef = dlg
+        dlg.setOnShowListener {
+            build()
+            dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { if (step == first) dlg.dismiss() else { step--; build() } }
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                when (step) {
+                    0 -> {
+                        if (name.text.isBlank()) { err.text = L("Please fill in what you save for."); name.error = err.text; return@setOnClickListener }
+                        if (goal() <= 0) { err.text = L("Please enter an amount like 2000."); amount.error = err.text; return@setOnClickListener }
+                        if (monthly == 0L) monthly = minOf(maxMonthly(), maxOf(1000L, (goal() / 12 + 999) / 1000 * 1000))
+                        step = 1; build()
+                    }
+                    1 -> {
+                        if (fixed == true && !date0.isAfter(fc.today)) { err.text = L("Please choose a day in the future."); return@setOnClickListener }
+                        step = 2; build()
+                    }
+                    else -> {
+                        dlg.dismiss()
+                        val nm = name.text.toString().trim()
+                        val id = Categories.newId("pot $nm")
+                        val np = Pot(id, nm, id, goal(), if (fixed == true) date0 else null, if (fixed == true) null else monthly, fc.cycle.start, null, 0,
+                            dep = if (!preset?.from.isNullOrEmpty()) mapOf(fc.cycle.start to 0L) else emptyMap(),
+                            advance = preset?.goal, from = preset?.from, cap = preset?.goal)
+                        pages.add(Page.Pot(id))
+                        write { store.setSetting("cat:$id", "💰|$nm"); store.setSetting(Pots.key(id), Pots.value(np)); AppLog.i("pot created") }
+                        done?.invoke(np)
+                    }
+                }
+            }
+        }
+        dlg.show()
+    }
+
+    private fun potDepositDialog(p: Pot, n: PotNow) {
+        val start = n.cycleStart
+        Ui.askAmount(this, L("{0}: this cycle", p.name), n.cur?.deposit ?: 0,
+            (if (p.date != null) L("Only for this cycle. The next cycles adjust by themselves: less now means a bit more later, so the goal is still reached.") else L("Only for this cycle.")) +
+                "\n\n" + L("Into the pot this cycle (€)"),
+            neutral = if (n.cur?.fixed == true) L("Automatic again") to { write { store.setSetting(Pots.key(p.id), Pots.value(p.copy(dep = p.dep - start))) } } else null) { c ->
+            write { store.setSetting(Pots.key(p.id), Pots.value(p.copy(dep = p.dep + (start to abs(c))))) }
+        }
+    }
+
+    private fun potMoneyDialog(s: State, p: Pot, into: Boolean, max: Long) {
+        Ui.askAmount(this, if (into) L("Put money into {0}", p.name) else L("Take money out of {0}", p.name), null,
+            if (into) L("It comes out of this cycle’s Spielraum, once.") else L("Up to {0}. It goes into this cycle’s Spielraum.", money(max))) { c ->
+            val a = abs(c)
+            if (a == 0L) return@askAmount
+            if (!into && a > max) { Ui.message(this, L("Take money out of {0}", p.name), L("At most {0}.", money(max))); return@askAmount }
+            val today = s.fc.today
+            val np = if (into) p.copy(adds = p.adds + PotAdd(today, a, "")) else p.copy(outs = p.outs + PotOut(today, a))
+            write { store.setSetting(Pots.key(p.id), Pots.value(np)) }
+        }
+    }
+
+    private fun closePot(s: State, p: Pot, balance: Long) {
+        val msg = if (balance > 0) L("{0} are left: they go back into this cycle’s Spielraum (like income). The bookings paid from it stay paid from it.", money(balance))
+            else if (balance < 0) L("{0} were advanced and not saved yet: they come out of this cycle’s Spielraum. The bookings paid from it stay paid from it.", money(-balance))
+            else L("The bookings paid from it stay paid from it.")
+        AlertDialog.Builder(this).setTitle(L("Close {0}?", p.name)).setMessage(msg)
+            .setPositiveButton(L("Close the pot")) { _, _ ->
+                val today = s.fc.today
+                val np = if (balance > 0) p.copy(outs = p.outs + PotOut(today, balance)) else if (balance < 0) p.copy(adds = p.adds + PotAdd(today, -balance, "")) else p
+                write { store.setSetting(Pots.key(p.id), Pots.value(np.copy(closed = today))); AppLog.i("pot closed") }
+            }.setNegativeButton(L("Cancel"), null).show()
+    }
+
+    /** budget page: make an overrun of this cycle up later — a balancing pot pays it now, the next cycles pay it back */
+    private fun balanceOverrun(s: State, cat: String, over: Long) {
+        potWizard(s, PotPreset(L("Make up {0}", plainCat(cat)), over, cat)) { toast(L("{0} are made up later", money(over))) }
+    }
+
+    /** booking page: pay a spending from a pot (or not any more) */
+    private fun payFromPot(s: State, t: Tx) {
+        val inPot = s.pots.firstOrNull { it.cat == s.cat.of(t) }
+        if (inPot != null) {
+            AlertDialog.Builder(this).setTitle(L("Paid from {0}", inPot.name)).setMessage(L("Take it out of the pot? It then counts in the Spielraum again, in its own category."))
+                .setPositiveButton(L("Take out of the pot")) { _, _ -> write { store.setTxCategory(t.id, null) } }
+                .setNegativeButton(L("Cancel"), null).show()
+            return
+        }
+        val pots = s.pots.filter { it.closed == null }
+        AlertDialog.Builder(this).setTitle(L("Pay from which pot?"))
+            .setItems((pots.map { "💰 ${it.name}" } + L("＋ New pot…")).toTypedArray()) { _, i ->
+                if (i < pots.size) write { store.setTxCategory(t.id, pots[i].cat) }
+                else potWizard(s, null) { np -> pages.remove(Page.Pot(np.id)); write { store.setTxCategory(t.id, np.cat) } }
+            }.setNegativeButton(L("Cancel"), null).show()
+    }
+
+    /** booking page: put (a part of) an income into a pot, so it does not raise the Spielraum; [offer]: asked from
+     *  the overview, with "count as income" to stop asking */
+    private fun incomeToPot(s: State, t: Tx, offer: Boolean = false) {
+        val holding = s.pots.firstOrNull { p -> p.adds.any { it.tx == t.id } }
+        if (holding != null) { incomeToPotAmount(holding, t); return }
+        val pots = s.pots.filter { it.closed == null }
+        val items = pots.map { "💰 ${it.name}" } + L("＋ New pot…") + (if (offer) listOf(L("Count as income")) else emptyList())
+        AlertDialog.Builder(this).setTitle(L("Into which pot?"))
+            .setItems(items.toTypedArray()) { _, i ->
+                when {
+                    i < pots.size -> incomeToPotAmount(pots[i], t)
+                    i == pots.size -> potWizard(s, null) { np -> pages.remove(Page.Pot(np.id)); incomeToPotAmount(np, t) }
+                    else -> write { store.setSetting(Reserves.SKIP + t.id, "1") }
+                }
+            }.setNegativeButton(L("Cancel"), null).show()
+    }
+
+    private fun incomeToPotAmount(p: Pot, t: Tx) {
+        val prev = p.adds.firstOrNull { it.tx == t.id }
+        Ui.askAmount(this, L("Into {0}", p.name), prev?.amount ?: t.amount, L("of {0} — the rest counts as income of this cycle", money(t.amount)),
+            neutral = if (prev != null) L("Take it out again") to { write { store.setSetting(Pots.key(p.id), Pots.value(p.copy(adds = p.adds.filter { it.tx != t.id }))) } } else null) { c ->
+            val a = abs(c)
+            if (a == 0L || a > t.amount) { Ui.message(this, L("Into {0}", p.name), L("At most {0}.", money(t.amount))); return@askAmount }
+            write {
+                // the pot as stored now (it may just have been created)
+                val cur = Pots.parse(store.settings()).firstOrNull { it.id == p.id } ?: p
+                store.setSetting(Pots.key(p.id), Pots.value(cur.copy(adds = cur.adds.filter { it.tx != t.id } + PotAdd(t.date, a, t.id))))
+            }
+        }
+    }
+
+    /** the rows on a booking page */
+    private fun potRows(c: LinearLayout, s: State, t: Tx) {
+        val inPot = s.pots.firstOrNull { it.cat == s.cat.of(t) }
+        if (t.amount < 0) {
+            if (inPot != null) actionRow(c, L("💰 Paid from {0}", inPot.name), L("not in the Spielraum · tap to take it out of the pot")) { payFromPot(s, t) }
+            else actionRow(c, L("💰 Pay from a pot…"), L("e.g. holiday: it then does not count in the Spielraum")) { payFromPot(s, t) }
+            return
+        }
+        val holding = s.pots.firstOrNull { p -> p.adds.any { it.tx == t.id } }
+        val a = holding?.adds?.firstOrNull { it.tx == t.id }
+        if (holding != null && a != null) actionRow(c, L("💰 {0} in {1}", money(a.amount), holding.name), L("not in the Spielraum · tap to change")) { incomeToPot(s, t) }
+        else actionRow(c, L("💰 Put into a pot…"), L("e.g. a gift: it does not raise this cycle’s Spielraum")) { incomeToPot(s, t) }
+    }
+
     private fun deficitNets(s: State): List<CycleNet> {
         val fc = s.fc
         val aside = Reserves.asideByTx(s.reserves)
-        return Deficit.cycleNets(fc.cycle, s.data.txs, s.settings[Keys2.CYCLE_DAY]?.toIntOrNull() ?: 1, LocalDate.of(fc.today.year, 1, 1), fc.asOf) { d, c ->
-            Forecaster.compute(d, c, s.accounts, s.data.txs, s.recs, emptyMap(), s.cat::of, s.treat::of, s.data.plans, aside = aside)
-        }
+        return Deficit.cycleNets(fc.cycle, s.data.txs, s.settings[Keys2.CYCLE_DAY]?.toIntOrNull() ?: 1, LocalDate.of(fc.today.year, 1, 1), fc.asOf,
+            compute = { d, c -> Forecaster.compute(d, c, s.accounts, s.data.txs, s.recs, emptyMap(), s.cat::of, s.treat::of, s.data.plans, aside = aside) },
+            potsIn = { c -> Pots.spendingIn(s.pots, s.potRows, c.start) })
     }
 
     /** overview card: money set aside and the result of the year */
@@ -2110,7 +2616,7 @@ class MainActivity : Activity() {
         top.addView(text(if (done.isEmpty()) L("Not enough complete cycles yet.") else if (cum < 0)
             L("More spent than earned: a deficit of {0}", money(deficit)) + (if (defM > deficit) L(" (deficit cycles alone: {0}; the good ones made up {1})", money(defM), money(defM - deficit)) else "") + "."
             else L("More earned than spent so far — no deficit."), 13.5f, SUB))
-        top.addView(text(L("Income against spending per cycle, without transfers, money put aside and money expected back."), 12f, SUB).apply { setPadding(0, dp(4), 0, 0) })
+        top.addView(text(L("Income against spending per cycle, without transfers and money expected back. Deposits into pots count as spending; what you pay from a pot does not."), 12f, SUB).apply { setPadding(0, dp(4), 0, 0) })
         col.addView(top)
         if (nets.isNotEmpty()) {
             col.addView(section(L("Result per cycle")))
@@ -2141,18 +2647,14 @@ class MainActivity : Activity() {
         }
         if (run != null) col.addView(text(L("The running cycle so far: {0} (income {1}, spending {2}).", money(run.net, true), money(run.income), money(run.spending)), 12.5f, SUB).apply { setPadding(dp(16), dp(2), dp(16), 0) })
 
-        col.addView(section(L("Pay the deficit back")))
+        // making a deficit up is a pot: each cycle pays a part into it until the deficit is made up
+        col.addView(section(L("Make the deficit up")))
         val pc = card()
-        if (s.deficitPlans.isEmpty()) pc.addView(text(if (deficit > 0) L("Spread the deficit over the next cycles: every cycle's Spielraum is smaller by its share, so the account recovers step by step.") else L("No repayment plan."), 13.5f, SUB))
-        var openSum = 0L
-        for (p in s.deficitPlans) {
-            val paid = Deficit.repaidSoFar(p, startsNow); openSum += p.amount - paid
-            val r = row(p.name, money(p.amount), sub = L("{0} cycle{1} from {2} · {3} paid back so far", p.cycles, if (p.cycles == 1) "" else "s", date(p.from), money(paid)))
-            clickable(r) { deficitOptions(p) }
-            pc.addView(r)
-        }
-        if (s.deficitPlans.isNotEmpty()) pc.addView(text(L("Still to pay back: {0}", money(openSum)), 13.5f, SUB))
-        pc.addView(button(if (deficit > 0) L("Pay back {0}…", money(deficit)) else L("New repayment…")) { planRepayment(s, deficit) }, lp().apply { setMargins(0, dp(8), 0, 0) })
+        val deficitPots = s.pots.filter { it.from == "" && it.closed == null }
+        val deficitLeft = maxOf(0L, deficit - deficitPots.sumOf { it.goal ?: 0 })
+        for (p in deficitPots) { val r = row("💰 " + p.name, money(p.goal ?: 0), sub = L("a pot · tap to open")); clickable(r) { open(Page.Pot(p.id)) }; pc.addView(r) }
+        if (deficitPots.isEmpty()) pc.addView(text(if (deficit > 0) L("Spread the deficit over the next cycles with a pot: each cycle pays a part into it until the deficit is made up.") else L("No deficit to make up."), 13.5f, SUB))
+        if (deficitLeft >= 100) pc.addView(button(L("Make up {0}…", money(deficitLeft))) { potWizard(s, PotPreset(L("Make up the deficit"), deficitLeft, "")) }, lp().apply { setMargins(0, dp(8), 0, 0) })
         col.addView(pc)
 
         col.addView(section(L("Ideas to save")))
@@ -2336,31 +2838,13 @@ class MainActivity : Activity() {
             c.addView(text(L("No budget for this category yet."), 13f, SUB))
         }
         if (recMonthly > 0) c.addView(row(L("Recurring payments"), L("{0} / month", money(recMonthly)), SUB, sub = L("confirmed, in this category")))
-        // carry-over: what is carried into this cycle, where from, and this budget's setting
-        if (b != null) {
-            val prevStarts = History.cycles(fc.cycle, s.data.txs, s.settings[Keys2.CYCLE_DAY]?.toIntOrNull() ?: 1, 4).reversed().map { it.start }
-            for (e in Carry.parse(s.settings).filter { it.category == cat && it.amount != 0L }) {
-                val k = prevStarts.indexOfFirst { abs(ChronoUnit.DAYS.between(it, e.from)) <= 7 } + 1
-                val share = Carry.share(e, k)
-                if (share == 0L) continue
-                val h = hbox()
-                h.addView(row(if (e.amount < 0) L("Overrun of {0}", monthName(e.from)) else L("Left over from {0}", monthName(e.from)), money(share, true), amountColor(share),
-                    sub = (if (e.amount < 0) L("{0} over", money(-e.amount)) else L("{0} left", money(e.amount))) + (if (e.cycles > 1) L(" · part {0} of {1}", k, e.cycles) else "") +
-                        " · " + (if (share < 0) L("budget smaller, made up in the Spielraum") else L("budget bigger, from that cycle"))), lp(0, weight = 1f))
-                h.addView(chip(L("Undo")) { write { store.setSetting(Carry.key(cat, e.from), Carry.value(0, 0)); AppLog.i("carry-over undone") } },
-                    lp(ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(8), 0, 0, 0) })
-                c.addView(h)
-            }
-            val own = s.settings[Carry.PER_CATEGORY + cat]
-            actionRow(c, L("Carry-over: ") + (own?.let { L(Carry.mode(s.settings, cat).label) } ?: L("as all budgets ({0})", L(Carry.mode(s.settings).label))),
-                L("what happens to an overrun or leftover at the end of a cycle"), TEXT) {
-                val modes = CarryMode.values()
-                AlertDialog.Builder(this).setTitle(L("Carry-over for {0}", Categories.name(cat)))
-                    .setItems((listOf(L("As all budgets")) + modes.map { L(it.label) }).toTypedArray()) { _, i ->
-                        write { store.setSetting(Carry.PER_CATEGORY + cat, if (i == 0) null else modes[i - 1].name) }
-                    }.show()
-            }
-        }
+        // overruns of this cycle made up later by balancing pots (each covers at most what was confirmed)
+        val balancing = s.pots.filter { it.from == cat && it.created == fc.cycle.start && it.closed == null }
+        val balanced = balancing.sumOf { it.advance ?: 0 }
+        val openOver = if (b != null) maxOf(0L, spent - b.effLimit - balanced) else 0L
+        for (p in balancing) actionRow(c, "💰 " + p.name, L("{0} of the overrun are made up later · tap to open", money(p.advance ?: 0))) { open(Page.Pot(p.id)) }
+        if (b != null && openOver >= 100) actionRow(c, L("Make it up later…"), if (balanced > 0) L("another {0} over budget since: a balancing pot pays it now, the next cycles pay it back", money(openOver))
+            else L("{0} over budget: a balancing pot pays it now, the next cycles pay it back", money(openOver))) { balanceOverrun(s, cat, openOver) }
         c.addView(row(L("Average per month"), s.avg[cat]?.let { money(it) } ?: "–", SUB, sub = L("last 3 complete months, recurring payments included")))
         c.addView(row(L("Cycle"), cycleText(fc.cycle), SUB))
         val bh = hbox().apply { setPadding(0, dp(8), 0, 0) }
@@ -2381,19 +2865,41 @@ class MainActivity : Activity() {
             val sp = History.split(cy, cat, s.data.txs, s.recs, counted, s.cat::of, s.treat::of, part)
             BarChart.Bar(cy.start.month.getDisplayName(TextStyle.SHORT, I18n.locale), sp.variable, false, sp.fixed)
         } + BarChart.Bar(L("now"), spent, true, fixedNow)
+        val shown = past.filter { first != null && !it.end.isBefore(first) }
         if (bars.size >= 2) {
             col.addView(section(L("Previous cycles")))
             val hc = card()
-            hc.addView(BarChart(this).apply { this.bars = bars; limit = b?.limit })
+            hc.addView(BarChart(this).apply { this.bars = bars; limit = b?.limit
+                onPick = { i -> if (i < shown.size) shown[i].let { cy -> showTx(cat, cy.start, cy.end, monthName(cy.start)) } else showTx(cat, fc.start, fc.end, L("This cycle")) } })
             val hasFixed = bars.any { it.fixed != 0L }
             hc.addView(text((if (hasFixed) L("Grey: recurring payments · colour: other spending. ") else "") +
                 (if (b != null) L("Bars over the dashed line: more than the current budget. ") else L("No budget set. ")) +
-                L("“now” is the running cycle."), 12f, SUB).apply { setPadding(0, dp(4), 0, 0) })
+                L("“now” is the running cycle.") + " " + L("Tap a bar to see its bookings."), 12f, SUB).apply { setPadding(0, dp(4), 0, 0) })
             col.addView(hc)
+        }
+        // history: each finished cycle with its result (a leftover lapses; an overrun can be made up while its cycle runs)
+        if (b != null) {
+            val done = History.cycles(fc.cycle, s.data.txs, day, 12).filter { first != null && !it.end.isBefore(first) }
+            if (done.isNotEmpty()) {
+                col.addView(section(L("History")))
+                val hc = card()
+                done.reversed().forEachIndexed { k, cy ->
+                    if (k > 0) hc.addView(divider())
+                    val sp = History.split(cy, cat, s.data.txs, s.recs, counted, s.cat::of, s.treat::of, part).total
+                    val result = b.limit - sp
+                    val r = row(monthName(cy.start), if (result < 0) L("{0} over", money(-result)) else L("{0} left", money(result)), if (result < 0) RED else if (result > 0) GREEN else SUB,
+                        sub = L("spent {0} of {1} · {2}", money(sp), money(b.limit), if (result < 0) L("over budget") else if (result > 0) L("leftover lapsed") else L("exactly used")))
+                    clickable(r) { showTx(cat, cy.start, cy.end, monthName(cy.start)) }
+                    hc.addView(r)
+                }
+                col.addView(hc)
+                col.addView(noteView(L("Tap a cycle to see its bookings. A leftover lapses; an overrun can be made up later with “Make it up later…” while its cycle runs.")))
+            }
         }
 
         val a = card()
         actionRow(a, L("＋ Add bookings to this budget"), L("move bookings of this cycle from other categories here")) { open(Page.BudgetAdd(cat)) }
+        actionRow(a, L("All bookings of this category"), L("in Transactions, over all cycles")) { showTx(cat, first ?: fc.start, fc.today, L("all cycles")) }
         col.addView(a)
 
         val inBudget = s.txs.filter { fc.buckets[it.id] in setOf(Bucket.VARIABLE, Bucket.MONEY_IN, Bucket.FIXED_PAID) && s.cat.of(it) == cat }
@@ -2782,6 +3288,7 @@ class MainActivity : Activity() {
 
     private val syncHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val syncLater = Runnable { syncNow() }
+    private val syncPoll: Runnable = object : Runnable { override fun run() { if (st != null) syncNow(); syncHandler.postDelayed(this, 120_000) } }
     private var syncBusy = false
     private var syncPending = false
     private val syncAsked = HashSet<String>()
@@ -2907,7 +3414,10 @@ class MainActivity : Activity() {
                 write { store.saveAsset(a.copy(value = v, asOf = LocalDate.now())) }
             }
         }
-        asideCandidates(s).firstOrNull { s.settings[Reserves.SKIP + it.id] == null && !it.date.isBefore(fc.today.minusDays(30)) }?.let { t -> add(L("💰 {0} came in: plan it", money(t.amount))) { planMoney(s, t) } }
+        asideCandidates(s).firstOrNull { s.settings[Reserves.SKIP + it.id] == null && !it.date.isBefore(fc.today.minusDays(30)) }?.let { t -> add(L("💰 {0} came in: plan it", money(t.amount))) { incomeToPot(s, t, true) } }
+        // pots that advanced money while the account runs low before the cycle's end
+        val advanced = -s.pots.filter { it.closed == null }.sumOf { minOf(0L, s.potRows[it.id]?.lastOrNull()?.balance ?: 0L) }
+        if (advanced > 0 && fc.lowBalance < 0) add(L("⚠ {0} advanced from pots, the account gets tight", money(advanced))) { open(Page.Liquidity) }
         if (s.carryPending.isNotEmpty()) add(L("◔ Budgets of {0}: decide", monthName(s.carryPending[0].cycle.start))) { open(Page.CarryReview) }
         val refundsDue = fc.plans.count { it.plan.isRefund && it.open && it.plan.date.isBefore(fc.today) }
         if (refundsDue > 0) add(L("↺ {0} refund{1} overdue", refundsDue, if (refundsDue == 1) "" else "s")) { showPlans(1) }
@@ -3070,10 +3580,12 @@ class MainActivity : Activity() {
         box.addView(text(L("On a bank account: for a booking that is not in the export yet; when an import contains it, Spielraum offers to ") +
             L("replace yours. Cash: note that the cash withdrawal itself already counts as spending (category Cash). ") +
             L("A date in the future makes it an expected entry (in the forecast on its date, not in today's balance)."), 12f, SUB).apply { setPadding(0, dp(6), 0, 0) })
-        AlertDialog.Builder(this).setTitle(if (existing == null) L("New booking") else L("Edit booking")).setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton(L("Save")) { _, _ ->
-                val w = who.text.toString().trim(); val a = Text.cents(amount.text.toString())?.let { abs(it) }
-                if (w.isEmpty() || a == null || a == 0L) { Ui.message(this, L("Booking"), L("Please enter who / where and an amount.")); return@setPositiveButton }
+        keepOpen(AlertDialog.Builder(this).setTitle(if (existing == null) L("New booking") else L("Edit booking")).setView(ScrollView(this).apply { addView(box) })
+            .setNegativeButton(L("Cancel"), null), L("Save")) {
+                val w = who.text.toString().trim()
+                if (w.isEmpty()) who.error = L("Please fill in.")
+                val a = needAmount(amount)
+                if (w.isEmpty() || a == null) return@keepOpen false
                 val t = Manual.booking(account, day, if (income) a else -a, w, purpose.text.toString().trim(), category)
                     .let { if (existing != null) it.copy(id = existing.id) else it }
                 if (day.isAfter(LocalDate.now())) {
@@ -3081,13 +3593,14 @@ class MainActivity : Activity() {
                     Toast.makeText(this, L("In the future: added as an expected entry (📅 Planned)"), Toast.LENGTH_LONG).show()
                     if (existing != null) pages.removeAt(pages.size - 1)
                     write { store.savePlan(p); if (existing != null) store.deleteTx(existing.id); AppLog.i("future booking saved as a plan") }
-                    return@setPositiveButton
+                    return@keepOpen true
                 }
                 write {
                     if (account == Manual.CASH && s.data.accounts.none { it.id == Manual.CASH }) store.saveAccount(Manual.cashAccount())
                     store.addManualTx(t); AppLog.i(if (existing == null) "manual booking added" else "manual booking edited")
                 }
-            }.setNegativeButton(L("Cancel"), null).show()
+                true
+            }
     }
 
     // ---------------------------------------------------------------- full-screen pages
@@ -3203,11 +3716,7 @@ class MainActivity : Activity() {
             }
         }
         s.fc.countedPart[t.id]?.let { part -> c.addView(text(L("Counts in the Spielraum: {0}", money(part, true)), 12.5f, SUB).apply { setPadding(0, dp(4), 0, 0) }) }
-        if (t.amount > 0 && s.cat.of(t) != Categories.TRANSFER) {
-            val rs = s.reserves.firstOrNull { it.tx == t.id }
-            if (rs != null) actionRow(c, L("💰 {0} put aside: {1}", money(rs.amount), rs.name), L("{0} still set aside · tap to change", money(rs.left))) { planMoney(s, t) }
-            else actionRow(c, L("💰 Plan this money…"), L("put it aside so it does not raise this cycle's Spielraum")) { planMoney(s, t) }
-        }
+        if (s.cat.of(t) != Categories.TRANSFER) potRows(c, s, t)
         col.addView(c)
 
         if (Manual.isManual(t)) actionRow(c, L("Edit this booking…"), L("added by hand")) { manualBookingForm(s, t) }
@@ -3658,6 +4167,9 @@ class MainActivity : Activity() {
             reload { runOnUiThread { Toast.makeText(this, L("Backup restored"), Toast.LENGTH_LONG).show() } }
         } catch (e: SecureZip.WrongPassword) {
             runOnUiThread { Ui.message(this, L("Restore"), L("Wrong password.")) }
+        } catch (e: app.spielraum.core.TooNewData) {
+            AppLog.w("restore refused: data from a newer version")
+            runOnUiThread { Ui.message(this, L("Restore failed"), L(DataFormat.TOO_NEW_BACKUP)) }
         } catch (e: Throwable) {
             AppLog.e("restore failed", e)
             runOnUiThread { Ui.error(this, L("Restore failed"), e) }

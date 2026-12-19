@@ -18,9 +18,12 @@ import { NavIcon } from './icons'
 import { startSync } from './sync'
 import { initNews } from './whatsnew'
 import { BETA } from '../channel'
+import { PotAddPage, PotPage, PotsTab } from './pots'
 import { SpielraumViz } from './viz'
 
-const TABS = (): [string, string][] => [['◎', T('Overview')], ['↻', T('Recurring')], ['◔', T('Budgets')], ['≡', T('Transactions')]]
+const TABS = (): [string, string][] => [['◎', T('Overview')], ['↻', T('Recurring')], ['◔', T('Budgets')], ['≡', T('Transactions')], ['💰', T('Pots')]]
+/** the tabs in the bar: pots next to budgets (their index stays 4, so goTab(3) is still transactions) */
+const ORDER = [0, 1, 2, 4, 3]
 
 function PageView({ s }: { s: NonNullable<typeof A.s> }) {
   const p = A.pages[A.pages.length - 1]
@@ -31,6 +34,8 @@ function PageView({ s }: { s: NonNullable<typeof A.s> }) {
     case 'liquidity': return <P.LiquidityPage s={s} />
     case 'review': return <P.ReviewPage s={s} />
     case 'budget': return <P.BudgetPage s={s} cat={p.cat} />
+    case 'pot': return <PotPage s={s} id={p.id} />
+    case 'potAdd': return <PotAddPage s={s} id={p.id} />
     case 'budgetAdd': return <P.BudgetAddPage s={s} cat={p.cat} from={p.from} to={p.to} />
     case 'wealth': return <P.WealthPage s={s} />
     case 'pickBooking': return <P.PickBookingPage s={s} />
@@ -90,11 +95,11 @@ export function App() {
         <button class="iconbtn more" id="more" title={T('More')} aria-label={T('More')} onClick={() => moreSheet()}>⋮</button>
       </div>}
       <div class="main" ref={mainRef} id="main">
-        {!s ? <div class="empty">{A.loading ? T('Loading …') : T('Nothing to show.')}</div> : inPage ? <PageView s={s} /> : [<Overview s={s} />, <RecurringTab s={s} />, <BudgetsTab s={s} />, <TransactionsTab s={s} />][A.tab]}
+        {!s ? <div class="empty">{A.loading ? T('Loading …') : T('Nothing to show.')}</div> : inPage ? <PageView s={s} /> : [<Overview s={s} />, <RecurringTab s={s} />, <BudgetsTab s={s} />, <TransactionsTab s={s} />, <PotsTab s={s} />][A.tab]}
       </div>
       <nav class="nav" aria-label={T('Main')}>
         <span class="brand">{T('Spielraum')}</span>
-        {TABS().map(([ic, l], i) => <button class={!inPage && A.tab === i ? 'on' : ''} data-tab={i} onClick={() => goTab(i)}><NavIcon i={i} /> {l}</button>)}
+        {ORDER.map((i) => { const l = TABS()[i][1]; return <button class={!inPage && A.tab === i ? 'on' : ''} data-tab={i} onClick={() => goTab(i)}><NavIcon i={i} /> {l}</button> })}
         <span style="flex:1" class="desk-sp" />
         <button class="desk-only" id="nav-import" onClick={X.importFiles} style="display:none"><span class="ic">⤓</span> {T('Import')}</button>
       </nav>

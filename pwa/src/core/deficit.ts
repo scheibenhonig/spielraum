@@ -10,7 +10,8 @@ export interface CycleNet { cycle: Cycle; income: number; spending: number; net:
 export const netOf = (fc: Forecast) => ({ income: fc.moneyIn, spending: -(fc.fixedPaid + fc.variableSpent + fc.plannedPaid) })
 
 /** The results of the cycles since [from] (oldest first), complete cycles first, the running one last. */
-export function cycleNets(base: Omit<ForecastInput, 'today' | 'cycle' | 'budgets' | 'carries' | 'skipped' | 'release' | 'repay'>, current: Cycle, day: number, from: D, dataEnd: D | null): CycleNet[] {
+export function cycleNets(base: Omit<ForecastInput, 'today' | 'cycle' | 'budgets' | 'carries' | 'skipped' | 'release' | 'repay'>, current: Cycle, day: number, from: D, dataEnd: D | null,
+  /** what pots took out of a cycle (deposits etc., positive): saving counts as spending, paying from a pot not */ potsIn: (c: Cycle) => number = () => 0): CycleNet[] {
   const txs: Tx[] = base.txs
   const first = txs.reduce<D | null>((m, t) => (m === null || t.date < m ? t.date : m), null)
   const out: CycleNet[] = []
@@ -18,12 +19,12 @@ export function cycleNets(base: Omit<ForecastInput, 'today' | 'cycle' | 'budgets
   const past = History.cycles(current, txs, day, 24).filter((c) => c.end >= from && c.start >= first.slice(0, 8) + '01' && (dataEnd === null || c.end <= dataEnd))
   for (const c of past) {
     const fc = computeForecast({ ...base, today: c.end, cycle: c, budgets: {} })
-    const n = netOf(fc)
-    out.push({ cycle: c, income: n.income, spending: n.spending, net: n.income - n.spending, running: false })
+    const n = netOf(fc), sp = n.spending + potsIn(c)
+    out.push({ cycle: c, income: n.income, spending: sp, net: n.income - sp, running: false })
   }
   const fc = computeForecast({ ...base, today: current.end, cycle: current, budgets: {} })
-  const n = netOf(fc)
-  out.push({ cycle: current, income: n.income, spending: n.spending, net: n.income - n.spending, running: true })
+  const n = netOf(fc), sp = n.spending + potsIn(current)
+  out.push({ cycle: current, income: n.income, spending: sp, net: n.income - sp, running: true })
   return out
 }
 

@@ -94,7 +94,8 @@ export const Categories = {
     }
     if (t.account.startsWith('traderepublic:')) {
       const ty = t.bookingText.toUpperCase()
-      if (['BUY', 'SELL', 'SAVINGS_PLAN', 'BENEFITS_SAVEBACK'].includes(ty)) return 'savings'
+      // buying and selling securities moves money into / out of the depot: an own transfer, not spending or income
+      if (['BUY', 'SELL', 'SAVINGS_PLAN', 'BENEFITS_SAVEBACK'].includes(ty)) return TRANSFER
       if (['DIVIDEND', 'DISTRIBUTION', 'INTEREST_PAYMENT'].includes(ty) && t.amount > 0) return INCOME
       if (['TAX_OPTIMIZATION', 'EARNINGS', 'PRE_DETERMINED_TAX_BASE'].includes(ty)) return t.amount > 0 ? TAX_REFUND : 'fees'
       if (ty.endsWith('_FEE')) return 'fees'

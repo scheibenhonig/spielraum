@@ -32,20 +32,24 @@ const DE: Omit<Topic, 'go'>[] = [
 • ★ Haupteinnahme: Mit ihr beginnt dein Zyklus, meist das Gehalt.
 
 Ändert sich ein Betrag oder endet ein Vertrag, öffne die Zahlung und wähle „Enddatum festlegen…“. Fehlt eine Zahlung, legst du sie mit ＋ Wiederkehrend selbst an.` },
-  { id: 'budgets', icon: '◔', title: 'Budgets und Übertrag', lead: 'Ein Budget begrenzt, was du in einer Kategorie pro Zyklus ausgeben willst – z. B. für Lebensmittel.', body: () => `Was von einem Budget noch übrig ist, ist im Spielraum schon eingeplant. Gibst du in der Kategorie weniger aus, wächst der Spielraum am Ende nicht – das Geld war ja fürs Budget vorgesehen.
+  { id: 'budgets', icon: '◔', title: 'Budgets', lead: 'Ein Budget begrenzt, was du in einer Kategorie pro Zyklus ausgeben willst – z. B. für Lebensmittel.', body: () => `Was von einem Budget noch übrig ist, ist im Spielraum schon eingeplant. Gibst du in der Kategorie weniger aus, wächst der Spielraum am Ende nicht – das Geld war ja fürs Budget vorgesehen.
 
 • Durchschnittsausgaben als Budgets übernehmen: Spielraum schlägt Budgets aus den letzten 3 Monaten vor.
-• Übertrag: Am Zyklusende kannst du eine Überschreitung oder einen Rest in die nächsten Zyklen mitnehmen. Eine Überschreitung macht das nächste Budget kleiner, ein Rest macht es größer.
-• Tippe auf ein Budget, um Buchungen zu sehen oder den Betrag zu ändern.` },
-  { id: 'plan', icon: '＋', title: 'Planen und ansparen', lead: 'Größere Ausgaben und erwartetes Geld trägst du vorab ein, damit der Spielraum stimmt, bevor die Buchung kommt.', body: () => `Mit ＋ Planen legst du eine geplante Zahlung (z. B. Fahrrad, Urlaub) oder eine erwartete Einnahme an.
+• Jeder Zyklus fängt neu an: Ein Rest verfällt. Willst du für etwas sparen, nimm einen Topf.
+• Überschritten? Mit „Später ausgleichen…“ auf der Budget-Seite zahlt ein Ausgleichstopf die Überschreitung jetzt; die nächsten Zyklen zahlen sie zurück.
+• Tippe auf ein Budget, um Buchungen zu sehen oder den Betrag zu ändern. „Vorherige Zyklen“ und „Verlauf“ zeigen, wie es früher lief.` },
+  { id: 'plan', icon: '＋', title: 'Planen', lead: 'Größere Ausgaben und erwartetes Geld trägst du vorab ein, damit der Spielraum stimmt, bevor die Buchung kommt.', body: () => `Mit ＋ Planen legst du eine geplante Zahlung (z. B. eine Reparatur) oder eine erwartete Einnahme an.
 
-• Ohne Ansparen zählt der Betrag im Zyklus, in dem er fällig ist.
-• Mit „Dafür ansparen“ verteilt Spielraum den Betrag auf die Tage bis zum Termin. Jeder Zyklus legt seinen Anteil zurück.
+• Der Betrag zählt im Zyklus, in dem er fällig ist.
 • Kommt die passende Buchung, ordnet Spielraum sie zu (oder du tippst auf „Buchung zuordnen…“).
-• Rückzahlungen: Öffne eine Zahlung und wähle „Rückzahlung erwarten…“, wenn du Geld zurückbekommst – Kaution, Dienstreise, Rücksendung oder Freunde, die ihren Anteil zahlen.` },
-  { id: 'reserve', icon: '💰', title: 'Zurücklegen und Defizit', lead: 'Geld, das du nicht ausgeben willst, legst du zurück. Das Jahresergebnis zeigt, ob du mehr ausgibst als einnimmst.', body: () => `Zurückgelegt: Geldgeschenke, Bonus oder Rücklagen für Geschenke bleiben auf deinem Konto, zählen aber nicht zum Spielraum. Freigeben kannst du sie jederzeit.
+• Rückzahlungen: Öffne eine Zahlung und wähle „Rückzahlung erwarten…“, wenn du Geld zurückbekommst – Kaution, Dienstreise, Rücksendung oder Freunde, die ihren Anteil zahlen.
+• Für etwas Größeres sparen, z. B. Urlaub oder Fahrrad: Dafür gibt es Töpfe (Reiter Töpfe).` },
+  { id: 'reserve', icon: '💰', title: 'Töpfe und Defizit', lead: 'Mit Töpfen sparst du für etwas oder bewahrst Geld auf. Das Jahresergebnis zeigt, ob du mehr ausgibst als einnimmst.', body: () => `Töpfe (Reiter Töpfe → ＋ Neuer Topf):
+• Für etwas sparen, z. B. Urlaub: mit Ziel und Datum. Die Einzahlung pro Zyklus rechnet Spielraum aus; für einzelne Zyklen kannst du sie ändern. Die Einzahlungen kommen nach und nach aus dem Spielraum.
+• Geld aufbewahren, z. B. ein Geldgeschenk: Öffne die Buchung und wähle „💰 In einen Topf legen…“. Dann erhöht es den Spielraum nicht.
+• Aus einem Topf bezahlen: Öffne die Buchung und wähle „💰 Aus Topf bezahlen…“. Sie zählt dann nicht im Spielraum. Früher bezahlt als gespart? Der Topf streckt bis zu seinem Ziel vor.
 
-Ergebnis dieses Jahres: Einnahmen minus Ausgaben pro Zyklus, seit 1. Januar. Liegt es im Minus, hast du ein Defizit. Mit „Defizit zurückzahlen“ verteilst du es auf die nächsten Zyklen: Jeder Zyklus hat dann etwas weniger Spielraum. Gebucht wird dabei nichts. Darunter stehen Ideen zum Sparen – deine größten variablen Kategorien und was 10 % weniger pro Monat bringen würden.` },
+Ergebnis dieses Jahres (⋮ → Ergebnis dieses Jahres & Defizit): Einnahmen minus Ausgaben pro Zyklus, seit 1. Januar. Liegt es im Minus, hast du ein Defizit. Mit „Defizit ausgleichen“ legst du einen Topf an, in den jeder Zyklus einen Teil einzahlt, bis das Defizit ausgeglichen ist. Darunter stehen Ideen zum Sparen – deine größten variablen Kategorien und was 10 % weniger pro Monat bringen würden.` },
   { id: 'transactions', icon: '≡', title: 'Umsätze und Kategorien', lead: 'Alle Buchungen, durchsuchbar und filterbar. Jede Buchung hat eine Kategorie.', body: () => `• Suchen: nach Name, Zweck oder Betrag. Filter für Kategorie, Zeitraum und Richtung.
 • Kategorie ändern: Buchung öffnen → Kategorie. Du wählst, ob es nur für diese Buchung gilt, für alle Buchungen desselben Empfängers/Absenders oder für alle ähnlichen (Textregel).
 • Sonstiges: Buchungen ohne Kategorie. Unter „1 in Sonstiges“ ordnest du sie gesammelt zu, auf Wunsch mit Hilfe eines KI-Assistenten.
@@ -71,20 +75,24 @@ const EN: Omit<Topic, 'go'>[] = [
 • ★ Main income: your cycle starts with it, usually the salary.
 
 If an amount changes or a contract ends, open the payment and choose “End by…”. If one is missing, add it with ＋ Recurring.` },
-  { id: 'budgets', icon: '◔', title: 'Budgets and carry-over', lead: 'A budget limits what you want to spend in a category per cycle – e.g. on groceries.', body: () => `What is left of a budget is already planned in the Spielraum. Spending less in the category does not raise the Spielraum at the end – the money was meant for the budget.
+  { id: 'budgets', icon: '◔', title: 'Budgets', lead: 'A budget limits what you want to spend in a category per cycle – e.g. on groceries.', body: () => `What is left of a budget is already planned in the Spielraum. Spending less in the category does not raise the Spielraum at the end – the money was meant for the budget.
 
 • Use average spending as budgets: Spielraum suggests budgets from the last 3 months.
-• Carry-over: at the end of a cycle an overrun or a leftover can go into the next cycles. An overrun makes the next budget smaller, a leftover makes it bigger.
-• Tap a budget to see its bookings or change the amount.` },
-  { id: 'plan', icon: '＋', title: 'Plan and save up', lead: 'Enter larger payments and expected money in advance, so the Spielraum is right before the booking arrives.', body: () => `With ＋ Plan you add a planned payment (e.g. a bike, a holiday) or expected income.
+• Each cycle starts afresh: a leftover lapses. To save up for something, use a pot.
+• Over budget? With “Make it up later…” on the budget page a balancing pot pays the overrun now; the next cycles pay it back.
+• Tap a budget to see its bookings or change the amount. “Previous cycles” and “History” show how it went before.` },
+  { id: 'plan', icon: '＋', title: 'Plan', lead: 'Enter larger payments and expected money in advance, so the Spielraum is right before the booking arrives.', body: () => `With ＋ Plan you add a planned payment (e.g. a repair) or expected income.
 
-• Without saving up, the amount counts in the cycle it is due in.
-• With “Save up for it” Spielraum spreads the amount over the days until the date. Each cycle sets its share aside.
+• The amount counts in the cycle it is due in.
 • When the booking arrives, Spielraum matches it (or tap “Match a booking…”).
-• Money back: open a payment and choose “Expect money back…” – deposit, business trip, a return, or friends paying their share.` },
-  { id: 'reserve', icon: '💰', title: 'Set aside and deficit', lead: 'Money you do not want to spend is set aside. The result of the year shows whether you spend more than you earn.', body: () => `Set aside: money gifts, a bonus or savings for presents stay in your account but are not part of the Spielraum. You can release them at any time.
+• Money back: open a payment and choose “Expect money back…” – deposit, business trip, a return, or friends paying their share.
+• To save up for something bigger, e.g. a holiday or a bike: that is what pots are for (Pots tab).` },
+  { id: 'reserve', icon: '💰', title: 'Pots and deficit', lead: 'With pots you save up for something or keep money aside. The result of the year shows whether you spend more than you earn.', body: () => `Pots (Pots tab → ＋ New pot):
+• Save up for something, e.g. a holiday: with a goal and a date. Spielraum works out the deposit per cycle; you can change it for single cycles. The deposits come out of the Spielraum bit by bit.
+• Keep money aside, e.g. a money gift: open the booking and choose “💰 Put into a pot…”. Then it does not raise the Spielraum.
+• Pay from a pot: open the booking and choose “💰 Pay from a pot…”. It then does not count in the Spielraum. Paid before you saved it all? The pot advances it up to its goal.
 
-Result of this year: income minus spending per cycle since 1 January. If it is negative, you have a deficit. With “Pay the deficit back” you spread it over the next cycles: each cycle then has a little less Spielraum. Nothing is booked. Below are ideas to save – your biggest variable categories and what 10 % less per month would bring.` },
+Result of this year (⋮ → Result this year & deficit): income minus spending per cycle since 1 January. If it is negative, you have a deficit. With “Make the deficit up” you start a pot that each cycle pays a part into until the deficit is made up. Below are ideas to save – your biggest variable categories and what 10 % less per month would bring.` },
   { id: 'transactions', icon: '≡', title: 'Transactions and categories', lead: 'All bookings, searchable and filterable. Each booking has a category.', body: () => `• Search by name, purpose or amount. Filters for category, period and direction.
 • Change a category: open the booking → category. Choose whether it applies to this booking, to all bookings of the same counterparty, or to all similar ones (text rule).
 • Other: bookings without a category. Under “1 in Other” you assign them together, also with the help of an AI assistant.
@@ -106,7 +114,7 @@ const GO: Partial<Record<HelpId, () => [string, () => void]>> = {
   recurring: () => [T('Go to recurring payments'), () => goTab(1)],
   budgets: () => [T('Go to budgets'), () => goTab(2)],
   plan: () => [T('Plan a payment'), () => X.planForm(null)],
-  reserve: () => [T('Open Set aside & deficit'), () => { A.pages = []; open({ t: 'reserve' }) }],
+  reserve: () => [T('Result this year & deficit'), () => { A.pages = []; open({ t: 'deficit' }) }],
   transactions: () => [T('Go to transactions'), () => goTab(3)],
   data: () => [T('Back up data'), () => X.backupDialog()],
   links: () => [T('Links for AI assistants'), () => X.linksHelp()],
@@ -179,7 +187,8 @@ interface Item { icon: string; label: string; run: () => void; danger?: boolean;
 
 const groups = (): [string, Item[]][] => [
   [T('Money'), [
-    { icon: '💰', label: T('Set aside & deficit'), run: () => open({ t: 'reserve' }) },
+    // money set aside lives in pots; this is the year's result and making up a deficit
+    { icon: '📉', label: T('Result this year & deficit'), run: () => open({ t: 'deficit' }) },
     { icon: '🏦', label: T('Accounts & balances'), run: X.accountsDialog },
   ]],
   [T('Settings'), [

@@ -3,6 +3,7 @@ import { K } from '../data/compute'
 import { readDatabase } from '../data/sqlite'
 import { type Data, Profiles, profileDb } from '../data/store'
 import { readZip, WrongPassword } from '../core/securezip'
+import { TOO_NEW_SYNC, tooNew } from '../core/dataformat'
 import { type Local, type Outcome, type SyncConfig, SyncError, dataHash, emptyConfig, fetchHttp, fileUrl, keepLocal, keepRemote, syncOnce } from '../data/sync'
 import { BETA } from '../channel'
 import { A, notify, reload, afterReload } from './ctx'
@@ -28,7 +29,9 @@ export async function open(bytes: Uint8Array, pw: string): Promise<Data> {
   }
   const db = files.get('spielraum.db')
   if (!db) throw new SyncError('The file on the server is not a Spielraum backup.')
-  return readDatabase(db)
+  const data = await readDatabase(db)
+  if (tooNew(data.settings)) throw new SyncError(TOO_NEW_SYNC)
+  return data
 }
 
 function local(pw: string): Local {

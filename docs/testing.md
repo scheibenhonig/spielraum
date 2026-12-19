@@ -40,7 +40,7 @@ python3 test/android/e2e.py --csv /tmp/demo.csv --shots /tmp/android-e2e
 | A12 | Tap on the ring | “Wohin dein Geld geht”: the amounts add up to the income, blocks ≈ income / 100 €, tapping highlights |
 | A13 | Plan a payment (＋ Planen) | The payment is listed on the overview |
 | A14 | `spielraum://` link from another app | Confirmation with the entry; after “Hinzufügen” it is in the plans |
-| A15 | Set aside & deficit | Reserve page and result of the year open, German only |
+| A15 | Pots & result of the year | Pots tab and ⋮ → Ergebnis dieses Jahres & Defizit open, German only |
 | A16 | Backup | Password dialog, ZIP written to Download/Spielraum |
 | A17 | Language | Switch to English (tabs in English) and back to German |
 | A18 | About | Shows the version |
@@ -57,7 +57,7 @@ Start `npm run build && npx vite preview --host 127.0.0.1 --port 4173` in `pwa/`
 | Script | Covers |
 |---|---|
 | `run.py` | Demo, import (Volksbank, Revolut, CAMT, ZIP), recurring, budgets, plans, links, backup and restore (also Android backups), delete all, reload |
-| `features.py` | Money set aside, result of the year and deficit, repayment, ideas to save |
+| `features.py` | Pots: a gift put into a pot, money taken out (line “From pots”), result of the year with a deficit, a pot to make it up, ideas to save |
 | `german.py` | Browser language German, every screen and dialog without English, help topics, ⓘ, language switch, no page wider than 360/390/412 px |
 | `autobackup.py` | Automatic backup into a folder (File System Access) |
 | `install.py` | “Als App installieren” pill (Chrome prompt, iPhone help, installed app, hide for 30 days) |

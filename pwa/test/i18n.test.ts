@@ -6,7 +6,7 @@ import { demoSetup, DEMO_NAMES } from '../src/core/demo'
 
 describe('German translation', () => {
   it('has a German text for every text of the UI, with the same values', () => {
-    const keys: string[] = JSON.parse(execFileSync('node', ['tools/i18n-keys.cjs', ...['app', 'tabs1', 'tabs2', 'pages', 'actions', 'reserve', 'kit', 'welcome', 'install', 'sync', 'whatsnew'].map((f) => `src/ui/${f}.tsx`)]).toString())
+    const keys: string[] = JSON.parse(execFileSync('node', ['tools/i18n-keys.cjs', ...['app', 'tabs1', 'tabs2', 'pages', 'actions', 'reserve', 'kit', 'welcome', 'install', 'sync', 'whatsnew', 'pots'].map((f) => `src/ui/${f}.tsx`)]).toString())
     const missing = keys.filter((k) => DE[k] === undefined)
     expect(missing).toEqual([])
     for (const [k, v] of Object.entries(DE)) {

@@ -326,7 +326,12 @@ class Store(private val ctx: Context, name: String = "spielraum.db") : SQLiteOpe
         try {
             SQLiteDatabase.openDatabase(tmp.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
                 db.rawQuery("SELECT count(*) FROM tx", null).use { it.moveToFirst() }
+                val format = db.rawQuery("SELECT value FROM setting WHERE key = ?", arrayOf(app.spielraum.core.DataFormat.KEY)).use { if (it.moveToFirst()) it.getString(0) else null }
+                if (app.spielraum.core.DataFormat.tooNew(if (format != null) mapOf(app.spielraum.core.DataFormat.KEY to format) else emptyMap())) throw app.spielraum.core.TooNewData()
             }
+        } catch (e: app.spielraum.core.TooNewData) {
+            tmp.delete()
+            throw e
         } catch (e: Exception) {
             tmp.delete()
             throw IllegalArgumentException("Not a Spielraum backup (${e.message})")

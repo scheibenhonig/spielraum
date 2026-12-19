@@ -1,7 +1,7 @@
 import { lang } from '../i18n'
 
 const EXPLAIN_EN = `
-The Spielraum is what you can still spend in this cycle and end it no poorer than you started it. It comes from the cycle's income, not from your balance:
+The Spielraum is what you can still spend in this cycle without becoming poorer — what goes into your pots and what is still in your budgets is already taken off. It comes from the cycle's income, not from your balance:
 
   Income received
 + Income still expected (confirmed recurring income)
@@ -10,11 +10,11 @@ The Spielraum is what you can still spend in this cycle and end it no poorer tha
 − Variable spending so far
 − Transfers to accounts that are not counted
 − What is left of your budgets (a budget covers all of its category, recurring payments too; those still due are counted once, as fixed costs)
-− Money set aside (reserved money, see Overview → Set aside)
-− Budget overruns carried from earlier cycles (made up now) / + budget leftovers carried from earlier cycles
+− Deposits into pots (what you pay from a pot does not count here; what goes beyond what a pot can pay does)
++ Money taken out of a pot, or a budget overrun a balancing pot pays for now
 = Spielraum
 
-If you spend exactly the Spielraum, your balance at the end of the cycle equals the balance at its start.
+If you spend exactly the Spielraum, you end the cycle no poorer: your balance is then higher by what went into pots and what is left of your budgets (and lower by what a pot advanced) — that money is still there, it is just set aside.
 
 Planned payments (Overview → Planned) count in the cycle they are due in, until a matching booking appears. “Save up for it” spreads the amount over the days until its date instead: every cycle sets aside its share, and the purchase itself is then paid from those savings.
 
@@ -61,7 +61,7 @@ Not supported: PDF statements, MT940, Excel .xlsx.
 export const STALE_DAYS = 7
 
 const EXPLAIN_DE = `
-Der Spielraum ist der Betrag, den du in diesem Zyklus noch ausgeben kannst, ohne am Ende schlechter dazustehen als zu Beginn. Er ergibt sich aus den Einnahmen des Zyklus, nicht aus deinem Kontostand:
+Der Spielraum ist der Betrag, den du in diesem Zyklus noch ausgeben kannst, ohne ärmer zu werden – was in deine Töpfe geht und was noch in deinen Budgets steht, ist schon abgezogen. Er ergibt sich aus den Einnahmen des Zyklus, nicht aus deinem Kontostand:
 
   Erhaltene Einnahmen
 + Noch erwartete Einnahmen (bestätigte wiederkehrende Einnahmen)
@@ -70,11 +70,11 @@ Der Spielraum ist der Betrag, den du in diesem Zyklus noch ausgeben kannst, ohne
 − Variable Ausgaben bisher
 − Umbuchungen auf Konten, die nicht mitzählen
 − Was von deinen Budgets noch übrig ist (ein Budget umfasst seine ganze Kategorie, auch wiederkehrende Zahlungen; noch offene zählen nur einmal, nämlich als Fixkosten)
-− Zurückgelegtes Geld (siehe Übersicht → Zurückgelegt)
-− Budget-Überschreitungen aus früheren Zyklen (werden jetzt ausgeglichen) / + übertragene Budget-Reste
+− Einzahlungen in Töpfe (was du aus einem Topf bezahlst, zählt hier nicht; was über den Topf hinausgeht, schon)
++ Aus einem Topf herausgenommenes Geld, oder eine Budget-Überschreitung, die ein Ausgleichstopf jetzt bezahlt
 = Spielraum
 
-Gibst du genau den Spielraum aus, ist dein Kontostand am Ende des Zyklus so hoch wie zu Beginn.
+Gibst du genau den Spielraum aus, bist du am Ende des Zyklus nicht ärmer: Dein Kontostand ist dann um das höher, was in Töpfe ging und von den Budgets übrig ist (und um das niedriger, was ein Topf vorgestreckt hat) – dieses Geld ist noch da, nur schon verplant.
 
 Geplante Zahlungen (Übersicht → Geplant) zählen in dem Zyklus, in dem sie fällig sind – bis eine passende Buchung auftaucht. Mit „Dafür ansparen“ wird der Betrag stattdessen auf die Tage bis zum Termin verteilt: Jeder Zyklus legt seinen Anteil zurück, und der Kauf wird später aus dem Angesparten bezahlt.
 

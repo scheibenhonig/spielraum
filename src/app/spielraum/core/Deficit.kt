@@ -24,15 +24,16 @@ object Deficit {
      * The results of the cycles since [from] (oldest first): complete cycles of which the data is complete,
      * then the running one. [compute] runs the forecast for a cycle with "today" = [LocalDate] (its end for past cycles).
      */
-    fun cycleNets(current: Cycle, txs: List<Tx>, day: Int, from: LocalDate, dataEnd: LocalDate?, compute: (LocalDate, Cycle) -> Forecast): List<CycleNet> {
+    fun cycleNets(current: Cycle, txs: List<Tx>, day: Int, from: LocalDate, dataEnd: LocalDate?, compute: (LocalDate, Cycle) -> Forecast,
+                  /** what pots took out of a cycle (deposits etc., positive): saving counts as spending, paying from a pot not */ potsIn: (Cycle) -> Long = { 0 }): List<CycleNet> {
         val first = txs.minOfOrNull { it.date } ?: return emptyList()
         val firstMonth = first.withDayOfMonth(1)
         val out = ArrayList<CycleNet>()
         for (c in History.cycles(current, txs, day, 24)) {
             if (c.end.isBefore(from) || c.start.isBefore(firstMonth) || (dataEnd != null && c.end.isAfter(dataEnd))) continue
-            out.add(netOf(compute(c.end, c), false))
+            out.add(netOf(compute(c.end, c), false).let { it.copy(spending = it.spending + potsIn(c)) })
         }
-        out.add(netOf(compute(current.end, current), true))
+        out.add(netOf(compute(current.end, current), true).let { it.copy(spending = it.spending + potsIn(current)) })
         return out
     }
 

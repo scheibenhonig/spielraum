@@ -74,7 +74,7 @@ fun main(args: Array<String>) {
     eq(tr.skipped, 2, "tr skipped (split, USD)")
     eq(tr.txs.map { "${it.id} ${it.amount} ${it.sortKey}" }, TR_IDS, "tr ids as in the web app")
     val trCat = Categorizer(emptyMap(), setOf("DE44500105175407324931"))
-    eq(tr.txs.map { trCat.of(it) }, listOf("savings", "transfer", "groceries", "other", "income", "income", "taxrefund"), "tr categories")
+    eq(tr.txs.map { trCat.of(it) }, listOf("transfer", "transfer", "groceries", "other", "income", "income", "taxrefund"), "tr categories")
     eq(Sources.id(tr.accounts[0]), "traderepublic", "tr source")
 
     // --- CAMT (also inside a zip)
@@ -636,8 +636,8 @@ fun main(args: Array<String>) {
         eq(Reserves.asideByTx(rs), mapOf("gift1" to 100000L), "aside by booking")
         eq(Reserves.releasedIn(rs, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)), 20000L, "released in november")
         // deficit: cycle results and paying back over three cycles
-        val nets = Deficit.cycleNets(Cycles.calendar(today), all, 1, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 10, 15)) { d, c ->
-            Forecaster.compute(d, c, accounts, all, merged, emptyMap(), cat::of) }
+        val nets = Deficit.cycleNets(Cycles.calendar(today), all, 1, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 10, 15), compute = { d, c ->
+            Forecaster.compute(d, c, accounts, all, merged, emptyMap(), cat::of) })
         check(nets.size >= 3 && nets.last().running) { "cycle results: ${nets.size}" }
         for (n in nets.filter { !it.running }) { val f = Forecaster.compute(n.cycle.end, n.cycle, accounts, all, merged, emptyMap(), cat::of)
             eq(n.net, f.moneyIn + f.fixedPaid + f.variableSpent + f.plannedPaid, "net of ${n.cycle.start}") }
@@ -683,6 +683,8 @@ fun main(args: Array<String>) {
     if (failures > 0) { println("$failures FAILED"); System.exit(1) }
     syncTests()
     remindTests()
+    potTests()
+    dataFormatTests()
     println("all core tests OK")
 }
 
@@ -805,4 +807,65 @@ fun remindTests() {
     eq(Reminders.days(s, Reminders.BACKUP_KEY, Reminders.BACKUP), 7, "remind bad value = default")
     check(!Reminders.isDue(LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 17), 7) && Reminders.isDue(LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 18), 7)) { "remind due" }
     check(Reminders.isDue(null, LocalDate.of(2026, 12, 18), 7) && !Reminders.isDue(LocalDate.of(2020, 1, 1), LocalDate.of(2026, 12, 18), null)) { "remind never/off" }
+}
+
+// ---------------------------------------------------------------- pots (same cases as pwa/test/pots.test.ts and invariants.test.ts)
+fun potTests() {
+    fun pot(goal: Long? = 200000, date: LocalDate? = LocalDate.of(2027, 7, 10), monthly: Long? = null, dep: Map<LocalDate, Long> = emptyMap(),
+            adds: List<PotAdd> = emptyList(), outs: List<PotOut> = emptyList(), advance: Long? = null, from: String? = null, cap: Long? = null, initial: Long = 0) =
+        Pot("p1", "Urlaub", "c_urlaub", goal, date, monthly, LocalDate.of(2026, 12, 1), null, initial, dep, adds, outs, advance, from, cap)
+    fun months(from: LocalDate, n: Int) = (0 until n).map { val s = from.plusMonths(it.toLong()); s to s.plusMonths(1).minusDays(1) }
+    val cs = months(LocalDate.of(2026, 12, 1), 10)
+    fun spend(m: Map<LocalDate, Long>): (LocalDate, LocalDate) -> Long = { s, _ -> m[s] ?: 0 }
+    // stored as the web app stores it, and read back
+    val p0 = pot(dep = mapOf(LocalDate.of(2026, 12, 1) to 15000L), adds = listOf(PotAdd(LocalDate.of(2026, 12, 5), 5000, "t1")), outs = listOf(PotOut(LocalDate.of(2026, 12, 6), 1000)))
+    eq(Pots.parse(mapOf(Pots.key("p1") to Pots.value(p0), "pot:broken" to "{")), listOf(p0), "pot round trip")
+    val web = """{"name":"Urlaub","cat":"c_u","goal":200000,"date":"2027-07-10","monthly":null,"created":"2026-12-01","closed":null,"initial":0,"dep":{"2026-12-01":5000},"adds":[],"outs":[],"advance":0,"from":"groceries","cap":8000}"""
+    val pw = Pots.parse(mapOf("pot:x" to web)).single()
+    check(pw.from == "groceries" && pw.cap == 8000L && pw.dep[LocalDate.of(2026, 12, 1)] == 5000L) { "pot from the web app" }
+    eq(Pots.cyclesUntil(LocalDate.of(2026, 12, 1), LocalDate.of(2027, 7, 10)), 7, "cycles until")
+    eq(Pots.autoDeposit(pot(), 0, LocalDate.of(2026, 12, 1)), 25000L, "deposit")
+    eq(Pots.autoDeposit(pot(), 40000, LocalDate.of(2026, 12, 1)), 20000L, "deposit with 400 € in")
+    eq(Pots.autoDeposit(pot(goal = 30000, date = null, monthly = 10000), 25000, LocalDate.of(2026, 12, 1)), 5000L, "no date: stops at the goal")
+    // holiday 2,300 €: 300 € in July's Spielraum, nothing after
+    val r1 = Pots.timeline(pot(), cs, spend(mapOf(LocalDate.of(2027, 7, 1) to 230000L)))
+    val july = r1.first { it.start == LocalDate.of(2027, 7, 1) }
+    check(july.overflow == 30000L && july.balance == 0L) { "holiday overflow $july" }
+    eq(r1.filter { it.start.isAfter(LocalDate.of(2027, 7, 1)) }.map { it.deposit }, listOf(0L, 0L), "no deposits after")
+    // flight early: advanced, deposits unchanged
+    val plain = Pots.timeline(pot(), cs) { _, _ -> 0 }
+    val r2 = Pots.timeline(pot(), cs, spend(mapOf(LocalDate.of(2027, 3, 1) to 64000L)))
+    eq(r2.map { it.deposit }, plain.map { it.deposit }, "deposits unchanged by an early payment")
+    eq(r2.first { it.start == LocalDate.of(2027, 7, 1) }.balance, 200000L - 64000, "in the pot at the goal")
+    eq(Pots.timeline(pot(), cs, spend(mapOf(LocalDate.of(2027, 3, 1) to 250000L))).first { it.start == LocalDate.of(2027, 3, 1) }.overflow, 50000L, "beyond the goal")
+    // exact goal, cents
+    eq(Pots.timeline(pot(goal = 10050, date = LocalDate.of(2027, 2, 15)), months(LocalDate.of(2026, 12, 1), 3)) { _, _ -> 0 }.map { it.deposit }, listOf(3400L, 3400L, 3250L), "exact last deposit")
+    // balancing pot: relief now, paid back, zero over its life after a correction
+    val bal = pot(goal = 3000, date = LocalDate.of(2027, 1, 31), advance = 3000, from = "groceries", cap = 12000, dep = mapOf(LocalDate.of(2026, 12, 1) to 0L, LocalDate.of(2027, 1, 1) to 4000L))
+    val br = Pots.timeline(bal, months(LocalDate.of(2026, 12, 1), 2)) { _, _ -> 0 }
+    check(Pots.balancingDone(bal, br)) { "balancing done" }
+    val relief = Pots.effect(listOf(bal), mapOf(bal.id to br), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)).release
+    eq(relief - 4000 + br.last().balance, 0L, "balancing pot zero over its life")
+    // a deficit pot: no relief
+    val def = bal.copy(from = "")
+    eq(Pots.effect(listOf(def), mapOf(def.id to br), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)).release, 0L, "deficit pot: no relief")
+    // effect: deposit + put in from the Spielraum out, booking part aside, taken out back in
+    val p2 = pot(adds = listOf(PotAdd(LocalDate.of(2026, 12, 3), 20000, "gift"), PotAdd(LocalDate.of(2026, 12, 4), 1000, "")), outs = listOf(PotOut(LocalDate.of(2026, 12, 20), 3000)))
+    val rows2 = mapOf(p2.id to Pots.timeline(p2, cs.take(1)) { _, _ -> 0 })
+    val e = Pots.effect(listOf(p2), rows2, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31))
+    check(e.deposits == rows2[p2.id]!![0].deposit + 1000 && e.aside == mapOf("gift" to 20000L) && e.release == 3000L) { "pot effect $e" }
+    // per pot (the line "From pots" on the overview): the same sums as the effect
+    eq(Pots.releaseIn(bal, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)), relief, "release per pot: balancing")
+    eq(Pots.releaseIn(bal, LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 31)), 0L, "release per pot: next cycle")
+    eq(Pots.releaseIn(p2, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)), 3000L, "release per pot: taken out")
+    eq(Pots.monthsToGoal(200000, 0, 15000), 14, "months to goal")
+    eq(Pots.perCycleFor(200000, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 8, 10)), 22300L, "per cycle for a date")
+    println("pots: OK")
+}
+
+fun dataFormatTests() {
+    check(DataFormat.of(emptyMap()) == 1) { "no key: format 1" }
+    check(!DataFormat.tooNew(mapOf(DataFormat.KEY to DataFormat.VERSION.toString()))) { "own format is fine" }
+    check(DataFormat.tooNew(mapOf(DataFormat.KEY to (DataFormat.VERSION + 1).toString()))) { "newer format refused" }
+    println("data format: OK")
 }

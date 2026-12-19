@@ -169,13 +169,13 @@ case('A09', 'More sheet: grouped menu')
 tap('⋮', exact=True, scroll=0)
 txt = screen()
 for g in ['GELD', 'EINSTELLUNGEN', 'DATEN', 'HILFE']: check(g in txt, f'group {g}')
-for it in ['Zurückgelegt & Defizit', 'Konten & Kontostände', 'Zyklus', 'Kategorien & Textregeln', 'Daten sichern']: check(it in txt, f'item {it}')
+for it in ['Ergebnis dieses Jahres & Defizit', 'Konten & Kontostände', 'Zyklus', 'Kategorien & Textregeln', 'Daten sichern']: check(it in txt, f'item {it}')
 shot('a09-more'); back()
 
 case('A10', 'Help centre: all 9 topics in German, each with a button to the screen')
 tap('⋮', exact=True, scroll=0); tap('Hilfethemen', scroll=3); check(wait_for('Kurze Antworten'), 'help page'); shot('a10-help')
-topics = ['Was ist der Spielraum?', 'Umsätze importieren', 'Wiederkehrende Zahlungen', 'Budgets und Übertrag', 'Planen und ansparen',
-          'Zurücklegen und Defizit', 'Umsätze und Kategorien', 'Deine Daten und Backups', 'KI-Assistenten und Links']
+topics = ['Was ist der Spielraum?', 'Umsätze importieren', 'Wiederkehrende Zahlungen', 'Budgets', 'Planen',
+          'Töpfe und Defizit', 'Umsätze und Kategorien', 'Deine Daten und Backups', 'KI-Assistenten und Links']
 for t in topics:
     top(); tap(t, exact=True, scroll=4)
     check(has('Alle Hilfethemen', scroll=6), f'topic “{t}” opens, with the way back')
@@ -216,11 +216,10 @@ tap('Hinzufügen', exact=True, scroll=0, wait=3)
 top(); tap('alle ›', scroll=4, wait=2)
 check(has('Linktest', scroll=4), 'entry in the plans'); back(); top()
 
-case('A15', 'Set aside & deficit')
-tap('⋮', exact=True, scroll=0); tap('Zurückgelegt & Defizit', scroll=0, wait=2)
-check(has('Zurückgelegt') and not has('Exception'), 'reserve page'); shot('a15-reserve')
-if tap('Ergebnis dieses Jahres', scroll=4, wait=2):
-    check(has('ERGEBNIS PRO ZYKLUS', scroll=2, ci=True) or has('Ergebnis', scroll=0), 'deficit page'); no_english('deficit'); shot('a15-deficit'); back()
+case('A15', 'Pots and the result of the year')
+tab('Töpfe'); check(has('TÖPFE', ci=True) and has('Neuer Topf', scroll=2), 'pots tab'); no_english('pots'); shot('a15-pots'); tab('Übersicht')
+tap('⋮', exact=True, scroll=0); tap('Ergebnis dieses Jahres & Defizit', scroll=0, wait=2)
+check(has('ERGEBNIS PRO ZYKLUS', scroll=2, ci=True) or has('Ergebnis', scroll=0), 'deficit page'); no_english('deficit'); shot('a15-deficit')
 back(); top()
 
 case('A16', 'Backup with password into Download/Spielraum')

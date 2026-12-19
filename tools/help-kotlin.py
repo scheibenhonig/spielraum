@@ -6,17 +6,19 @@ root = os.path.join(os.path.dirname(__file__), '..')
 src = open(os.path.join(root, 'pwa/src/ui/helpcenter.tsx')).read()
 
 ANDROID_OVERRIDES = {
-    ('de', 'data'): ('Deine Daten und Backups', 'Alles bleibt auf diesem Handy. Spielraum hat keine Internet-Berechtigung und schickt nichts weg.', '''Weil es keinen Server gibt, gibt es auch keine Kopie in der Cloud. Wird die App deinstalliert oder geht das Handy verloren, sind die Daten weg – mach deshalb ab und zu ein Backup.
+    ('de', 'data'): ('Deine Daten und Backups', 'Alles bleibt auf diesem Handy. Spielraum hat keinen Server und schickt nichts weg – außer an deinen eigenen Server, wenn du den Sync einschaltest.', '''Weil es keinen Server gibt, gibt es auch keine Kopie in der Cloud. Wird die App deinstalliert oder geht das Handy verloren, sind die Daten weg – mach deshalb ab und zu ein Backup.
 
 • Daten sichern: eine ZIP-Datei mit Passwort in Download/Spielraum, im selben Format wie die Web-App.
 • Nach einem Import erstellt Spielraum automatisch ein Backup (höchstens einmal am Tag).
 • Backup wiederherstellen: auch eine Sicherung aus der Web-App lässt sich hier öffnen.
+• Sync zwischen Geräten (nur wenn du ihn einschaltest, ⋮ → Sync zwischen Geräten): Spielraum legt das verschlüsselte Backup auf deinem eigenen WebDAV-Server ab. Nur dafür nutzt die App das Internet.
 • Profile: Die Demodaten laufen in einem eigenen Profil, deine Daten bleiben davon getrennt.'''),
-    ('en', 'data'): ('Your data and backups', 'Everything stays on this phone. Spielraum has no internet permission and sends nothing anywhere.', '''Without a server there is no copy in the cloud either. If the app is uninstalled or the phone is lost, the data is gone – so make a backup now and then.
+    ('en', 'data'): ('Your data and backups', 'Everything stays on this phone. Spielraum has no server and sends nothing anywhere – except to your own server, if you turn on the sync.', '''Without a server there is no copy in the cloud either. If the app is uninstalled or the phone is lost, the data is gone – so make a backup now and then.
 
 • Back up data: a password-protected ZIP in Download/Spielraum, the same format as the web app.
 • After an import Spielraum makes a backup automatically (at most once a day).
 • Restore backup: a backup from the web app opens here too.
+• Sync between devices (only if you turn it on, ⋮ → Sync between devices): Spielraum keeps the encrypted backup on your own WebDAV server. This is the only thing the app uses the internet for.
 • Profiles: the demo data runs in its own profile, your data stays separate.'''),
 }
 

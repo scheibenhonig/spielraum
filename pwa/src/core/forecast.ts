@@ -48,6 +48,10 @@ export interface Forecast {
   reserveReleased: number
   /** NEW: repayment of the year's deficit in this cycle (negative) */
   deficitRepay: number
+  /** deposits into pots in this cycle (positive), out of the Spielraum */
+  potDeposits: number
+  /** spent beyond what pots could pay in this cycle (positive), in the Spielraum */
+  potOverflow: number
   // derived
   start: D; end: D; startBalance: number; available: number; budgetReserve: number; endBalance: number
   budgetOverruns: number; budgetLeftover: number
@@ -73,6 +77,10 @@ export interface ForecastInput {
   release?: number
   /** deficit repayment due in this cycle (negative) */
   repay?: number
+  /** deposits into pots in this cycle (positive): out of the Spielraum */
+  potDeposits?: number
+  /** spent beyond what pots could pay (positive): in the Spielraum */
+  potOverflow?: number
 }
 
 export function computeForecast(inp: ForecastInput): Forecast {
@@ -84,6 +92,8 @@ export function computeForecast(inp: ForecastInput): Forecast {
   const aside = inp.aside ?? {}
   const release = inp.release ?? 0
   const repay = inp.repay ?? 0
+  const potDeposits = inp.potDeposits ?? 0
+  const potOverflow = inp.potOverflow ?? 0
   const start = cycle.start, end = cycle.end
   const counted = accounts.filter((a) => a.include && a.currency === 'EUR')
   const countedIds = new Set(counted.map((a) => a.id))
@@ -189,7 +199,7 @@ export function computeForecast(inp: ForecastInput): Forecast {
   const available = balance + openIn + openOut
   const budgetOverruns = sum(budgetLines.filter((b) => b.carry < 0).map((b) => b.carry))
   const budgetLeftover = sum(budgetLines.filter((b) => b.carry > 0).map((b) => b.carry))
-  const free = moneyIn + openIn + fixedPaid + openOut + variable + transfers + plannedPaid + plannedOpen - budgetReserve - savings + refundShortfall + budgetOverruns + budgetLeftover + release + repay
+  const free = moneyIn + openIn + fixedPaid + openOut + variable + transfers + plannedPaid + plannedOpen - budgetReserve - savings + refundShortfall + budgetOverruns + budgetLeftover + release + repay - potDeposits - potOverflow
   const daysLeft = Math.max(1, daysBetween(today, end) + 1)
   const srcAsOf = sources.filter((s) => s.accounts.some((a) => counted.some((c) => c.id === a.id))).map((s) => s.asOf).filter((x): x is D => x !== null)
   return {
@@ -197,7 +207,7 @@ export function computeForecast(inp: ForecastInput): Forecast {
     moneyIn, fixedPaid, variableSpent: variable, transfers, excluded, plannedPaid, plannedOpen, plannedOpenSaveUp, savings,
     plans: planStates, buckets, refundsOpen: sum(openRefunds.map(psRemaining)), refundShortfall, countedPart, spendByCategory,
     fixedMonthlyOut: sum(confirmed.filter((r) => r.sign < 0).map(monthly)), fixedMonthlyIn: sum(confirmed.filter((r) => r.sign > 0).map(monthly)),
-    lowBalance: low, lowDate, setAside: setAsideSum, plannedOpenAside, reserveReleased: release, deficitRepay: repay,
+    lowBalance: low, lowDate, setAside: setAsideSum, plannedOpenAside, reserveReleased: release, deficitRepay: repay, potDeposits, potOverflow,
     start, end, startBalance: balance - moneyIn - fixedPaid - variable - transfers - excluded - plannedPaid, available, budgetReserve,
     endBalance: available + plannedOpen + plannedOpenSaveUp + plannedOpenAside - budgetReserve, budgetOverruns, budgetLeftover, free,
     income: moneyIn + openIn, fixedCosts: fixedPaid + openOut, daysLeft, perDay: free > 0 ? Math.trunc(free / daysLeft) : 0,
