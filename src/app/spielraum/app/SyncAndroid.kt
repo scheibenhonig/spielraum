@@ -1,6 +1,7 @@
 package app.spielraum.app
 
 import android.content.Context
+import app.spielraum.core.DataFormat
 import app.spielraum.core.HttpResult
 import app.spielraum.core.SecureZip
 import app.spielraum.core.Sync
@@ -8,6 +9,7 @@ import app.spielraum.core.SyncConfig
 import app.spielraum.core.SyncError
 import app.spielraum.core.SyncHttp
 import app.spielraum.core.SyncLocal
+import app.spielraum.core.TooNewData
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
@@ -70,13 +72,16 @@ object SyncAndroid {
             for (suffix in listOf("", "-wal", "-shm", "-journal")) java.io.File(path.path + suffix).delete()
             path.writeBytes(db)
             val tmp = Store(ctx, name)
-            try { return hashOf(tmp) } finally {
+            try {
+                if (DataFormat.tooNew(tmp.settings())) throw SyncError(DataFormat.TOO_NEW_SYNC)
+                return hashOf(tmp)
+            } finally {
                 tmp.close()
                 for (suffix in listOf("", "-wal", "-shm", "-journal")) java.io.File(path.path + suffix).delete()
             }
         }
         override fun replace(bytes: ByteArray): String {
-            store.restore(unpack(bytes, pw))
+            try { store.restore(unpack(bytes, pw)) } catch (_: TooNewData) { throw SyncError(DataFormat.TOO_NEW_SYNC) }
             store.setSetting(Keys2.BACKUP_PW, pw)
             return hashOf(store)
         }

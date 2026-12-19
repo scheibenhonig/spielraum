@@ -21,7 +21,6 @@ import { Btn, BarChart, PotChart, type Bar, Card, Chip, Chips, Divider, LineChar
 import { accountLabel, date, day, money, moneyShort, monthLong, monthName, monthShort } from './format'
 import * as X from './actions'
 import { PotRows, balanceOverrun } from './pots'
-import { BETA } from '../channel'
 import { DueRow } from './tabs1'
 
 const abs = Math.abs
@@ -103,7 +102,7 @@ export function BookingPage({ s, t }: { s: State; t: Tx }) {
               const p = openMoney[i].plan, keep = p.matched.length === 0 ? openMoney[i].txs.map((x) => x.id) : p.matched
               await write(() => A.store.savePlan({ ...p, matched: [...new Set([...keep, t.id])], skip: p.skip.filter((x) => x !== t.id) }))
             }} /> : null}
-        {BETA ? (cat !== 'transfer' && <PotRows s={s} t={t} />) : t.amount > 0 && cat !== 'transfer' && <X.PlanMoneyRow s={s} t={t} />}
+        {cat !== 'transfer' && <PotRows s={s} t={t} />}
         {s.fc.countedPart.has(t.id) && <div class="sub">{T`Counts in the Spielraum: ${money(s.fc.countedPart.get(t.id)!, true)}`}</div>}
         {isManual(t) && <ActionRow label={T('Edit this booking…')} sub={T('added by hand')} onClick={() => X.manualBookingForm(s, t)} />}
         {isManual(t) && <ActionRow label={T('Delete this booking')} sub={T('added by hand')} color="red" onClick={async () => { if (await confirmDialog(T('Delete this booking?'), '', T('Delete'), true)) { A.pages.pop(); await write(() => A.store.deleteTx(t.id)) } }} />}

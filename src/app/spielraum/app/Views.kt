@@ -196,12 +196,21 @@ class BarChart(ctx: Context) : View(ctx) {
     }
     var bars: List<Bar> = emptyList()
     var limit: Long? = null
+    /** a bar was tapped (its index) */
+    var onPick: ((Int) -> Unit)? = null
     private val d = ctx.resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onMeasure(w: Int, h: Int) {
         setMeasuredDimension(resolveSize((300 * d).toInt(), w), resolveSize((150 * d).toInt(), h))
     }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val pick = onPick ?: return super.onTouchEvent(e)
+        if (e.action == MotionEvent.ACTION_UP && bars.isNotEmpty()) { performClick(); pick((e.x / (width.toFloat() / bars.size)).toInt().coerceIn(0, bars.size - 1)) }
+        return true
+    }
+    override fun performClick(): Boolean = super.performClick()
 
     override fun onDraw(c: Canvas) {
         if (bars.isEmpty()) return
@@ -441,4 +450,49 @@ class BlocksView(ctx: Context) : View(ctx) {
         return true
     }
     override fun performClick(): Boolean = super.performClick()
+}
+
+/**
+ * A pot cycle by cycle: what is in it at the end of each cycle (below zero: advanced, red), the running
+ * cycle outlined, the look ahead paler; a 🎯 label marks the goal's cycle.
+ */
+class PotChart(ctx: Context) : View(ctx) {
+    class Bar(val label: String, val value: Long, val current: Boolean = false, val ahead: Boolean = false)
+    var bars: List<Bar> = emptyList()
+    private val d = ctx.resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onMeasure(w: Int, h: Int) {
+        setMeasuredDimension(resolveSize((300 * d).toInt(), w), resolveSize((150 * d).toInt(), h))
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (bars.isEmpty()) return
+        val top = 16 * d; val bottom = height - 18 * d
+        val hi = maxOf(bars.maxOf { it.value }, 0L); val lo = minOf(bars.minOf { it.value }, 0L)
+        val span = maxOf(hi - lo, 1L) * 11 / 10
+        fun y(v: Long) = top + (bottom - top) * (hi - v) / span.toFloat()
+        val zero = y(0)
+        val slot = width.toFloat() / bars.size
+        bars.forEachIndexed { i, b ->
+            val x0 = slot * i + slot * 0.2f; val x1 = slot * (i + 1) - slot * 0.2f
+            paint.style = Paint.Style.FILL
+            paint.color = if (b.value < 0) Ui.RED else Ui.ACCENT
+            paint.alpha = if (b.ahead) 110 else 255
+            if (b.value != 0L) c.drawRoundRect(x0, minOf(y(b.value), zero), x1, maxOf(y(b.value), zero), 3 * d, 3 * d, paint)
+            paint.alpha = 255
+            if (b.current) {
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 2 * d; paint.color = Ui.TEXT
+                c.drawRoundRect(x0 - 2 * d, minOf(y(b.value), zero) - 2 * d, x1 + 2 * d, maxOf(y(b.value), zero) + 2 * d, 4 * d, 4 * d, paint)
+                paint.style = Paint.Style.FILL
+            }
+            paint.color = Ui.SUB; paint.textSize = 10.5f * d; paint.textAlign = Paint.Align.CENTER
+            c.drawText(b.label, (x0 + x1) / 2, height - 4 * d, paint)
+            paint.color = Ui.TEXT; paint.textSize = 10f * d
+            val ty = if (b.value >= 0) y(b.value) - 3 * d else y(b.value) + 11 * d
+            c.drawText(Ui.money(b.value).replace(",00", "").replace(" €", "\u202F€"), (x0 + x1) / 2, ty.coerceIn(top - 4 * d, bottom), paint)
+        }
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 1f * d; paint.color = Ui.SUB
+        c.drawLine(0f, zero, width.toFloat(), zero, paint)
+    }
 }

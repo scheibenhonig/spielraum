@@ -32,11 +32,16 @@ about 0.7 MB. **No internet permission**: all data stays on the phone (SQLite in
   (once per device; all notes under ⋮ → What's new). One file per note in `pwa/src/news/`.
 - **New accounts**: when an import brings an unknown euro account, Spielraum asks whether it
   is an everyday account (counts) or for saving / investing (doesn't count), with an explanation.
-- **Budget page** (web app): tap a bar of an earlier cycle to see and add its bookings; "History" lists every
-  finished cycle with its result and what was carried (tap for an exception); "All bookings of this category".
-  Each budget has a **kind**: monthly budget (overruns made up in the next cycle, or nothing carried) or **pot**
-  (leftovers add up, may go negative). Stored as the existing carry settings (`carrycat:<cat>` OVERRUNS / OFF /
-  BOTH, entries `carry:<cat>:<start>` with one cycle), so backups stay compatible. *Android: still 1.10 behaviour.*
+- **Budget page**: tap a bar of an earlier cycle to see its bookings; "History" lists every finished cycle with its
+  result; "All bookings of this category". Budgets are per cycle: a leftover lapses; an overrun can be made up
+  later case by case ("Make it up later…"), with a balancing pot that pays it now and closes by itself.
+- **Pots** (💰 tab, 1.11, web and Android): save up for something with a goal and an optional date (automatic
+  deposit: what is missing spread over the cycles left, changeable per cycle), or keep money put aside (a gift).
+  Deposits come out of the Spielraum; bookings paid from a pot (its own category) do not. Before its date a pot
+  may advance up to its goal; beyond that it counts in the Spielraum ("More than in the pot"). Stored as settings
+  `pot:<id>` (JSON), the same on both platforms; see `pwa/src/core/pots.ts` / `core/Pots.kt`. On the first start
+  of 1.11, "save up" plans, pot budgets, carried budget results, deficit repayments and money set aside become
+  pots (`migrated_pots2..4`), and the data gets `data_format` 2: an older app refuses newer data on restore/sync.
 - **Cycle** (⋮ → Cycle): salary to salary (default; main income = the largest confirmed monthly
   income ≥ 1 000 €, or the one you choose), calendar month, or a fixed start day.
 - **Spielraum** = what you can still spend in the cycle and end it no poorer than you started:

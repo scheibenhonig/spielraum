@@ -32,6 +32,9 @@ object De {
         "Return: Zalando" to "Rücksendung: Zalando",
         "Birthday dinner: friends pay back" to "Geburtstagsessen: Freunde zahlen zurück",
         "Flea market" to "Flohmarkt",
+        "Winter coat" to "Winterjacke",
+        "Holiday" to "Urlaub",
+        "Emergency fund" to "Notgroschen",
     )
 
     fun rules(): List<Pair<Regex, String>> = listOf(
@@ -1090,5 +1093,163 @@ Download: no data.	Download: keine Daten.
 The file on the server has another password than this device’s backup password. Enter the same backup password on all devices.	Die Datei auf dem Server hat ein anderes Passwort als das Backup-Passwort dieses Geräts. Gib auf allen Geräten dasselbe Backup-Passwort ein.
 The file on the server is not a Spielraum backup.	Die Datei auf dem Server ist kein Spielraum-Backup.
 Set a backup password first (⋮ → Back up data).	Lege zuerst ein Backup-Passwort fest (⋮ → Daten sichern).
+Pots	Töpfe
+Deposits into pots	Einzahlungen in Töpfe
+More than in the pot	Mehr als im Topf
+spent beyond what {0} could pay	über das hinaus ausgegeben, was {0} bezahlen konnte
+Still in your budgets	Noch in deinen Budgets
+not spent yet this cycle, kept for your budgets	in diesem Zyklus noch nicht ausgegeben, bleibt für deine Budgets reserviert
+Please enter an amount.	Bitte gib einen Betrag ein.
+closed on {0}	abgeschlossen am {0}
+goal over · {0} left, you can close it	Ziel vorbei · {0} übrig, du kannst ihn abschließen
+goal over · used up, you can close it	Ziel vorbei · aufgebraucht, du kannst ihn abschließen
+overrun of {0} · made up by {1}	Überschreitung bei {0} · ausgeglichen bis {1}
+deficit · made up by {0}	Defizit · ausgeglichen bis {0}
+made up · closes by itself	ausgeglichen · schließt sich von selbst
+ · {0} advanced	 · {0} vorgestreckt
+until {0} · {1} this cycle{2}{3}	bis {0} · {1} in diesem Zyklus{2}{3}
+ (set by you)	 (von dir festgelegt)
+{0} per cycle	{0} pro Zyklus
+no regular deposit	keine regelmäßige Einzahlung
+Do you save for a pot by standing order onto a savings account? Then let that account count in the Spielraum (⋮ → Accounts & balances), otherwise the money is taken off twice: as a transfer and as a deposit.	Sparst du für einen Topf per Dauerauftrag auf ein Sparkonto? Dann lass dieses Konto im Spielraum mitzählen (⋮ → Konten & Kontostände), sonst wird das Geld doppelt abgezogen: als Umbuchung und als Einzahlung.
+A pot saves up for something — a holiday, a bike, presents — or keeps money you put aside, e.g. a gift. Its deposits come out of the Spielraum bit by bit; what you pay from it does not.	Ein Topf spart für etwas – Urlaub, Fahrrad, Geschenke – oder bewahrt Geld auf, das du zurücklegst, z. B. ein Geschenk. Seine Einzahlungen kommen nach und nach aus dem Spielraum; was du daraus bezahlst, nicht.
+＋ New pot	＋ Neuer Topf
+Into pots this cycle: {0} — out of the Spielraum.	In Töpfe in diesem Zyklus: {0} – aus dem Spielraum.
+Closed	Abgeschlossen
+Pot	Topf
+This pot is gone.	Diesen Topf gibt es nicht mehr.
+Made up	Ausgeglichen
+Saved	Angespart
+Advanced	Vorgestreckt
+In the pot	Im Topf
+paid ahead from the pot; the deposits until {0} make it up	aus dem Topf vorab bezahlt; die Einzahlungen bis {0} gleichen es aus
+{0} paid from it so far	{0} bisher daraus bezahlt
+This cycle: {0} into the pot	Dieser Zyklus: {0} in den Topf
+set by you · tap to change	von dir festgelegt · antippen zum Ändern
+automatic: what is missing, spread over the cycles left · tap to change for this cycle	automatisch: was fehlt, verteilt auf die restlichen Zyklen · antippen, um es für diesen Zyklus zu ändern
+tap to change for this cycle	antippen, um es für diesen Zyklus zu ändern
+Close the pot	Topf abschließen
+In the pot at the end of each cycle, with the look ahead to the goal (🎯).	Im Topf am Ende jedes Zyklus, mit Vorschau bis zum Ziel (🎯).
+In the pot at the end of each cycle.	Im Topf am Ende jedes Zyklus.
+Below zero: paid ahead; the next deposits make it up.	Unter null: vorgestreckt; die nächsten Einzahlungen gleichen es aus.
+More than in the pot · {0}	Mehr als im Topf · {0}
+spent beyond what the pot could pay: counts in the Spielraum of that cycle	mehr ausgegeben, als der Topf bezahlen konnte: zählt im Spielraum dieses Zyklus
+＋ Pay a booking from the pot	＋ Buchung aus dem Topf bezahlen
+e.g. the flight or the hotel; it then does not count in the Spielraum	z. B. Flug oder Hotel; sie zählt dann nicht im Spielraum
+＋ Put money in	＋ Geld hineinlegen
+from this cycle’s Spielraum	aus dem Spielraum dieses Zyklus
+Take money out	Geld herausnehmen
+into this cycle’s Spielraum	in den Spielraum dieses Zyklus
+goal {0}{1}	Ziel {0}{1}
+ on {0}	 am {0}
+name, goal, date	Name, Ziel, Datum
+{0} go back into the Spielraum	{0} gehen zurück in den Spielraum
+the {0} advanced come out of this cycle’s Spielraum	die vorgestreckten {0} kommen aus dem Spielraum dieses Zyklus
+nothing left in it	nichts mehr drin
+Paid from the pot	Aus dem Topf bezahlt
+Nothing paid from it yet. Open a booking and choose “Pay from a pot”, or book into the category of the pot.	Noch nichts daraus bezahlt. Öffne eine Buchung und wähle „Aus Topf bezahlen“, oder buche in die Kategorie des Topfs.
+Put in and taken out	Hineingelegt und herausgenommen
+From {0}	Aus {0}
+Put in	Hineingelegt
+Taken out	Herausgenommen
+Delete the pot	Topf löschen
+The pot goes; its bookings stay and count in the Spielraum again.	Der Topf wird gelöscht; seine Buchungen bleiben und zählen wieder im Spielraum.
+Pay from {0}	Aus {0} bezahlen
+Tap a booking to pay it from the pot {0}: it then does not count in the Spielraum.	Tippe eine Buchung an, um sie aus dem Topf {0} zu bezahlen: Sie zählt dann nicht im Spielraum.
+Paid from {0}	Aus {0} bezahlt
+With a date the deposit is automatic: what is missing, spread over the cycles until then. Without a date you put a fixed amount in each cycle until the goal is reached.	Mit Datum ist die Einzahlung automatisch: was fehlt, verteilt auf die Zyklen bis dahin. Ohne Datum legst du jeden Zyklus einen festen Betrag zurück, bis das Ziel erreicht ist.
+The date is in this cycle: raising the goal now comes out of this cycle’s Spielraum at once. To spread it, move the date later.	Das Datum liegt in diesem Zyklus: Eine Erhöhung des Ziels kommt jetzt auf einmal aus dem Spielraum dieses Zyklus. Zum Verteilen verschiebe das Datum nach hinten.
+What for, e.g. Holiday	Wofür, z. B. Urlaub
+Goal (€)	Ziel (€)
+Without a date: per cycle (€)	Ohne Datum: pro Zyklus (€)
+By when (empty: not fixed yet)	Bis wann (leer: steht noch nicht fest)
+Please fill in.	Bitte ausfüllen.
+Without a date, choose how much goes in per cycle.	Ohne Datum: Wähle, wie viel pro Zyklus hineingeht.
+e.g. Holiday, bike, emergency fund	z. B. Urlaub, Fahrrad, Notgroschen
+ · {0} cycle{1} until {2}	 · {0} {1:Zyklus|Zyklen} bis {2}
+Step {0} of 3	Schritt {0} von 3
+I save for …	Ich spare für …
+Amount (€)	Betrag (€)
+{0}: make up {1} by when?	{0}: {1} bis wann ausgleichen?
+Deficit: make up {0} by when?	Defizit: {0} bis wann ausgleichen?
+When will you spend the {0}?	Wann brauchst du die {0}?
+A balancing pot pays the overrun now, so this cycle’s Spielraum is not hit; from the next cycle on you pay it back. If a corrected booking makes the overrun smaller, the pot follows; it closes by itself when done.	Ein Ausgleichstopf bezahlt die Überschreitung jetzt, damit der Spielraum dieses Zyklus nicht belastet wird; ab dem nächsten Zyklus zahlst du es zurück. Macht eine korrigierte Buchung die Überschreitung kleiner, geht der Topf mit; er schließt sich von selbst, wenn er ausgeglichen ist.
+Each cycle a deposit goes into this pot until the deficit is made up; it closes by itself when done.	Jeden Zyklus geht eine Einzahlung in diesen Topf, bis das Defizit ausgeglichen ist; er schließt sich dann von selbst.
+By a date	Bis zu einem Datum
+Date is fixed	Datum steht fest
+Amount per cycle	Betrag pro Zyklus
+Not fixed yet	Steht noch nicht fest
+Put aside per cycle	Pro Zyklus zurücklegen
+ · goal reached in {0} ({1} cycles)	 · Ziel erreicht im {0} ({1} Zyklen)
+{0} by {1} · {2} per cycle, automatic	{0} bis {1} · {2} pro Zyklus, automatisch
+{0} · {1} per cycle · reached about {2}	{0} · {1} pro Zyklus · erreicht etwa im {2}
+This cycle’s Spielraum is relieved by the overrun; from the next cycle on the deposits pay it back. You can change a single cycle’s deposit at any time.	Der Spielraum dieses Zyklus wird um die Überschreitung entlastet; ab dem nächsten Zyklus zahlen die Einzahlungen es zurück. Die Einzahlung eines einzelnen Zyklus kannst du jederzeit ändern.
+The deposits come out of the Spielraum each cycle. What you pay from the pot does not count in it: open a booking and choose “Pay from a pot”. You can change the deposit for a single cycle at any time.	Die Einzahlungen kommen jeden Zyklus aus dem Spielraum. Was du aus dem Topf bezahlst, zählt dort nicht: Buchung öffnen und „Aus Topf bezahlen“ wählen. Die Einzahlung kannst du jederzeit für einen einzelnen Zyklus ändern.
+Next	Weiter
+Back	Zurück
+New pot	Neuer Topf
+Please fill in what you save for.	Bitte angeben, wofür du sparst.
+Please enter an amount like 2000.	Bitte einen Betrag eingeben, z. B. 2000.
+Please choose a day in the future.	Bitte einen Tag in der Zukunft wählen.
+{0}: this cycle	{0}: dieser Zyklus
+Only for this cycle. The next cycles adjust by themselves: less now means a bit more later, so the goal is still reached.	Nur für diesen Zyklus. Die nächsten Zyklen passen sich von selbst an: jetzt weniger heißt später etwas mehr, damit das Ziel trotzdem erreicht wird.
+Only for this cycle.	Nur für diesen Zyklus.
+Into the pot this cycle (€)	In diesem Zyklus in den Topf (€)
+Automatic again	Wieder automatisch
+Put money into {0}	Geld in {0} legen
+Take money out of {0}	Geld aus {0} nehmen
+It comes out of this cycle’s Spielraum, once.	Es kommt einmalig aus dem Spielraum dieses Zyklus.
+Up to {0}. It goes into this cycle’s Spielraum.	Bis zu {0}. Es geht in den Spielraum dieses Zyklus.
+At most {0}.	Höchstens {0}.
+{0} are left: they go back into this cycle’s Spielraum (like income). The bookings paid from it stay paid from it.	{0} sind übrig: Sie gehen zurück in den Spielraum dieses Zyklus (wie eine Einnahme). Die daraus bezahlten Buchungen bleiben aus dem Topf bezahlt.
+{0} were advanced and not saved yet: they come out of this cycle’s Spielraum. The bookings paid from it stay paid from it.	{0} wurden vorgestreckt und noch nicht angespart: Sie kommen aus dem Spielraum dieses Zyklus. Die daraus bezahlten Buchungen bleiben aus dem Topf bezahlt.
+The bookings paid from it stay paid from it.	Die daraus bezahlten Buchungen bleiben aus dem Topf bezahlt.
+Close {0}?	{0} abschließen?
+Make up {0}	Ausgleich {0}
+{0} are made up later	{0} werden später ausgeglichen
+Take it out of the pot? It then counts in the Spielraum again, in its own category.	Aus dem Topf herausnehmen? Sie zählt dann wieder im Spielraum, in ihrer eigenen Kategorie.
+Take out of the pot	Aus dem Topf nehmen
+Pay from which pot?	Aus welchem Topf bezahlen?
+＋ New pot…	＋ Neuer Topf…
+Into which pot?	In welchen Topf?
+Into {0}	In {0}
+of {0} — the rest counts as income of this cycle	von {0} – der Rest zählt als Einnahme dieses Zyklus
+Take it out again	Wieder herausnehmen
+💰 Paid from {0}	💰 Aus {0} bezahlt
+not in the Spielraum · tap to take it out of the pot	nicht im Spielraum · antippen, um es aus dem Topf zu nehmen
+💰 Pay from a pot…	💰 Aus Topf bezahlen…
+e.g. holiday: it then does not count in the Spielraum	z. B. Urlaub: Sie zählt dann nicht im Spielraum
+💰 {0} in {1}	💰 {0} in {1}
+not in the Spielraum · tap to change	nicht im Spielraum · antippen zum Ändern
+💰 Put into a pot…	💰 In einen Topf legen…
+e.g. a gift: it does not raise this cycle’s Spielraum	z. B. ein Geschenk: Es erhöht den Spielraum dieses Zyklus nicht
+Income against spending per cycle, without transfers and money expected back. Deposits into pots count as spending; what you pay from a pot does not.	Einnahmen minus Ausgaben pro Zyklus – ohne Umbuchungen und erwartete Rückzahlungen. Einzahlungen in Töpfe zählen als Ausgabe, was du aus einem Topf bezahlst, nicht.
+Make the deficit up	Defizit ausgleichen
+a pot · tap to open	ein Topf · antippen zum Öffnen
+Spread the deficit over the next cycles with a pot: each cycle pays a part into it until the deficit is made up.	Verteile das Defizit mit einem Topf auf die nächsten Zyklen: Jeder Zyklus zahlt einen Teil ein, bis das Defizit ausgeglichen ist.
+No deficit to make up.	Kein Defizit auszugleichen.
+Make up {0}…	{0} ausgleichen…
+Make up the deficit	Defizit ausgleichen
+{0} of the overrun are made up later · tap to open	{0} der Überschreitung werden später ausgeglichen · antippen zum Öffnen
+Make it up later…	Später ausgleichen…
+another {0} over budget since: a balancing pot pays it now, the next cycles pay it back	seitdem weitere {0} über Budget: Ein Ausgleichstopf zahlt es jetzt, die nächsten Zyklen zahlen es zurück
+{0} over budget: a balancing pot pays it now, the next cycles pay it back	{0} über Budget: Ein Ausgleichstopf zahlt es jetzt, die nächsten Zyklen zahlen es zurück
+History	Verlauf
+spent {0} of {1} · {2}	{0} von {1} ausgegeben · {2}
+over budget	über Budget
+leftover lapsed	Rest verfallen
+exactly used	genau aufgebraucht
+Tap a cycle to see its bookings. A leftover lapses; an overrun can be made up later with “Make it up later…” while its cycle runs.	Tippe auf einen Zyklus, um seine Buchungen zu sehen. Ein Rest verfällt; eine Überschreitung kannst du mit „Später ausgleichen…“ strecken, solange ihr Zyklus läuft.
+All bookings of this category	Alle Buchungen dieser Kategorie
+in Transactions, over all cycles	unter Buchungen, über alle Zyklen
+all cycles	alle Zyklen
+⚠ {0} advanced from pots, the account gets tight	⚠ {0} aus Töpfen vorgestreckt, das Konto wird knapp
+＋ Pot	＋ Topf
+No date	Kein Datum
+Tap a bar to see its bookings.	Tippe auf einen Balken, um seine Buchungen zu sehen.
+This backup comes from a newer Spielraum version. Please update the app first, then restore it.	Dieses Backup stammt aus einer neueren Spielraum-Version. Bitte aktualisiere zuerst die App und stelle es dann wieder her.
+The data on the server comes from a newer Spielraum version. Please update the app on this device first; nothing was changed.	Die Daten auf dem Server stammen aus einer neueren Spielraum-Version. Bitte aktualisiere zuerst die App auf diesem Gerät; es wurde nichts verändert.
+Put the money into a pot when it arrives (gift, bonus …) — income only	Das Geld bei Eingang in einen Topf legen (Geschenk, Bonus …) – nur Einnahmen
+It counts in the Spielraum of the cycle it is due in, until a booking with a similar amount around the date is found. To save up for it bit by bit, make a pot instead (💰 Pots). Money put into a pot on arrival never raises the Spielraum.	Zählt im Spielraum des Zyklus, in dem es fällig ist, bis eine Buchung mit ähnlichem Betrag um das Datum gefunden wird. Um nach und nach dafür anzusparen, lege stattdessen einen Topf an (💰 Töpfe). Geld, das bei Eingang in einen Topf kommt, erhöht den Spielraum nie.
 """
 }

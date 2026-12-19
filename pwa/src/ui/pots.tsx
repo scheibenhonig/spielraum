@@ -306,14 +306,16 @@ export async function payFromPot(s: State, t: Tx) {
   if (id) await write(() => A.store.setTxCategory(t.id, id))
 }
 
-/** booking page: put (a part of) an income into a pot, so it does not raise the Spielraum */
-export async function incomeToPot(s: State, t: Tx) {
+/** booking page: put (a part of) an income into a pot, so it does not raise the Spielraum; [offer]: asked from the
+ * overview, with "count as income" to stop asking */
+export async function incomeToPot(s: State, t: Tx, offer = false) {
   const holding = s.pots.find((p) => p.adds.some((a) => a.tx === t.id))
   const pots = s.pots.filter((p) => p.closed === null)
   let p = holding
   if (!p) {
-    const i = await choose(T('Into which pot?'), [...pots.map((x) => `💰 ${x.name}`), T('＋ New pot…')], { text: T`${Keys.display(t)} · ${money(t.amount, true)}: what you put into a pot stays in your balance, but not in the Spielraum.` })
+    const i = await choose(T('Into which pot?'), [...pots.map((x) => `💰 ${x.name}`), T('＋ New pot…'), ...(offer ? [T('Count as income')] : [])], { text: T`${Keys.display(t)} · ${money(t.amount, true)}: what you put into a pot stays in your balance, but not in the Spielraum.` })
     if (i === undefined) return
+    if (i === pots.length + 1) { await write(() => A.store.setSetting(`aside_skip:${t.id}`, '1')); return }
     if (i < pots.length) p = pots[i]
     else {
       const id = await potForm(s, null); if (!id) return

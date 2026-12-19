@@ -21,7 +21,11 @@ permission for this, and only for this.
   - nothing on the server → upload; a fresh device without data takes the server's data without asking
   - all data deleted here → asks instead of emptying the server
 - When: at start, 4 s after a change, when the app comes back to the foreground or goes to the
-  background, and when the network comes back. A failed sync shows a "⚠ Sync failed" to-do chip.
+  background, every 2 minutes while it is in the foreground, and when the network comes back (web: also
+  when a dialog opens). A failed sync shows a "⚠ Sync failed" to-do chip.
+- Data format: the setting `data_format` (core/dataformat.ts, core/DataFormat.kt) is the version of the
+  stored data (2 since 1.11: pots). A file on the server or a backup with a higher version is refused
+  ("update the app first"), so an outdated app never misreads newer data or uploads over it.
 
 ## Server
 

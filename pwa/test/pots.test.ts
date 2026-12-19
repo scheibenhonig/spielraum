@@ -91,3 +91,13 @@ describe('pots, simplified', () => {
     expect(perCycleFor(200000, '2026-12-01', '2027-08-10')).toBe(22300)
   })
 })
+
+describe('data format', () => {
+  it('refuses data from a newer version', async () => {
+    const { tooNew, formatOf, DATA_FORMAT } = await import('../src/core/dataformat')
+    expect(formatOf({})).toBe(1)
+    expect(tooNew({})).toBe(false)
+    expect(tooNew({ data_format: String(DATA_FORMAT) })).toBe(false)
+    expect(tooNew({ data_format: String(DATA_FORMAT + 1) })).toBe(true)
+  })
+})

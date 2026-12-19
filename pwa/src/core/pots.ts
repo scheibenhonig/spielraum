@@ -183,7 +183,7 @@ export function monthsToGoal(goal: number, funded: number, monthly: number): num
 }
 
 /** automatic deposit for a goal by [date], from the running cycle on (what the wizard shows) */
-export const perCycleFor = (goal: number, cycleStart: D, date: D) => Math.ceil(goal / (cyclesUntil(cycleStart, date) + 1) / 100) * 100
+export const perCycleFor = (goal: number, cycleStart: D, date: D) => { const n = cyclesUntil(cycleStart, date) + 1; return n <= 1 ? goal : Math.ceil(goal / n / 100) * 100 }
 
 /** a balancing pot is done when it is paid back (it closes by itself) */
 export const balancingDone = (p: Pot, rows: PotRow[]) => p.from !== undefined && p.advance !== undefined && (p.advance === 0 || (rows.length > 1 && rows[rows.length - 1].funded >= (p.goal ?? 0) && rows[rows.length - 1].balance >= 0))

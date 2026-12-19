@@ -4,7 +4,6 @@ import { readImport } from '../core/importers'
 import { cashAccount, manualBooking, MANUAL_PREFIX, CASH } from '../core/manual'
 import { minusDays, plusMonths } from '../core/dates'
 import { type Pot, potKey, potValue } from '../core/pots'
-import { BETA } from '../channel'
 import type { Store } from './store'
 
 /** fills [store] (empty) with the demo data for [today]; [tr] gives the names of its plans in the user's language */
@@ -16,7 +15,7 @@ export async function seedDemo(store: Store, today: D, tr?: (s: string) => strin
   for (const p of setup.plans) await store.savePlan(p)
   if (setup.manual.length > 0) await store.saveAccount(cashAccount())
   for (const t of setup.manual) await store.addManualTx(t)
-  if (BETA) {
+  {
     // a realistic overrun to try "make it up later": a winter coat in a 90 € shopping budget
     await store.addManualTx({ ...manualBooking(CASH, minusDays(today, 4), -17900, tr ? tr('Winter coat') : 'Winter coat', '', 'shopping'), id: MANUAL_PREFIX + 'demo-coat' })
     // pots: a holiday with a date (part saved already) and an emergency fund without a date

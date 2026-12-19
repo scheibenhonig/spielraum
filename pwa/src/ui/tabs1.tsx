@@ -102,7 +102,6 @@ export function Overview({ s }: { s: State }) {
       </div>
       <WealthCard s={s} />
       {fc.lowBalance < 0 && <Note>{T`Your balance is expected to go below zero on ${date(fc.lowDate)}, before money comes in. The Spielraum may be positive, but there is not enough money on the account at that time.`}</Note>}
-      {!BETA && <ReserveCards s={s} />}
 
       {s.data.plans.length > 0 && <div>
         <Section onClick={() => X.showPlans(3)}>{T('Planned & expected · all ›')}<HelpDot id="plan" /></Section>

@@ -13,7 +13,7 @@ import { RecState, applyProfiles, detect, merge, withCategories } from '../core/
 import type { Data, Store } from './store'
 import { type Pot, type PotRow, balancingDone, parsePots, potEffect, potKey, potTimeline, potValue } from '../core/pots'
 import { savedBy } from '../core/planned'
-import { BETA } from '../channel'
+import { DATA_FORMAT, FORMAT_KEY, formatOf } from '../core/dataformat'
 import { accountLabel } from '../ui/format'
 
 /** Setting keys (table "setting"). */
@@ -130,9 +130,9 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   for (const [k, v] of withPrefix(settings, 'skip:')) skipped[k] = v.split(',').filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x))
   // budget carry-over: shares of earlier results, by the previous cycles' starts (newest first)
   const prevCycles = History.cycles(cycle, data.txs, day, 4).reverse()
-  // beta: "save up" plans, pot budgets and money set aside become pots (the reserves also later, when
-  // an expected income set aside arrives)
-  if (BETA) {
+  // 1.11: "save up" plans, pot budgets, carry-overs, deficit plans and money set aside become pots (the
+  // reserves also later, when an expected income set aside arrives); the flags travel with a backup or sync
+  {
     const prevStart = prevCycles[0]?.start ?? cycle.start  // newest first
     let changed = false
     const newPot = async (p: Pot, catName: string | null) => {
@@ -191,6 +191,8 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
       }
       await store.setSetting('migrated_pots4', '1')
     }
+    // the stored data is in this version's format now (a newer app may raise it; see core/dataformat.ts)
+    if (formatOf(settings) < DATA_FORMAT) { await store.setSetting(FORMAT_KEY, String(DATA_FORMAT)); changed = true }
     for (const r of parseReserves(settings)) {
       const id = Categories.newId(r.name || 'Topf')
       await newPot({ id, name: r.name || T_RESERVE, cat: id, goal: r.amount, date: null, monthly: null, created: r.date, closed: null, initial: 0, dep: {},
@@ -258,33 +260,10 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   }
   if (madeReserve) return null
   const avg = averageSpending(today, data.txs, recs, new Set(fc.accounts.map((a) => a.id)), cat.of, 3, treat.of, (t) => fc.countedPart.get(t.id) ?? t.amount)
-  // the previous cycle's results, once its data is complete
-  const prev = prevCycles[0]
-  const first = data.txs.reduce<D | null>((m, t) => (m === null || t.date < m ? t.date : m), null)
-  const complete = fc.asOf !== null && !isBefore(fc.asOf, prev.end) && first !== null && !isAfter(first, prev.start)
-  const pending: CarryResult[] = []
-  if (!BETA && complete && Object.keys(data.budgets).length > 0) {
-    const prevCarry = Carry.applied(entries, prevCycles.slice(1).map((c) => c.start))
-    const counted = new Set(fc.accounts.map((a) => a.id))
-    let decided = false
-    for (const [c, limit] of Object.entries(data.budgets)) {
-      if (entries.some((e) => e.category === c && Math.abs(daysBetween(e.from, prev.start)) <= 7)) continue
-      const spent = History.split(prev, c, data.txs, recs, counted, cat.of, treat.of, (t) => fc.countedPart.get(t.id) ?? t.amount).total
-      const r: CarryResult = { category: c, start: prev.start, end: prev.end, limit: limit + (prevCarry[c] ?? 0), spent }
-      // the budget's kind decides (into the next cycle, no spreading); exceptions are set on the budget page
-      const mode = Carry.mode(settings, c)
-      if (mode !== 'OFF') {
-        const amount = Carry.proposal(mode, r.limit - r.spent)
-        await store.setSetting(Carry.key(c, prev.start), Carry.value(amount ?? 0, amount === null ? 0 : 1))
-        decided = true
-      }
-    }
-    if (decided) return null
-  }
   const planOf = new Map<string, PlanState>()
   for (const ps of fc.plans) { for (const t of ps.txs) planOf.set(t.id, ps); if (isRefund(ps.plan)) planOf.set(ps.plan.origin, ps) }
   const txs = data.txs.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.sortKey - a.sortKey))
-  return { data, settings, cat, recs, fc, avg, treat, accounts, pots, potRows, carryPending: pending, reserves, deficitPlans, prevStarts: startsAll, txs, accountName: new AccountNames(data.accounts), planOf, today }
+  return { data, settings, cat, recs, fc, avg, treat, accounts, pots, potRows, carryPending: [], reserves, deficitPlans, prevStarts: startsAll, txs, accountName: new AccountNames(data.accounts), planOf, today }
 }
 
 /** after the first computation of a fresh demo: confirm its usual recurring payments */
