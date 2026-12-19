@@ -27,6 +27,8 @@ about 0.7 MB. **No internet permission**: all data stays on the phone (SQLite in
     investing; no balance in the file;
   - ISO 20022 CAMT.052/.053/.054 XML, also inside a ZIP.
   - Overlapping exports are fine: each booking has a stable id, duplicates are skipped.
+- **Sync between devices** (web app, ⋮ → Sync): the encrypted backup file on your own WebDAV server;
+  no merging, a conflict asks which device's data to keep. See [docs/sync.md](docs/sync.md).
 - **Cycle** (⋮ → Cycle): salary to salary (default; main income = the largest confirmed monthly
   income ≥ 1 000 €, or the one you choose), calendar month, or a fixed start day.
 - **Spielraum** = what you can still spend in the cycle and end it no poorer than you started:

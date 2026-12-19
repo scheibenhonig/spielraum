@@ -5,6 +5,7 @@ import { PageFrame } from './pages'
 import { explain, help } from './texts'
 import * as X from './actions'
 import { NavIcon } from './icons'
+import { syncDialog } from './sync'
 import type { VNode } from 'preact'
 
 const SVG_ICON: Partial<Record<HelpId, number>> = { spielraum: 0, recurring: 1, budgets: 2, transactions: 3 }
@@ -51,6 +52,7 @@ Ergebnis dieses Jahres: Einnahmen minus Ausgaben pro Zyklus, seit 1. Januar. Lie
 
 • Backup erstellen: eine ZIP-Datei mit Passwort, im selben Format wie die Android-App.
 • Automatisches Backup: Spielraum schreibt regelmäßig in einen Ordner deiner Wahl (nicht in jedem Browser verfügbar).
+• Sync zwischen Geräten (nur wenn du ihn einschaltest): Spielraum legt das verschlüsselte Backup auf deinem eigenen WebDAV-Server ab und hält so Handy und Rechner auf demselben Stand. Der Server sieht nur verschlüsselte Daten.
 • Profile: Die Demodaten laufen in einem eigenen Profil, deine Daten bleiben davon getrennt.
 • Als App installiert schützt der Browser die Daten besser vor dem automatischen Aufräumen.` },
   { id: 'links', icon: '🔗', title: 'KI-Assistenten und Links', lead: 'Ein KI-Assistent kann Buchungen kategorisieren oder Zahlungen für dich eintragen – du bestätigst alles vorher.', body: () => `• Kategorisieren: Unter Sonstiges → „Mit KI kategorisieren…“ kopierst du Namen und Beträge (ohne IBAN und Referenznummern) in deine KI-App. Ihre Antwort fügst du mit „KI-Antwort importieren“ wieder ein.
@@ -89,6 +91,7 @@ Result of this year: income minus spending per cycle since 1 January. If it is n
 
 • Back up data: a password-protected ZIP, the same format as the Android app.
 • Automatic backup: Spielraum writes to a folder of your choice regularly (not in every browser).
+• Sync between devices (only if you turn it on): Spielraum keeps the encrypted backup on your own WebDAV server, so phone and computer stay in step. The server only sees encrypted data.
 • Profiles: the demo data runs in its own profile, your data stays separate.
 • Installed as an app, the browser protects the data better from automatic clean-up.` },
   { id: 'links', icon: '🔗', title: 'AI assistants and links', lead: 'An AI assistant can categorise bookings or add payments for you – you confirm everything first.', body: () => `• Categorise: under Other → “Share for AI…” you copy names and amounts (without IBANs and reference numbers) into your AI app. Paste its answer with “Import AI answer”.
@@ -187,6 +190,7 @@ const groups = (): [string, Item[]][] => [
     { icon: '⤓', label: T('Import transactions'), run: X.importFiles },
     { icon: '💾', label: T('Back up data'), run: X.backupDialog },
     { icon: '📁', label: T('Automatic backup into a folder…'), run: X.backupFolderDialog },
+    { icon: '⇅', label: T('Sync between devices (WebDAV)…'), run: () => { syncDialog() }, id: 'menu-sync' },
     { icon: '↺', label: T('Restore backup'), run: X.restoreBackup },
     { icon: '🔗', label: T('Add from a link…'), run: X.pasteLinks },
   ]],
