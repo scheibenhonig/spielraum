@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks'
 import { type D, daysBetween, minusDays, plusMonths, withDayOfMonth } from '../core/dates'
 import { Categories, type Category, Keys, OTHER, Patterns, type PatternRule, Treatment, patternMatches, notSpending } from '../core/categories'
 import { Carry, CARRY_LABEL, type CarryMode, type BudgetKind, KIND_LABEL } from '../core/carry'
+import { type Goal, cyclesUntil, goalKey, goalValue } from '../core/pots'
 import { CYCLE_LABEL, Cycles, type Source } from '../core/cycle'
 import { type Bucket, BUCKET_LABEL, type Due } from '../core/forecast'
 import { readImport } from '../core/importers'
@@ -869,3 +870,80 @@ export async function about() {
 // ---------------------------------------------------------------- set aside & deficit: see reserve.tsx
 export { ReserveOverview, reserveTodo, PlanMoneyRow } from './reserve'
 export type { VNode }
+
+
+// ---------------------------------------------------------------- pots with goals (core/pots.ts)
+
+/** add or change a goal of the pot [cat] */
+export async function goalForm(cat: string, existing: Goal | null) {
+  const r = await form(existing ? T`Goal: ${existing.name}` : T('New goal'), [
+    { key: 'name', label: T('What, e.g. Holiday'), value: existing?.name ?? '', required: true },
+    { key: 'amount', label: T('Amount (€)'), type: 'number', value: existing ? eurosInput(existing.amount) : '', placeholder: '2000' },
+    { key: 'date', label: T('When'), type: 'date', value: existing?.date ?? '', required: true },
+    { key: 'from', label: T('Bookings of further categories from (optional)'), type: 'date', value: existing?.from ?? '' },
+    { key: 'to', label: T('… until (optional)'), type: 'date', value: existing?.to ?? '' },
+  ], { ok: T('Save'), text: T('A goal is spending the pot saves up for. Spielraum shows whether the deposit is enough by then. Further categories (e.g. eating out on holiday) can be added after saving; their bookings in the period above (default: the month of the goal) are paid from the pot.'),
+    validate: (v) => needs(v, { amount: 'amount' }) ?? ((v.from as string) && (v.to as string) && (v.to as string) < (v.from as string) ? { to: T('Before the start.') } : null) })
+  if (!r || 'neutral' in r) return
+  const g: Goal = { id: existing?.id ?? 'g' + Date.now().toString(36), cat, name: (r.name as string).trim(), amount: Math.abs(Text.cents(r.amount as string)!), date: r.date as string,
+    cats: existing?.cats ?? [], from: (r.from as string) || null, to: (r.to as string) || null }
+  await write(() => A.store.setSetting(goalKey(g), goalValue(g)))
+}
+
+export async function goalOptions(g: Goal) {
+  const names = g.cats.map((c) => Categories.name(c)).join(', ')
+  const i = await choose(g.name, [T('Edit…'), names ? T`Further categories: ${names}…` : T('＋ Further categories…'), T('Delete')])
+  if (i === 0) await goalForm(g.cat, g)
+  else if (i === 1) await goalCategories(g)
+  else if (i === 2 && await confirmDialog(T`Delete the goal ${g.name}?`, T('The pot and its money stay.'), T('Delete'), true)) await write(() => A.store.setSetting(goalKey(g), null))
+}
+
+/** choose the further categories of a goal (tap to switch one on or off) */
+async function goalCategories(g: Goal) {
+  let cats = [...g.cats]
+  const all = Categories.all.filter((c) => !notSpending.has(c.id) && c.id !== g.cat)
+  for (;;) {
+    const i = await choose(T`Further categories of ${g.name}`, all.map((c) => (cats.includes(c.id) ? '● ' : '○ ') + Categories.name(c.id)), {
+      text: T('Their bookings in the goal’s period are paid from the pot. Tap to switch on or off.'), neutral: T('Done') })
+    if (i === undefined || i === -1) break
+    const id = all[i].id
+    cats = cats.includes(id) ? cats.filter((c) => c !== id) : [...cats, id]
+  }
+  if (cats.join() !== g.cats.join()) await write(() => A.store.setSetting(goalKey(g), goalValue({ ...g, cats })))
+}
+
+/** a new pot for a purpose: its own category, a deposit per cycle and a goal */
+export async function newPotDialog() {
+  const s = A.s; if (!s) return
+  const r = await form(T('New savings pot'), [
+    { key: 'name', label: T('What, e.g. Holiday'), required: true },
+    { key: 'amount', label: T('Goal (€), e.g. 2000'), type: 'number', placeholder: '2000' },
+    { key: 'date', label: T('When'), type: 'date', required: true },
+  ], { ok: T('Create'), text: T('A pot with its own category. Each cycle a deposit goes in (you can change it); Spielraum shows whether it is enough for the goal. Book the spending into its category, or let it take further categories in the goal’s period.'),
+    validate: (v) => needs(v, { amount: 'amount' }) ?? ((v.date as string) <= s.fc.today ? { date: T('Please choose a day in the future.') } : null) })
+  if (!r || 'neutral' in r) return
+  const name = (r.name as string).trim(), amount = Math.abs(Text.cents(r.amount as string)!)
+  const id = Categories.newId(name)
+  const k = Math.max(1, cyclesUntil(s.fc.cycle.start, r.date as string) + 1)
+  const g: Goal = { id: 'g1', cat: id, name, amount, date: r.date as string, cats: [], from: null, to: null }
+  await write(async () => {
+    await A.store.setSetting('cat:' + id, '🏦|' + name)
+    await A.store.setBudget(id, Math.ceil(amount / k / 100) * 100)
+    await A.store.setSetting(Carry.PER_CATEGORY + id, 'BOTH')
+    // a new pot starts empty: the cycle that just ended carries nothing into it
+    if (s.prevStarts[0]) await A.store.setSetting(Carry.key(id, s.prevStarts[0]), Carry.value(0, 0))
+    await A.store.setSetting(goalKey(g), goalValue(g))
+  })
+  open({ t: 'budget', cat: id })
+}
+
+/** end a pot whose goals are over: the budget goes, what is left returns to the Spielraum */
+export async function endPot(s: State, cat: string, left: number) {
+  if (!(await confirmDialog(T`End the pot ${Categories.name(cat)}?`, left > 0 ? T`${money(left)} are left: they go back into the Spielraum of this cycle (like income). The bookings stay in their category.` : T('The bookings stay in their category.'), T('End the pot')))) return
+  await write(async () => {
+    await A.store.setBudget(cat, null)
+    await A.store.setSetting(Carry.PER_CATEGORY + cat, null)
+    for (const g of s.goals.filter((x) => x.cat === cat)) await A.store.setSetting(goalKey(g), null)
+  })
+  back()
+}

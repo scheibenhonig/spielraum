@@ -315,8 +315,19 @@ export function BudgetsTab({ s }: { s: State }) {
       {s.carryPending.length > 0 && <Note action={T('Decide')} onClick={() => open({ t: 'carryReview' })}>
         {T`Budgets of ${monthName(s.carryPending[0].start, plusMonths)}: ${s.carryPending.filter((r) => r.limit - r.spent < 0).length} over, ${s.carryPending.filter((r) => r.limit - r.spent > 0).length} with money left. Carry into the next cycles?`}</Note>}
       <Btn block ghost onClick={() => X.takeOverBudgets(s)}>{T('Use average spending as budgets')}</Btn>
+      <Btn block ghost id="new-pot" onClick={() => X.newPotDialog()}>{T('＋ Savings pot with a goal')}</Btn>
       {fc.budgets.length === 0 && <Note>{T('Budgets are limits per cycle and category (e.g. 400 € for groceries). What is left of them is set aside in the Spielraum. Tap a category below to set one.')}</Note>}
       {fc.budgets.map((b) => {
+        // a pot: what is in it now, and its next goal
+        if (Carry.mode(s.settings, b.category) === 'BOTH') {
+          const pot = b.effLimit - b.spent
+          const next = s.goals.filter((g) => g.cat === b.category && g.date >= fc.today)[0]
+          return (
+            <Card onClick={() => open({ t: 'budget', cat: b.category })} class="budget" id={`budget-${b.category}`}>
+              <div class="row"><div class="l" style="font-size:16px;font-weight:600">{Categories.name(b.category)}</div><div class={`v big ${pot < 0 ? 'red' : ''}`}>{T`in the pot ${money(pot, true)}`}</div></div>
+              <div class="sub big">{T`pot · ${money(b.limit)} per cycle`}{next ? T` · 🎯 ${next.name} ${money(next.amount)} on ${date(next.date)}` : ''}</div>
+            </Card>)
+        }
         const over = b.spent > b.effLimit
         const left = b.effLimit - b.spent
         let info = over ? T`${money(-left)} over` : T`${money(left)} left`

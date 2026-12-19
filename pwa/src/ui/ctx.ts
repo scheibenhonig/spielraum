@@ -45,6 +45,8 @@ export const A = {
   pageQuery: '',
   /** budget page: the chosen cycle per category (its start), none = the running cycle */
   budgetCycle: {} as Record<string, D | null>,
+  /** budget page: the open tab per category (0 this cycle, 1 history, 2 goals) */
+  budgetTab: {} as Record<string, number>,
   loading: true,
   scroll: [0, 0, 0, 0] as number[],
 }
@@ -57,7 +59,7 @@ export function useApp(): typeof A {
   return A
 }
 
-export const open = (p: Page) => { if (p.t === 'budget') A.budgetCycle[p.cat] = null; A.pages.push(p); A.pageQuery = ''; A.recSel = null; notify() }
+export const open = (p: Page) => { if (p.t === 'budget') { A.budgetCycle[p.cat] = null; delete A.budgetTab[p.cat] } A.pages.push(p); A.pageQuery = ''; A.recSel = null; notify() }
 export const back = () => { if (A.pages.length) { A.pages.pop(); A.recSel = null; notify() } else if (A.tab !== 0) { A.tab = 0; notify() } }
 export const goTab = (i: number) => { A.pages = []; A.tab = i; notify() }
 export const replacePage = (p: Page | null) => { A.pages.pop(); if (p) A.pages.push(p); notify() }
