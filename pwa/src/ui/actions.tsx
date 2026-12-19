@@ -62,6 +62,7 @@ function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
 export async function importFiles() { const files = await pickFiles('', true); if (files.length) await importFileList(files) }
 
 export async function importFileList(files: File[]) {
+  const known = new Set((await A.store.load()).accounts.map((a) => a.id))
   const lines: string[] = []
   let total = 0
   const manualDups: string[] = []
@@ -93,9 +94,18 @@ export async function importFileList(files: File[]) {
   let msg = lines.join('\n\n')
   if (total > 0 && sugg > 0) msg += T`\n\n${sugg} possible recurring payment${sugg === 1 ? '' : 's'} to review.`
   const r = await showDialog<string>((close) => <Dialog title={total > 0 ? T('Imported') : T('Import')} buttons={<>{total > 0 && sugg > 0 && <button onClick={() => close('review')}>{T('Review')}</button>}<button id="dlg-ok" onClick={() => close('ok')}>OK</button></>}>{msg}</Dialog>)
+  for (const a of (s?.data.accounts ?? []).filter((x) => !known.has(x.id) && x.currency === 'EUR')) await askAccountUse(a)
   if (r === 'review') goTab(1)
   const st = A.s
   if (total > 0 && st && st.settings[K.BACKUP_PW] && !activeProfile().demo) { /* a reminder chip shows when a backup is due */ }
+}
+
+/** a new account from an import: everyday account (counts) or saving / investing (doesn't count)? */
+export async function askAccountUse(a: Account) {
+  const hint = a.id.startsWith('traderepublic:') ? '\n\n' + T('Trade Republic: if you pay with its card or get your salary there, choose “everyday account”. The portfolio value is not in the export; add it under Wealth & liquidity (＋ Add investment or savings) if you like.') : ''
+  const i = await choose(T`New account: ${accountLabel(a)}`, [T('Everyday account — counts in the Spielraum'), T('Saving or investing — doesn’t count'), T('Decide later')], {
+    text: T('How do you use this account?\n\n• Everyday account (current account, card account): its income and spending decide what you can still spend.\n• Saving or investing (call money, broker, pockets): not part of the Spielraum. Money you move there leaves the Spielraum as saved; its balance shows under Wealth & liquidity.\n\nYou can change this any time under ⋮ → Accounts & balances.') + hint })
+  if (i === 0 || i === 1) await write(() => A.store.saveAccount({ ...a, include: i === 0 }))
 }
 
 const stamp = () => { const n = new Date(); const p = (x: number) => String(x).padStart(2, '0'); return `${n.getFullYear()}${p(n.getMonth() + 1)}${p(n.getDate())}-${p(n.getHours())}${p(n.getMinutes())}` }
