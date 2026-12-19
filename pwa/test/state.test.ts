@@ -5,6 +5,7 @@ import { seedDemo } from '../src/data/seed'
 import { computeState } from '../src/data/compute'
 import { plusMonths } from '../src/core/dates'
 import { potKey, potValue } from '../src/core/pots'
+import { planned } from '../src/core/planned'
 
 describe('state from the demo profile (IndexedDB)', () => {
   it('seeds, detects, confirms and computes', async () => {
@@ -47,5 +48,15 @@ describe('state from the demo profile (IndexedDB)', () => {
     const s = await computeState(store, '2026-10-18')
     expect(s.pots.filter((p) => p.id.startsWith('x')).length).toBe(30)
     expect(Object.keys(s.pots.find((p) => p.id === 'x0')!.dep).length).toBeGreaterThanOrEqual(5)
+  })
+  it('income put into a pot on arrival, its booking already there: one pot, and it settles (no reserve made again)', async () => {
+    const store = await new Store('t4').open()
+    await seedDemo(store, '2026-10-18')
+    const s0 = await computeState(store, '2026-10-18')
+    const t = s0.data.txs.filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount)[0]
+    await store.savePlan(planned({ id: 'gift', name: 'Geschenk', amount: t.amount, date: t.date, start: '2026-08-01', setAside: true, matched: [t.id] }))
+    const s = await computeState(store, '2026-10-18')
+    expect(s.pots.filter((p) => p.name === 'Geschenk').length).toBe(1)
+    expect(s.reserves.length).toBe(0)
   })
 })

@@ -259,7 +259,8 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   for (const ps of fc.plans) {
     if (!ps.plan.setAside || ps.plan.amount <= 0) continue
     for (const t of ps.txs) {
-      if (t.amount <= 0 || reserves.some((r) => r.tx === t.id)) continue
+      // (once: the reserve becomes a pot on the next round, so a pot holding the booking counts too — as core/Android)
+      if (t.amount <= 0 || reserves.some((r) => r.tx === t.id) || pots.some((p) => p.adds.some((a) => a.tx === t.id))) continue
       const r: Reserve = { id: `a${Math.abs(hashCode(ps.plan.id + t.id)).toString(36)}`, name: ps.plan.name, amount: t.amount, date: t.date, tx: t.id, plan: ps.plan.id, note: '', releases: [] }
       await store.setSetting(reserveKey(r.id), reserveValue(r)); madeReserve = true
     }
