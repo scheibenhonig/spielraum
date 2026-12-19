@@ -1,0 +1,12 @@
+{
+  "id": "2026-12-19-pots",
+  "only": "web",
+  "en": {
+    "title": "Beta: pots 💰",
+    "text": "New tab “Pots”: save up for something (a holiday, a bike) with a goal and a date — the monthly deposit is automatic and can be changed for a single month — or keep money you put aside, e.g. a gift. Deposits come out of the Spielraum bit by bit; what you pay from a pot does not count in it: open a booking and choose “Pay from a pot”. If you spend more than you saved, the pot goes below zero and the next deposits make it up. Planned purchases you saved up for, pot budgets and money set aside became pots."
+  },
+  "de": {
+    "title": "Beta: Töpfe 💰",
+    "text": "Neuer Reiter „Töpfe“: Spar für etwas (Urlaub, Fahrrad) mit Ziel und Datum – die monatliche Einzahlung ist automatisch und lässt sich für einzelne Monate ändern – oder bewahre zurückgelegtes Geld auf, z. B. ein Geschenk. Die Einzahlungen kommen nach und nach aus dem Spielraum; was du aus einem Topf bezahlst, zählt dort nicht: Buchung öffnen und „Aus Topf bezahlen“ wählen. Gibst du mehr aus als angespart, geht der Topf ins Minus, und die nächsten Einzahlungen gleichen es aus. Geplante Käufe mit „Dafür ansparen“, Topf-Budgets und zurückgelegtes Geld wurden zu Töpfen."
+  }
+}

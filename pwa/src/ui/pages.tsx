@@ -4,7 +4,6 @@ import { useEffect, useState } from 'preact/hooks'
 import { type D, daysBetween, minusDays, plusDays, plusMonths } from '../core/dates'
 import { Categories, Keys, OTHER, notSpending } from '../core/categories'
 import { Carry, CARRY_LABEL, type CarryMode, type BudgetKind, type CycleRow, KIND_LABEL, KIND_SHORT, budgetHistory, startPot } from '../core/carry'
-import { goalsOver, planGoals } from '../core/pots'
 import { History } from '../core/cycle'
 import { type Bucket, stateCounted } from '../core/forecast'
 import { CASH, isManual } from '../core/manual'
@@ -21,6 +20,8 @@ import { A, back, notify, open, goTab, write, replacePage } from './ctx'
 import { Btn, BarChart, PotChart, type Bar, Card, Chip, Chips, Divider, LineChart, type Marker, Note, Progress, Row, Section, amountClass, choose, confirmDialog, form, message, toast } from './kit'
 import { accountLabel, date, day, money, moneyShort, monthLong, monthName, monthShort } from './format'
 import * as X from './actions'
+import { PotRows } from './pots'
+import { BETA } from '../channel'
 import { DueRow } from './tabs1'
 
 const abs = Math.abs
@@ -102,7 +103,7 @@ export function BookingPage({ s, t }: { s: State; t: Tx }) {
               const p = openMoney[i].plan, keep = p.matched.length === 0 ? openMoney[i].txs.map((x) => x.id) : p.matched
               await write(() => A.store.savePlan({ ...p, matched: [...new Set([...keep, t.id])], skip: p.skip.filter((x) => x !== t.id) }))
             }} /> : null}
-        {t.amount > 0 && cat !== 'transfer' && <X.PlanMoneyRow s={s} t={t} />}
+        {BETA ? (cat !== 'transfer' && <PotRows s={s} t={t} />) : t.amount > 0 && cat !== 'transfer' && <X.PlanMoneyRow s={s} t={t} />}
         {s.fc.countedPart.has(t.id) && <div class="sub">{T`Counts in the Spielraum: ${money(s.fc.countedPart.get(t.id)!, true)}`}</div>}
         {isManual(t) && <ActionRow label={T('Edit this booking…')} sub={T('added by hand')} onClick={() => X.manualBookingForm(s, t)} />}
         {isManual(t) && <ActionRow label={T('Delete this booking')} sub={T('added by hand')} color="red" onClick={async () => { if (await confirmDialog(T('Delete this booking?'), '', T('Delete'), true)) { A.pages.pop(); await write(() => A.store.deleteTx(t.id)) } }} />}
@@ -326,13 +327,9 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
     if (i === undefined) return
     await write(() => A.store.setSetting(Carry.key(cat, r.start), i === 0 ? Carry.value(r.result, 1) : Carry.value(0, 0)))
   }
-  // pots: goals, look ahead, end
-  const goals = s.goals.filter((g) => g.cat === cat)
   const potIncl = b ? b.effLimit - spent : 0
-  const gp = b && kind === 'BOTH' ? planGoals(goals, potIncl, b.limit, fc.cycle.start, fc.today) : null
-  const over2 = kind === 'BOTH' && goalsOver(goals, fc.cycle.start)
-  const tabs = [sel ? selName : T('This cycle'), T('History'), ...(kind === 'BOTH' ? [T`Goals${goals.length ? ` (${goals.length})` : ''}`] : [])]
-  const tab = Math.min(A.budgetTab[cat] ?? (kind === 'BOTH' && goals.length ? 2 : 0), tabs.length - 1)
+  const tabs = [sel ? selName : T('This cycle'), T('History')]
+  const tab = Math.min(A.budgetTab[cat] ?? 0, tabs.length - 1)
   const setTab = (k: number) => { A.budgetTab[cat] = k; notify() }
   return (
     <PageFrame title={Categories.name(cat)}>
@@ -348,9 +345,8 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
         </>}
         {!b && <div class="sub big">{T('No budget for this category yet.')}</div>}
         {b && recM > b.limit && <div class="sub big red">{T`⚠ The recurring payments of this category (${money(recM)} / month) are more than the budget.`}</div>}
-        {gp?.needed != null && <div class="sub big red">{T`⚠ Not enough for the goals: ${money(gp.needed)} per cycle needed (now ${money(b!.limit)}).`}</div>}
         {b && <ActionRow label={T`Kind: ${TR(KIND_SHORT[kind])}`} sub={kind === 'BOTH' ? T`deposit ${money(b.limit)} per cycle` : T('what happens to an overrun or a leftover at the end of a cycle')} onClick={async () => {
-          const kinds: BudgetKind[] = ['OVERRUNS', 'OFF', 'BOTH']
+          const kinds: BudgetKind[] = ['OVERRUNS', 'OFF']
           const i = await choose(T`Kind of ${Categories.name(cat)}`, kinds.map((k) => (k === kind ? '● ' : '○ ') + TR(KIND_LABEL[k])), {
             text: T('Monthly budget: a leftover lapses at the end of the cycle; an overrun can be made up in the next one.\nPot: leftovers stay in the pot and add up, e.g. for holidays or presents; an overrun takes from it, it may go negative and fills up again with the next leftovers.\n\nApplies to every cycle end not decided yet (also the cycle that just ended). Exceptions per cycle: tap a row under “History”.') })
           if (i === undefined) return
@@ -369,9 +365,6 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
         <div style="display:flex;gap:8px;margin-top:8px"><Btn id="budget-change" onClick={() => X.budgetDialog(s, cat)}>{b ? (kind === 'BOTH' ? T('Change deposit') : T('Change amount')) : T('Set budget')}</Btn>
           {b && <Btn ghost onClick={async () => { if (await confirmDialog(T('Delete the budget?'), '', T('Delete'), true)) await write(() => A.store.setBudget(cat, null)) }}>{T('Delete')}</Btn>}</div>
       </Card>
-      {over2 && b && <Card><Row label={potIncl >= 0 ? T('The goal is over') : T`The goal is over — the pot is ${money(-potIncl)} short`} bold
-        sub={potIncl >= 0 ? T`End the pot: ${money(potIncl)} go back into the Spielraum. Or add a new goal.` : T('The deposits go on until it is back at zero; then you can end it.')} />
-        {potIncl >= 0 && <Btn onClick={() => X.endPot(s, cat, potIncl)}>{T('End the pot')}</Btn>}</Card>}
       <div class="seg" role="tablist">{tabs.map((t, k) => <button role="tab" class={k === tab ? 'on' : ''} aria-selected={k === tab} onClick={() => setTab(k)}>{t}</button>)}</div>
 
       {tab === 0 && <>
@@ -406,21 +399,6 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
           <Row label={T('Cycle')} value={cycleText(fc.cycle)} color="muted" /></Card>
       </>}
 
-      {tab === 2 && b && gp && <>
-        {goals.length === 0 && <Note>{T('No goal yet. A goal is spending the pot saves up for, e.g. a holiday in July: Spielraum then shows whether the deposit is enough.')}</Note>}
-        {goals.length > 0 && <Card>{gp.goals.map((x, k) => <>{k > 0 && <Divider />}<Row label={`🎯 ${x.goal.name}`} value={money(x.goal.amount)} bold
-          color={x.short > 0 ? 'red' : 'green'}
-          sub={T`${date(x.goal.date)} · ${x.k === 0 ? T('this cycle') : T`in ${x.k} cycles`} · in the pot then ${money(x.potThen, true)}${x.short > 0 ? T` · ${money(x.short)} short` : T(' · enough')}${x.goal.cats.length ? T` · also ${x.goal.cats.map((c) => Categories.name(c)).join(', ')}` : ''}`}
-          onClick={() => X.goalOptions(x.goal)} /></>)}
-          {goals.filter((g) => !gp.goals.some((x) => x.goal === g)).map((g) => <><Divider /><Row label={`✓ ${g.name}`} value={money(g.amount)} color="muted" sub={T`${date(g.date)} · over`} onClick={() => X.goalOptions(g)} /></>)}
-        </Card>}
-        {gp.needed != null && <Card><Row label={T`${money(gp.needed)} per cycle would be enough`} bold sub={T`now ${money(b.limit)} — the difference comes out of the Spielraum each cycle`} />
-          <Btn onClick={() => write(() => A.store.setBudget(cat, gp.needed!))}>{T`Set the deposit to ${money(gp.needed)}`}</Btn></Card>}
-        {gp.path.length > 1 && <><Section>{T('Looking ahead')}</Section><Card>
-          <PotChart bars={gp.path.map((x) => ({ label: (x.goal ? '🎯' : '') + monthShort(plusDays(x.start, 14)), value: x.pot, current: x.k === 0 }))} />
-          <div class="sub">{T`In the pot at the end of each cycle: +${money(b.limit)} each cycle, the goals taken out in their month. Below zero: the goal costs more than saved; the following deposits pay it back.`}</div></Card></>}
-        <Card><ActionRow label={T('＋ Add a goal')} sub={T('e.g. holiday in July, 2,000 €')} onClick={() => X.goalForm(cat, null)} /></Card>
-      </>}
     </PageFrame>
   )
 }

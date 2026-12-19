@@ -8,7 +8,7 @@ import { message } from './kit'
 
 export type Page =
   | { t: 'booking'; id: string } | { t: 'rec'; id: string } | { t: 'liquidity' } | { t: 'review' } | { t: 'plan'; id: string }
-  | { t: 'budget'; cat: string } | { t: 'budgetAdd'; cat: string; from?: D; to?: D } | { t: 'recAdd'; id: string } | { t: 'wealth' } | { t: 'pickBooking' }
+  | { t: 'budget'; cat: string } | { t: 'budgetAdd'; cat: string; from?: D; to?: D } | { t: 'pot'; id: string } | { t: 'potAdd'; id: string } | { t: 'recAdd'; id: string } | { t: 'wealth' } | { t: 'pickBooking' }
   | { t: 'linkRec'; txId: string } | { t: 'planMatch'; id: string } | { t: 'carryReview' } | { t: 'reserve' } | { t: 'deficit' } | { t: 'reserveAdd' }
   | { t: 'viz' } | { t: 'help' } | { t: 'helpTopic'; id: import('./helpcenter').HelpId }
 
