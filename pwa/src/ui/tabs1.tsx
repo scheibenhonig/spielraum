@@ -3,7 +3,7 @@ import { HelpDot } from './helpcenter'
 import { useEffect, useState } from 'preact/hooks'
 import { daysBetween, minusDays, plusMonths } from '../core/dates'
 import { Categories, OTHER, notSpending } from '../core/categories'
-import { Carry, CARRY_LABEL } from '../core/carry'
+import { KIND_SHORT, Carry, CARRY_LABEL } from '../core/carry'
 import { cycleLiquiditySeries, recurringMonthly } from '../core/projection'
 import { type Due, BUCKET_LABEL, stateCounted } from '../core/forecast'
 import { type RecItem, effAmount, endsBefore, monthly, period, recNextDate } from '../core/model'
@@ -308,8 +308,8 @@ export function BudgetsTab({ s }: { s: State }) {
     <div class="col">
       <Section>{T('Budgets this cycle')}<HelpDot id="budgets" /></Section>
       <Card onClick={() => X.carrySettings(s)} id="carry-banner">
-        <Row label={T`Carry-over: ${TR(CARRY_LABEL[mode])}${mode !== 'OFF' ? T` · over ${spread} cycle${spread === 1 ? '' : 's'}` : ''}`} value="▾" color="accent"
-          sub={mode === 'OFF' ? T('results are offered at the end of each cycle to carry by hand') : T('applied automatically when a new cycle starts')} />
+        <Row label={T`Budgets without their own kind: ${TR(KIND_SHORT[mode])}`} value="▾" color="accent"
+          sub={T('each budget can have its own kind (monthly budget or pot): open it')} />
       </Card>
       {s.carryPending.length > 0 && <Note action={T('Decide')} onClick={() => open({ t: 'carryReview' })}>
         {T`Budgets of ${monthName(s.carryPending[0].start, plusMonths)}: ${s.carryPending.filter((r) => r.limit - r.spent < 0).length} over, ${s.carryPending.filter((r) => r.limit - r.spent > 0).length} with money left. Carry into the next cycles?`}</Note>}

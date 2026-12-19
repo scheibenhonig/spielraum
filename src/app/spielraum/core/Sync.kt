@@ -96,6 +96,9 @@ object Sync {
         else mapOf("Authorization" to "Basic " + java.util.Base64.getEncoder().encodeToString("${c.user}:${c.pass}".toByteArray()))
 
     private fun check(status: Int, what: String) {
+        // the login worked (reading did), but the server may not write: rclone answers 405, others 403 or 507
+        if (what == "Upload" && (status == 403 || status == 405 || status == 507))
+            throw SyncError("Upload: the server does not let Spielraum write ($status). Check on the server that the folder is writable (owner and rights) and has space.")
         if (status == 401 || status == 403) throw SyncError("$what: access denied ($status). Check user name and password.")
         if (status == 404) throw SyncError("$what: folder not found (404). Check the address.")
         if (status !in 200..299) throw SyncError("$what: the server answered $status.")

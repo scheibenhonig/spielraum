@@ -93,6 +93,9 @@ export type Outcome =
   | { t: 'conflict'; remote: Uint8Array; etag: string | null }
 
 function check(status: number, what: string) {
+  // the login worked (reading did), but the server may not write: rclone answers 405, others 403 or 507
+  if (what === 'Upload' && (status === 403 || status === 405 || status === 507))
+    throw new SyncError(`Upload: the server does not let Spielraum write (${status}). Check on the server that the folder is writable (owner and rights) and has space.`)
   if (status === 401 || status === 403) throw new SyncError(`${what}: access denied (${status}). Check user name and password.`)
   if (status === 404) throw new SyncError(`${what}: folder not found (404). Check the address.`)
   if (status < 200 || status >= 300) throw new SyncError(`${what}: the server answered ${status}.`)

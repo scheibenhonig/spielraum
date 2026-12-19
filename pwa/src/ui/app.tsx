@@ -30,7 +30,7 @@ function PageView({ s }: { s: NonNullable<typeof A.s> }) {
     case 'liquidity': return <P.LiquidityPage s={s} />
     case 'review': return <P.ReviewPage s={s} />
     case 'budget': return <P.BudgetPage s={s} cat={p.cat} />
-    case 'budgetAdd': return <P.BudgetAddPage s={s} cat={p.cat} />
+    case 'budgetAdd': return <P.BudgetAddPage s={s} cat={p.cat} from={p.from} to={p.to} />
     case 'wealth': return <P.WealthPage s={s} />
     case 'pickBooking': return <P.PickBookingPage s={s} />
     case 'recAdd': { const r = s.recs.find((x) => x.id === p.id); return r ? <P.RecAddPage s={s} r={r} /> : gone() }

@@ -68,3 +68,49 @@ export const Carry = {
 /** a budget's result in a finished cycle */
 export interface CarryResult { category: string; start: D; end: D; limit: number; spent: number }
 export const carryResultValue = (r: CarryResult) => r.limit - r.spent
+
+/**
+ * The kind of a budget, stored as its carry mode (same settings as before, so Android and older backups
+ * keep working): a monthly budget whose overruns are made up in the next cycle (OVERRUNS), one where
+ * nothing is carried (OFF), or a pot (BOTH): leftovers and overruns stay in it, it may go negative.
+ */
+export type BudgetKind = CarryMode
+export const KIND_LABEL: Record<BudgetKind, string> = {
+  OVERRUNS: 'Monthly budget — overruns are made up next cycle', OFF: 'Monthly budget — nothing carried', BOTH: 'Pot — leftovers stay, may go negative',
+}
+export const KIND_SHORT: Record<BudgetKind, string> = { OVERRUNS: 'Monthly budget, overruns made up', OFF: 'Monthly budget', BOTH: 'Pot' }
+
+/** one finished cycle of a budget */
+export interface CycleRow {
+  start: D; end: D
+  /** budget available in the cycle (limit + what was carried in) */
+  avail: number
+  spent: number
+  /** avail − spent: < 0 over, > 0 left */
+  result: number
+  /** what of the result goes on (into the next cycle / stays in the pot); 0 = nothing; null = not decided */
+  carried: number | null
+  /** spread over more than one cycle (older decisions) */
+  spread: number
+  /** pot only: the pot after this cycle */
+  pot: number
+}
+
+/**
+ * The finished cycles of budget [cat] with base [limit], oldest first. [cycles] oldest first, [spentOf]
+ * what was spent in a cycle. Carried amounts come from the stored entries (as in the forecast).
+ */
+export function budgetHistory(cat: string, limit: number, cycles: { start: D; end: D }[], entries: CarryEntry[], spentOf: (c: { start: D; end: D }) => number): CycleRow[] {
+  const mine = entries.filter((e) => e.category === cat)
+  return cycles.map((c, j) => {
+    const before = cycles.slice(0, j).map((x) => x.start).reverse()
+    const carriedIn = Carry.applied(mine, before)[cat] ?? 0
+    const avail = limit + carriedIn
+    const spent = spentOf(c)
+    const e = mine.find((x) => Math.abs(daysBetween(x.from, c.start)) <= 7) ?? null
+    const upTo = cycles.slice(0, j + 1).map((x) => x.start).reverse()
+    // the pot after this cycle = what is carried into the next one
+    const pot = Carry.applied(mine, upTo)[cat] ?? 0
+    return { start: c.start, end: c.end, avail, spent, result: avail - spent, carried: e ? (e.cycles === 0 ? 0 : e.amount) : null, spread: e?.cycles ?? 0, pot }
+  })
+}
