@@ -11,7 +11,7 @@ import { type DeficitPlan, parseDeficitPlans, repaymentNow } from '../core/defic
 import { averageSpending } from '../core/projection'
 import { RecState, applyProfiles, detect, merge, withCategories } from '../core/recurring'
 import type { Data, Store } from './store'
-import { type Pot, type PotRow, parsePots, potEffect, potKey, potTimeline, potValue } from '../core/pots'
+import { type Pot, type PotRow, balancingDone, parsePots, potEffect, potKey, potTimeline, potValue } from '../core/pots'
 import { savedBy } from '../core/planned'
 import { BETA } from '../channel'
 import { accountLabel } from '../ui/format'
@@ -157,9 +157,20 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
       }
       await store.setSetting('migrated_pots2', '1')
     }
+    if (settings['migrated_pots3'] === undefined) {
+      const into = Carry.applied(Carry.parse(settings), prevCycles.map((c) => c.start))
+      for (const [c, v] of Object.entries(into)) {
+        if (v >= 0 || !(c in data0.budgets)) continue
+        const id = Categories.newId('Ausgleich ' + Categories.plain(c))
+        await newPot({ id, name: `Ausgleich ${Categories.plain(c)}`, cat: id, goal: -v, date: cycle.end, monthly: null, created: prevStart, closed: null, initial: 0,
+          dep: { [prevStart]: 0 }, adds: [], outs: [], advance: -v, from: c }, `Ausgleich ${Categories.plain(c)}`)
+      }
+      for (const k of Object.keys(settings)) if (k.startsWith(Carry.PREFIX) || k.startsWith(Carry.PER_CATEGORY) || k === Carry.MODE || k === Carry.SPREAD) await store.setSetting(k, null)
+      await store.setSetting('migrated_pots3', '1')
+    }
     for (const r of parseReserves(settings)) {
       const id = Categories.newId(r.name || 'Topf')
-      await newPot({ id, name: r.name || T_RESERVE, cat: id, goal: null, date: null, monthly: null, created: r.date, closed: null, initial: 0, dep: {},
+      await newPot({ id, name: r.name || T_RESERVE, cat: id, goal: r.amount, date: null, monthly: null, created: r.date, closed: null, initial: 0, dep: {},
         adds: [{ date: r.date, amount: r.amount, tx: r.tx }], outs: r.releases.map((x) => ({ date: x.date, amount: x.amount })) }, r.name || T_RESERVE)
       await store.setSetting(reserveKey(r.id), null)
     }
@@ -172,6 +183,7 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   for (const p of pots) {
     const spentIn = (c: { start: D; end: D }) => -data0.txs.filter((t) => countedIds.has(t.account) && t.date >= c.start && t.date <= c.end && cat.of(t) === p.cat).reduce((a, t) => a + t.amount, 0)
     const rows = potTimeline(p, allCycles, spentIn)
+    if (p.closed === null && balancingDone(p, rows)) { await store.setSetting(potKey(p.id), potValue({ ...p, closed: today })); return null }
     const keep = rows.filter((r) => r.start !== cycle.start && !r.fixed)
     if (keep.length) {
       const dep = { ...p.dep }; for (const r of keep) dep[r.start] = r.deposit
@@ -207,7 +219,7 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   const first = data.txs.reduce<D | null>((m, t) => (m === null || t.date < m ? t.date : m), null)
   const complete = fc.asOf !== null && !isBefore(fc.asOf, prev.end) && first !== null && !isAfter(first, prev.start)
   const pending: CarryResult[] = []
-  if (complete && Object.keys(data.budgets).length > 0) {
+  if (!BETA && complete && Object.keys(data.budgets).length > 0) {
     const prevCarry = Carry.applied(entries, prevCycles.slice(1).map((c) => c.start))
     const counted = new Set(fc.accounts.map((a) => a.id))
     let decided = false

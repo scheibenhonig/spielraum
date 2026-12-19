@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Pot, autoDeposit, cyclesUntil, parsePots, potAhead, potEffect, potKey, potTimeline, potValue } from '../src/core/pots'
+import { type Pot, autoDeposit, balancingDone, cyclesUntil, monthsToGoal, parsePots, perCycleFor, potAhead, potEffect, potKey, potTimeline, potValue } from '../src/core/pots'
 
 const pot = (o: Partial<Pot>): Pot => ({ id: 'p1', name: 'Urlaub', cat: 'c_urlaub', goal: 200000, date: '2027-07-10', monthly: null, created: '2026-12-01', closed: null, initial: 0, dep: {}, adds: [], outs: [], ...o })
 const months = (from: string, n: number) => Array.from({ length: n }, (_, i) => { const d = new Date(from + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + i); const s = d.toISOString().slice(0, 10); const e = new Date(d); e.setUTCMonth(e.getUTCMonth() + 1); e.setUTCDate(0); return { start: s, end: e.toISOString().slice(0, 10) } })
@@ -63,5 +63,31 @@ describe('pots', () => {
     expect(a.length).toBe(7)
     expect(a.at(-1)!.goal).toBe(true)
     expect(a.at(-1)!.balance).toBeGreaterThanOrEqual(200000)
+  })
+})
+
+describe('pots, simplified', () => {
+  it('without a date: a fixed deposit until the goal is reached, then nothing', () => {
+    const p = pot({ name: 'Notgroschen', goal: 30000, date: null, monthly: 10000 })
+    const rows = potTimeline(p, cs.slice(0, 5), () => 0)
+    expect(rows.map((r) => r.deposit)).toEqual([10000, 10000, 10000, 0, 0])
+    expect(rows.at(-1)!.balance).toBe(30000)
+  })
+  it('a balancing pot: it advances the budget overrun in its cycle, the next cycles pay it back, then it is done', () => {
+    const p = pot({ name: 'Ausgleich Lebensmittel', goal: 8000, date: '2027-01-31', advance: 8000, from: 'groceries', dep: { '2026-12-01': 0 } })
+    const rows = potTimeline(p, cs.slice(0, 3), () => 0)
+    expect(rows[0].balance).toBe(-8000)
+    expect(rows.map((r) => r.deposit)).toEqual([0, 8000, 0])
+    expect(rows[1].balance).toBe(0)
+    const e = potEffect([p], new Map([[p.id, rows.slice(0, 1)]]), cs[0])
+    expect(e.release).toBe(8000)
+    expect(e.deposits).toBe(0)
+    expect(balancingDone(p, rows.slice(0, 2))).toBe(true)
+  })
+  it('the wizard: months to the goal, and per cycle for a date', () => {
+    expect(monthsToGoal(200000, 0, 15000)).toBe(14)
+    expect(monthsToGoal(200000, 0, 0)).toBeNull()
+    expect(perCycleFor(200000, '2026-12-01', '2027-07-10')).toBe(25000)
+    expect(perCycleFor(200000, '2026-12-01', '2027-08-10')).toBe(22300)
   })
 })

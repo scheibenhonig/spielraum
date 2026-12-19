@@ -310,10 +310,6 @@ export function BudgetsTab({ s }: { s: State }) {
   return (
     <div class="col">
       <Section>{T('Budgets this cycle')}<HelpDot id="budgets" /></Section>
-      <Card onClick={() => X.carrySettings(s)} id="carry-banner">
-        <Row label={mode === 'OVERRUNS' ? T('Overruns: made up next cycle') : T('Overruns: not made up')} value="⇄" color="accent"
-          sub={T('for all budgets · tap to switch; one budget differently: open it')} />
-      </Card>
       {s.carryPending.length > 0 && <Note action={T('Decide')} onClick={() => open({ t: 'carryReview' })}>
         {T`Budgets of ${monthName(s.carryPending[0].start, plusMonths)}: ${s.carryPending.filter((r) => r.limit - r.spent < 0).length} over, ${s.carryPending.filter((r) => r.limit - r.spent > 0).length} with money left. Carry into the next cycles?`}</Note>}
       <Btn block ghost onClick={() => X.takeOverBudgets(s)}>{T('Use average spending as budgets')}</Btn>

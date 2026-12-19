@@ -20,7 +20,7 @@ import { A, back, notify, open, goTab, write, replacePage } from './ctx'
 import { Btn, BarChart, PotChart, type Bar, Card, Chip, Chips, Divider, LineChart, type Marker, Note, Progress, Row, Section, amountClass, choose, confirmDialog, form, message, toast } from './kit'
 import { accountLabel, date, day, money, moneyShort, monthLong, monthName, monthShort } from './format'
 import * as X from './actions'
-import { PotRows } from './pots'
+import { PotRows, balanceOverrun } from './pots'
 import { BETA } from '../channel'
 import { DueRow } from './tabs1'
 
@@ -314,19 +314,10 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
     .sort((a, b) => (byId.get(a.plan.origin)!.date < byId.get(b.plan.origin)!.date ? 1 : -1))
   const over = b ? spent > b.effLimit : false
   const potNow = b ? b.effLimit - b.limit : 0
-  const status = (r: CycleRow): string => {
-    if (kind === 'BOTH' && r.carried !== null && r.carried !== 0) return T`in the pot afterwards ${money(r.pot, true)}`
-    if (r.carried === null || r.carried === 0) return r.result < 0 ? T('not made up') : r.result > 0 ? T('leftover lapsed') : T('exactly used')
-    return (r.carried < 0 ? T`${money(-r.carried)} made up next cycle` : T`${money(r.carried)} carried into the next cycle`) + (r.spread > 1 ? T` (over ${r.spread} cycles)` : '')
-  }
-  const exception = async (r: CycleRow) => {
-    if (kind === 'BOTH' || Math.abs(r.result) < 100) return
-    const label = r.result < 0 ? T`${money(-r.result)} over` : T`${money(r.result)} left`
-    const i = await choose(T`${monthName(r.start, plusMonths)}: ${label}`, [r.result < 0 ? T('Make it up in the next cycle') : T('Carry it into the next cycle'), r.result < 0 ? T('Don’t make it up') : T('Let it lapse')],
-      { text: T('An exception for this cycle only. It changes the budget of the cycle after it (and so the following ones).') })
-    if (i === undefined) return
-    await write(() => A.store.setSetting(Carry.key(cat, r.start), i === 0 ? Carry.value(r.result, 1) : Carry.value(0, 0)))
-  }
+  /** what happened to a finished cycle's result (overruns can be balanced by a pot; leftovers lapse) */
+  const status = (r: CycleRow): string => r.result < 0 ? T('over budget') : r.result > 0 ? T('leftover lapsed') : T('exactly used')
+  // an overrun of this cycle made up later by a balancing pot
+  const balancing = s.pots.find((p) => p.from === cat && p.created === fc.cycle.start && p.advance)
   const potIncl = b ? b.effLimit - spent : 0
   const tabs = [sel ? selName : T('This cycle'), T('History')]
   const tab = Math.min(A.budgetTab[cat] ?? 0, tabs.length - 1)
@@ -345,9 +336,8 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
         </>}
         {!b && <div class="sub big">{T('No budget for this category yet.')}</div>}
         {b && recM > b.limit && <div class="sub big red">{T`⚠ The recurring payments of this category (${money(recM)} / month) are more than the budget.`}</div>}
-        {b && <ActionRow label={kind === 'OVERRUNS' ? T('Overrun: made up next cycle') : T('Overrun: not made up')}
-          sub={T('what happens if more is spent than the budget · tap to switch')}
-          onClick={() => write(() => A.store.setSetting(Carry.PER_CATEGORY + cat, kind === 'OVERRUNS' ? 'OFF' : 'OVERRUNS'))} />}
+        {b && over && !balancing && <ActionRow label={T('Make it up later…')} sub={T`${money(spent - b.effLimit)} over budget: a balancing pot pays it now, the next cycles pay it back`} onClick={() => balanceOverrun(s, cat, spent - b.effLimit)} />}
+        {balancing && <ActionRow label={T`💰 ${balancing.name}`} sub={T`${money(balancing.advance!)} of the overrun are made up later · tap to open`} onClick={() => open({ t: 'pot', id: balancing.id })} />}
         <div style="display:flex;gap:8px;margin-top:8px"><Btn id="budget-change" onClick={() => X.budgetDialog(s, cat)}>{b ? T('Change amount') : T('Set budget')}</Btn>
           {b && <Btn ghost onClick={async () => { if (await confirmDialog(T('Delete the budget?'), '', T('Delete'), true)) await write(() => A.store.setBudget(cat, null)) }}>{T('Delete')}</Btn>}</div>
       </Card>
@@ -355,7 +345,7 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
 
       {tab === 0 && <>
         {selRow && <Card><Row label={T`${selName}: spent ${money(selRow.spent)} of ${money(selRow.avail)}`} bold value={selRow.result < 0 ? T`${money(-selRow.result)} over` : T`${money(selRow.result)} left`} color={selRow.result < 0 ? 'red' : 'green'}
-          sub={status(selRow) + (kind !== 'BOTH' && Math.abs(selRow.result) >= 100 ? T(' · tap to change') : '')} onClick={() => exception(selRow)} />
+          sub={status(selRow)} />
           <Chip onClick={() => pick(null)}>{T('Back to this cycle')}</Chip></Card>}
         <Card><ActionRow label={T('＋ Add bookings to this budget')} sub={sel ? T`move bookings of ${selName} from other categories here` : T('move bookings of this cycle from other categories here')}
           onClick={() => open(selCycle ? { t: 'budgetAdd', cat, from: selCycle.start, to: selCycle.end } : { t: 'budgetAdd', cat })} />
@@ -377,9 +367,9 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
           <div class="sub">{T`In the pot after each cycle; “now” with this cycle (+${money(b.limit)} paid in, minus what is spent). Below zero: taken in advance; the next leftovers fill it up again.`}</div></Card>}
         {b && rows.length > 0 && <Card>
           {rows.slice().reverse().map((r, k) => <>{k > 0 && <Divider />}<Row label={monthName(r.start, plusMonths)} value={r.result < 0 ? T`${money(-r.result)} over` : T`${money(r.result)} left`} color={r.result < 0 ? 'red' : r.result > 0 ? 'green' : 'muted'}
-            sub={T`spent ${money(r.spent)} of ${money(r.avail)} · ${status(r)}`} onClick={() => { pick(r.start); exception(r) }} /></>)}
+            sub={T`spent ${money(r.spent)} of ${money(r.avail)} · ${status(r)}`} onClick={() => { pick(r.start); setTab(0) }} /></>)}
         </Card>}
-        <div class="sub" style="padding:2px 16px">{kind === 'BOTH' ? T('The pot carries every result on by itself.') : T('Tap a cycle to make an exception (carry it or not).')}</div>
+        <div class="sub" style="padding:2px 16px">{T('Tap a cycle to see its bookings. A leftover lapses; an overrun can be made up later with “Make it up later…” while its cycle runs.')}</div>
         <Card><Row label={T('Average per month')} value={s.avg[cat] !== undefined ? money(s.avg[cat]) : '–'} color="muted" sub={T('last 3 complete months, recurring payments included')} />
           {recM > 0 && <Row label={T('Recurring payments')} value={T`${money(recM)} / month`} color="muted" sub={T('confirmed, in this category')} />}
           <Row label={T('Cycle')} value={cycleText(fc.cycle)} color="muted" /></Card>

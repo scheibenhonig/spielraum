@@ -33,12 +33,16 @@ export interface Pot {
   dep: Record<D, number>
   adds: { date: D; amount: number; tx: string }[]
   outs: { date: D; amount: number }[]
+  /** a pot that makes up a budget overrun: it advanced [advance] in its first cycle (for budget [from]) and
+   * closes by itself once paid back */
+  advance?: number
+  from?: string
 }
 
 export const POT_PREFIX = 'pot:'
 export const potKey = (id: string) => POT_PREFIX + id
 export function potValue(p: Pot): string {
-  return JSON.stringify({ name: p.name, cat: p.cat, goal: p.goal, date: p.date, monthly: p.monthly, created: p.created, closed: p.closed, initial: p.initial, dep: p.dep, adds: p.adds, outs: p.outs })
+  return JSON.stringify({ name: p.name, cat: p.cat, goal: p.goal, date: p.date, monthly: p.monthly, created: p.created, closed: p.closed, initial: p.initial, dep: p.dep, adds: p.adds, outs: p.outs, ...(p.advance ? { advance: p.advance, from: p.from ?? '' } : {}) })
 }
 const isD = (x: unknown): x is D => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)
 const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x) : null)
@@ -57,6 +61,7 @@ export function parsePots(settings: Record<string, string>): Pot[] {
         created: o.created, closed: isD(o.closed) ? o.closed : null, initial: num(o.initial) ?? 0, dep,
         adds: (Array.isArray(o.adds) ? o.adds : []).filter((a: any) => isD(a?.date) && num(a?.amount) !== null).map((a: any) => ({ date: a.date, amount: num(a.amount)!, tx: String(a.tx ?? '') })),
         outs: (Array.isArray(o.outs) ? o.outs : []).filter((a: any) => isD(a?.date) && num(a?.amount) !== null).map((a: any) => ({ date: a.date, amount: num(a.amount)! })),
+        ...(num(o.advance) ? { advance: num(o.advance)!, from: String(o.from ?? '') } : {}),
       })
     } catch { /* ignore a damaged entry */ }
   }
@@ -75,8 +80,8 @@ const euros = (c: number) => Math.ceil(c / 100) * 100
 /** the automatic deposit of a cycle starting [start], with [funded] put in so far (before this cycle) */
 export function autoDeposit(p: Pot, funded: number, start: D): number {
   if (p.closed !== null && isAfter(start, p.closed)) return 0
-  if (p.date === null || p.goal === null) return p.monthly ?? 0
-  if (isBefore(p.date, start)) return 0
+  if (p.date === null) return p.goal !== null ? Math.max(0, Math.min(p.monthly ?? 0, p.goal - funded)) : p.monthly ?? 0
+  if (p.goal === null || isBefore(p.date, start)) return 0
   const n = cyclesUntil(start, p.date) + 1
   return euros(Math.max(0, p.goal - funded) / n)
 }
@@ -106,14 +111,15 @@ export interface PotRow {
 export function potTimeline(p: Pot, cycles: Cyc[], spentIn: (c: Cyc) => number): PotRow[] {
   const mine = cycles.filter((c) => !isBefore(c.end, p.created) && (p.closed === null || !isAfter(c.start, p.closed)))
   let funded = p.initial, covered = 0
-  return mine.map((c) => {
+  return mine.map((c, i) => {
     const inC = (d: D) => !isBefore(d, c.start) && !isAfter(d, c.end)
     const fixed = c.start in p.dep
     const deposit = fixed ? p.dep[c.start] : autoDeposit(p, funded, c.start)
     const adds = p.adds.filter((a) => inC(a.date)).reduce((s, a) => s + a.amount, 0)
     const outs = p.outs.filter((a) => inC(a.date)).reduce((s, a) => s + a.amount, 0)
     funded += deposit + adds - outs
-    const spent = spentIn(c)
+    // a balancing pot paid the budget overrun in its first cycle
+    const spent = spentIn(c) + (i === 0 && p.advance ? p.advance : 0)
     // how much the pot can pay in total: up to the goal while it is still being filled, else what is in it
     const canAdvance = p.goal !== null && p.date !== null && !isBefore(p.date, c.start)
     const limit = canAdvance ? Math.max(p.goal!, funded) : funded
@@ -131,7 +137,7 @@ export interface PotEffect {
   overflow: number
   /** booking id → part of it put into a pot (kept out of the Spielraum) */
   aside: Record<string, number>
-  /** taken out into the Spielraum (positive) */
+  /** taken out into the Spielraum, or a budget overrun a balancing pot pays this cycle (positive) */
   release: number
 }
 export function potEffect(pots: Pot[], rows: Map<string, PotRow[]>, cycle: Cyc): PotEffect {
@@ -139,6 +145,7 @@ export function potEffect(pots: Pot[], rows: Map<string, PotRow[]>, cycle: Cyc):
   for (const p of pots) {
     const now = rows.get(p.id)?.find((r) => r.start === cycle.start)
     if (now) { e.deposits += now.deposit; e.overflow += now.overflow }
+    if (p.advance && !isBefore(p.created, cycle.start) && !isAfter(p.created, cycle.end)) e.release += p.advance
     for (const a of p.adds) {
       if (isBefore(a.date, cycle.start) || isAfter(a.date, cycle.end)) continue
       if (a.tx) e.aside[a.tx] = (e.aside[a.tx] ?? 0) + a.amount; else e.deposits += a.amount
@@ -162,3 +169,16 @@ export function potAhead(p: Pot, now: { funded: number; balance: number }, cycle
   }
   return out
 }
+
+/** months it takes to reach [goal] from [funded] with [monthly] per cycle (null: never) */
+export function monthsToGoal(goal: number, funded: number, monthly: number): number | null {
+  if (funded >= goal) return 0
+  if (monthly <= 0) return null
+  return Math.ceil((goal - funded) / monthly)
+}
+
+/** automatic deposit for a goal by [date], from the running cycle on (what the wizard shows) */
+export const perCycleFor = (goal: number, cycleStart: D, date: D) => Math.ceil(goal / (cyclesUntil(cycleStart, date) + 1) / 100) * 100
+
+/** a balancing pot is done when it is paid back (it closes by itself) */
+export const balancingDone = (p: Pot, rows: PotRow[]) => !!p.advance && rows.length > 1 && rows[rows.length - 1].funded >= (p.goal ?? 0) && rows[rows.length - 1].balance >= 0
