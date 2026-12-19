@@ -183,7 +183,11 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   for (const p of pots) {
     const spentIn = (c: { start: D; end: D }) => -data0.txs.filter((t) => countedIds.has(t.account) && t.date >= c.start && t.date <= c.end && cat.of(t) === p.cat).reduce((a, t) => a + t.amount, 0)
     const rows = potTimeline(p, allCycles, spentIn)
-    if (p.closed === null && balancingDone(p, rows)) { await store.setSetting(potKey(p.id), potValue({ ...p, closed: today })); return null }
+    if (p.closed === null && balancingDone(p, rows)) {
+      const rest = rows.length ? rows[rows.length - 1].balance : 0
+      await store.setSetting(potKey(p.id), potValue({ ...p, closed: today, outs: rest > 0 ? [...p.outs, { date: today, amount: rest }] : p.outs }))
+      return null
+    }
     const keep = rows.filter((r) => r.start !== cycle.start && !r.fixed)
     if (keep.length) {
       const dep = { ...p.dep }; for (const r of keep) dep[r.start] = r.deposit
@@ -202,6 +206,18 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   const release = releasedIn(reserves, cycle.start, cycle.end)
   const fc = computeForecast({ today, cycle, accounts, txs: data.txs, recs, budgets: data.budgets, category: cat.of, treat: treat.of, plans: data.plans, skipped, carries,
     aside: mergeAside(asideByTx(reserves), potFx.aside), release: release + potFx.release, repay, potDeposits: potFx.deposits, potOverflow: potFx.overflow })
+  // a balancing pot follows the overrun of its budget in its cycle (sums of a cycle are never final):
+  // the same numbers as the budget page (counted part of each booking)
+  for (const p of pots) {
+    if (p.from === undefined || p.closed !== null) continue
+    const c = allCycles.find((x) => x.start <= p.created && p.created <= x.end)
+    if (!c) continue
+    const limit = data.budgets[p.from] ?? 0
+    const spentC = c.start === cycle.start ? fc.spendByCategory.get(p.from) ?? 0
+      : History.split({ ...cycle, ...c }, p.from, data.txs, recs, countedIds, cat.of, treat.of, (t) => fc.countedPart.get(t.id) ?? t.amount).total
+    const over = Math.max(0, spentC - limit)
+    if (over !== (p.advance ?? 0)) { await store.setSetting(potKey(p.id), potValue({ ...p, advance: over, goal: over })); return null }
+  }
   // expected income that is set aside on arrival: when its booking is there, the reserve is made (once)
   let madeReserve = false
   for (const ps of fc.plans) {

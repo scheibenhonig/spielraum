@@ -42,7 +42,7 @@ export interface Pot {
 export const POT_PREFIX = 'pot:'
 export const potKey = (id: string) => POT_PREFIX + id
 export function potValue(p: Pot): string {
-  return JSON.stringify({ name: p.name, cat: p.cat, goal: p.goal, date: p.date, monthly: p.monthly, created: p.created, closed: p.closed, initial: p.initial, dep: p.dep, adds: p.adds, outs: p.outs, ...(p.advance ? { advance: p.advance, from: p.from ?? '' } : {}) })
+  return JSON.stringify({ name: p.name, cat: p.cat, goal: p.goal, date: p.date, monthly: p.monthly, created: p.created, closed: p.closed, initial: p.initial, dep: p.dep, adds: p.adds, outs: p.outs, ...(p.from !== undefined ? { advance: p.advance ?? 0, from: p.from } : {}) })
 }
 const isD = (x: unknown): x is D => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)
 const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x) : null)
@@ -61,7 +61,7 @@ export function parsePots(settings: Record<string, string>): Pot[] {
         created: o.created, closed: isD(o.closed) ? o.closed : null, initial: num(o.initial) ?? 0, dep,
         adds: (Array.isArray(o.adds) ? o.adds : []).filter((a: any) => isD(a?.date) && num(a?.amount) !== null).map((a: any) => ({ date: a.date, amount: num(a.amount)!, tx: String(a.tx ?? '') })),
         outs: (Array.isArray(o.outs) ? o.outs : []).filter((a: any) => isD(a?.date) && num(a?.amount) !== null).map((a: any) => ({ date: a.date, amount: num(a.amount)! })),
-        ...(num(o.advance) ? { advance: num(o.advance)!, from: String(o.from ?? '') } : {}),
+        ...(typeof o.from === 'string' ? { advance: num(o.advance) ?? 0, from: o.from } : {}),
       })
     } catch { /* ignore a damaged entry */ }
   }
@@ -181,4 +181,4 @@ export function monthsToGoal(goal: number, funded: number, monthly: number): num
 export const perCycleFor = (goal: number, cycleStart: D, date: D) => Math.ceil(goal / (cyclesUntil(cycleStart, date) + 1) / 100) * 100
 
 /** a balancing pot is done when it is paid back (it closes by itself) */
-export const balancingDone = (p: Pot, rows: PotRow[]) => !!p.advance && rows.length > 1 && rows[rows.length - 1].funded >= (p.goal ?? 0) && rows[rows.length - 1].balance >= 0
+export const balancingDone = (p: Pot, rows: PotRow[]) => p.from !== undefined && p.advance !== undefined && (p.advance === 0 || (rows.length > 1 && rows[rows.length - 1].funded >= (p.goal ?? 0) && rows[rows.length - 1].balance >= 0))

@@ -164,28 +164,31 @@ export async function potForm(s: State, p: Pot | null): Promise<string | undefin
 }
 
 /** the wizard for a new pot: what for and how much → is the date fixed? → per cycle (live) → create */
-function potWizard(s: State): Promise<string | undefined> {
-  return showDialog<string>((close) => <PotWizard s={s} close={close} />).then(async (r) => {
+interface Preset { name: string; goal: number; from: string }
+function potWizard(s: State, preset?: Preset): Promise<string | undefined> {
+  return showDialog<string>((close) => <PotWizard s={s} close={close} preset={preset} />).then(async (r) => {
     if (!r) return undefined
     const o = JSON.parse(r) as { name: string; goal: number; date: D | null; monthly: number | null }
     const id = newId(o.name)
-    const np: Pot = { id, name: o.name, cat: id, goal: o.goal, date: o.date, monthly: o.monthly, created: s.fc.cycle.start, closed: null, initial: 0, dep: {}, adds: [], outs: [] }
+    const np: Pot = { id, name: o.name, cat: id, goal: o.goal, date: o.date, monthly: o.monthly, created: s.fc.cycle.start, closed: null, initial: 0, dep: {}, adds: [], outs: [],
+      ...(preset ? { advance: preset.goal, from: preset.from, dep: { [s.fc.cycle.start]: 0 } } : {}) }
     await write(async () => { await A.store.setSetting('cat:' + id, '💰|' + o.name); await A.store.setSetting(potKey(id), potValue(np)) })
     open({ t: 'pot', id })
     return id
   })
 }
 
-function PotWizard({ s, close }: { s: State; close: (v?: string) => void }) {
-  const start = s.fc.cycle.start
-  const [step, setStep] = useState(0)
-  const [name, setName] = useState('')
-  const [amount, setAmount] = useState('')
-  const [fixed, setFixed] = useState<boolean | null>(null)
-  const [date_, setDate] = useState<D>(plusMonths(s.fc.cycle.end, 6))
+function PotWizard({ s, close, preset }: { s: State; close: (v?: string) => void; preset?: Preset }) {
+  // balancing an overrun: the deposits start with the next cycle (this one is relieved)
+  const start = preset ? plusMonths(s.fc.cycle.start, 1) : s.fc.cycle.start
+  const [step, setStep] = useState(preset ? 1 : 0)
+  const [name, setName] = useState(preset?.name ?? '')
+  const [amount, setAmount] = useState(preset ? eurosInput(preset.goal) : '')
+  const [fixed, setFixed] = useState<boolean | null>(preset ? true : null)
+  const [date_, setDate] = useState<D>(plusMonths(s.fc.cycle.end, preset ? 1 : 6))
   const goal = Text.cents(amount) !== null ? abs(Text.cents(amount)!) : 0
   const maxMonthly = Math.max(100000, Math.ceil(goal / 300) * 100)
-  const [monthly, setMonthly] = useState(0)
+  const [monthly, setMonthly] = useState(preset ? Math.max(1000, Math.ceil(preset.goal / 2 / 1000) * 1000) : 0)
   const [err, setErr] = useState('')
   const per = fixed && goal > 0 ? perCycleFor(goal, start, date_) : 0
   const months = fixed ? cyclesUntil(start, date_) + 1 : monthsToGoal(goal, 0, monthly)
@@ -204,11 +207,11 @@ function PotWizard({ s, close }: { s: State; close: (v?: string) => void }) {
   }
   const shift = (n: number) => { const d = plusMonths(date_, n); if (d > s.fc.today) setDate(d) }
   return <Dialog title={T('New pot')} buttons={<>
-    <button type="button" onClick={() => (step === 0 ? close(undefined) : setStep(step - 1))}>{step === 0 ? T('Cancel') : T('Back')}</button>
+    <button type="button" onClick={() => (step === (preset ? 1 : 0) ? close(undefined) : setStep(step - 1))}>{step === (preset ? 1 : 0) ? T('Cancel') : T('Back')}</button>
     <span class="sp" />
     <button type="button" id="dlg-ok" disabled={step === 1 && fixed === null} onClick={next}>{step === 2 ? T('Create') : T('Next')}</button></>}>
     <div class="wizard">
-      <div class="sub" style="margin-bottom:8px">{T`Step ${step + 1} of 3`}</div>
+      {!preset && <div class="sub" style="margin-bottom:8px">{T`Step ${step + 1} of 3`}</div>}
       {step === 0 && <>
         <label class="f">{T('I save for …')}</label>
         <input data-k="name" value={name} placeholder={T('e.g. Holiday, bike, emergency fund')} onInput={(e) => setName((e.target as HTMLInputElement).value)} autocomplete="off" />
@@ -216,10 +219,11 @@ function PotWizard({ s, close }: { s: State; close: (v?: string) => void }) {
         <input data-k="amount" inputMode="decimal" value={amount} placeholder="2000" onInput={(e) => setAmount((e.target as HTMLInputElement).value)} autocomplete="off" />
       </>}
       {step === 1 && <>
-        <div style="font-weight:600;margin-bottom:6px">{T`When will you spend the ${money(goal)}?`}</div>
+        <div style="font-weight:600;margin-bottom:6px">{preset ? T`${Categories.name(preset.from)}: make up ${money(goal)} by when?` : T`When will you spend the ${money(goal)}?`}</div>
+        {preset && <div class="sub" style="margin-bottom:8px">{T('A balancing pot pays the overrun now, so this cycle’s Spielraum is not hit; from the next cycle on you pay it back. If the overrun changes (a booking corrected), the pot follows; it closes by itself when done.')}</div>}
         <div class="seg" style="margin:0 0 10px">
-          <button type="button" class={fixed === true ? 'on' : ''} data-k="fixed" onClick={() => setFixed(true)}>{T('Date is fixed')}</button>
-          <button type="button" class={fixed === false ? 'on' : ''} data-k="open" onClick={() => setFixed(false)}>{T('Not fixed yet')}</button>
+          <button type="button" class={fixed === true ? 'on' : ''} data-k="fixed" onClick={() => setFixed(true)}>{preset ? T('By a date') : T('Date is fixed')}</button>
+          <button type="button" class={fixed === false ? 'on' : ''} data-k="open" onClick={() => setFixed(false)}>{preset ? T('Amount per cycle') : T('Not fixed yet')}</button>
         </div>
         {fixed === true && <>
           <div style="display:flex;gap:6px;align-items:center">
@@ -238,7 +242,7 @@ function PotWizard({ s, close }: { s: State; close: (v?: string) => void }) {
       {step === 2 && <>
         <div style="font-size:18px;font-weight:600">💰 {name.trim()}</div>
         <div class="sub big" style="margin:6px 0">{fixed ? T`${money(goal)} by ${date(date_)} · ${money(per)} per cycle, automatic` : T`${money(goal)} · ${money(monthly)} per cycle · reached about ${monthName(reach!, plusMonths)}`}</div>
-        <div class="sub">{T('The deposits come out of the Spielraum each cycle. What you pay from the pot does not count in it: open a booking and choose “Pay from a pot”. You can change the deposit for a single cycle at any time.')}</div>
+        <div class="sub">{preset ? T('This cycle’s Spielraum is relieved by the overrun; from the next cycle on the deposits pay it back. You can change a single cycle’s deposit at any time.') : T('The deposits come out of the Spielraum each cycle. What you pay from the pot does not count in it: open a booking and choose “Pay from a pot”. You can change the deposit for a single cycle at any time.')}</div>
       </>}
       {err && <div class="f-err" role="alert" style="margin-top:8px">{err}</div>}
     </div>
@@ -279,15 +283,8 @@ async function closePot(s: State, p: Pot, balance: number) {
 
 /** budget page: make an overrun of this cycle up later — a balancing pot pays it now, the next cycles pay it back */
 export async function balanceOverrun(s: State, cat: string, over: number) {
-  const i = await choose(T`${Categories.name(cat)}: ${money(over)} over budget`, [T('Make it up next cycle'), T('Over the next 2 cycles'), T('Over the next 3 cycles')], {
-    text: T('A balancing pot pays the overrun now, so this cycle’s Spielraum is not hit; the next cycles pay it back (it shows under Pots and closes by itself when done).') })
-  if (i === undefined) return
-  const n = i + 1, name = T`Make up ${Categories.plain(cat)}`
-  const id = newId(name)
-  const p: Pot = { id, name, cat: id, goal: over, date: plusMonths(s.fc.cycle.end, n), monthly: null, created: s.fc.cycle.start, closed: null, initial: 0,
-    dep: { [s.fc.cycle.start]: 0 }, adds: [], outs: [], advance: over, from: cat }
-  await write(async () => { await A.store.setSetting('cat:' + id, '💰|' + name); await A.store.setSetting(potKey(id), potValue(p)) })
-  toast(T`${money(over)} are made up over ${n} cycle${n === 1 ? '' : 's'}`)
+  const id = await potWizard(s, { name: T`Make up ${Categories.plain(cat)}`, goal: over, from: cat })
+  if (id) toast(T`${money(over)} are made up later`)
 }
 
 // ---------------------------------------------------------------- from a booking
