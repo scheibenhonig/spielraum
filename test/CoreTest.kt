@@ -854,6 +854,10 @@ fun potTests() {
     val rows2 = mapOf(p2.id to Pots.timeline(p2, cs.take(1)) { _, _ -> 0 })
     val e = Pots.effect(listOf(p2), rows2, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31))
     check(e.deposits == rows2[p2.id]!![0].deposit + 1000 && e.aside == mapOf("gift" to 20000L) && e.release == 3000L) { "pot effect $e" }
+    // per pot (the line "From pots" on the overview): the same sums as the effect
+    eq(Pots.releaseIn(bal, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)), relief, "release per pot: balancing")
+    eq(Pots.releaseIn(bal, LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 31)), 0L, "release per pot: next cycle")
+    eq(Pots.releaseIn(p2, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)), 3000L, "release per pot: taken out")
     eq(Pots.monthsToGoal(200000, 0, 15000), 14, "months to goal")
     eq(Pots.perCycleFor(200000, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 8, 10)), 22300L, "per cycle for a date")
     println("pots: OK")

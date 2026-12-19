@@ -160,7 +160,8 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
     if (settings['migrated_pots3'] === undefined) {
       const into = Carry.applied(Carry.parse(settings), prevCycles.map((c) => c.start))
       for (const [c, v] of Object.entries(into)) {
-        if (v === 0 || !(c in data0.budgets)) continue
+        // a budget that became a pot (migrated_pots2) already holds what was carried into it
+        if (v === 0 || !(c in data0.budgets) || Carry.mode(settings, c) === 'BOTH' || settings[potKey('b_' + c)] !== undefined) continue
         if (v > 0) {
           // a carried leftover stays put aside: a full pot (it is in the budget now, so the Spielraum does not change)
           const id = Categories.newId('Rest ' + Categories.plain(c))

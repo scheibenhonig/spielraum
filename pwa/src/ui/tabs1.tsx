@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { daysBetween, minusDays, plusMonths } from '../core/dates'
 import { Categories, OTHER, notSpending } from '../core/categories'
 import { KIND_SHORT, Carry, CARRY_LABEL } from '../core/carry'
+import { potReleaseIn } from '../core/pots'
 import { cycleLiquiditySeries, recurringMonthly } from '../core/projection'
 import { type Due, BUCKET_LABEL, stateCounted } from '../core/forecast'
 import { type RecItem, effAmount, endsBefore, monthly, period, recNextDate } from '../core/model'
@@ -78,10 +79,11 @@ export function Overview({ s }: { s: State }) {
           {fc.budgetLeftover !== 0 && <Line label={T('Budget leftover')} v={fc.budgetLeftover} sub={T`carried from earlier cycles: ${fc.budgets.filter((b) => b.carry > 0).map((b) => Categories.name(b.category)).join(', ')}`} onClick={() => goTab(2)} />}
           {fc.potDeposits !== 0 && <Line label={T('Deposits into pots')} v={-fc.potDeposits} sub={s.pots.map((p) => { const d = s.potRows.get(p.id)?.find((r) => r.start === fc.cycle.start)?.deposit ?? 0; return d > 0 ? `${p.name} ${money(d)}` : '' }).filter(Boolean).join(' · ')} onClick={() => goTab(4)} />}
           {fc.potOverflow !== 0 && <Line label={T('More than in the pot')} v={-fc.potOverflow} sub={T`spent beyond what ${s.pots.filter((p) => (s.potRows.get(p.id)?.at(-1)?.overflow ?? 0) > 0).map((p) => p.name).join(', ')} could pay`} onClick={() => goTab(4)} />}
+          {fc.reserveReleased !== 0 && <Line label={T('From pots')} v={fc.reserveReleased} sub={s.pots.map((p) => { const r = potReleaseIn(p, fc.cycle); return r > 0 ? `${p.name} ${money(r)}` : '' }).filter(Boolean).join(' · ')} onClick={() => goTab(4)} />}
           {fc.budgets.length > 0 && <Line label={T('Still in your budgets')} v={-fc.budgetReserve} sub={T('not spent yet this cycle, kept for your budgets')} onClick={() => goTab(2)} />}
           <Divider />
           <Row label={T('Spielraum')} value={money(fc.free, true)} color={fc.free < 0 ? 'red' : ''} bold class="spielraum" />
-          {fc.excluded !== 0 && <div class="sub click" style="margin-top:4px" onClick={() => X.showBucket('EXCLUDED')}>{T`Not in the Spielraum: ${money(fc.excluded, true)} (tax refunds, money expected back) — still in the balance.`}</div>}
+          {fc.excluded !== 0 && <div class="sub click" style="margin-top:4px" onClick={() => X.showBucket('EXCLUDED')}>{T`Not in the Spielraum: ${money(fc.excluded, true)} (tax refunds, money expected back, paid from pots) — still in the balance.`}</div>}
           <div class="sub click" style="margin-top:4px" onClick={X.cycleDialog}>{T`Cycle: ${cycleLabel}`}</div>
         </Card>
       </div>
@@ -94,7 +96,7 @@ export function Overview({ s }: { s: State }) {
           <Row label={T('Balance today')} value={money(fc.balance)} color={fc.balance < 0 ? 'red' : ''} sub={T`${fc.accounts.length} account${fc.accounts.length === 1 ? '' : 's'} · data as of ${date(fc.asOf)}`} onClick={X.accountsDialog} />
           <Row label={T('Lowest point')} value={money(fc.lowBalance)} color={fc.lowBalance < 0 ? 'red' : ''} sub={T`on ${day(fc.lowDate)} · with fixed costs and budgets`} />
           <Row label={T('Expected at cycle end')} value={money(fc.endBalance)} color={fc.endBalance < 0 ? 'red' : ''} sub={T('if you spend nothing beyond fixed costs and budgets')} />
-          {fc.excluded !== 0 && <Row label={T('Not in the Spielraum')} value={money(fc.excluded, true)} color={amountClass(fc.excluded)} sub={T('this cycle: tax refunds, money expected back')} />}
+          {fc.excluded !== 0 && <Row label={T('Not in the Spielraum')} value={money(fc.excluded, true)} color={amountClass(fc.excluded)} sub={T('this cycle: tax refunds, money expected back, paid from pots')} />}
           {refunds.length > 0 && <Row label={T('Still to come back')} value={money(fc.refundsOpen)} color="green" sub={refunds.sort((a, b) => (a.plan.date < b.plan.date ? -1 : 1)).map((r) => `${r.plan.name} ${money(psRemaining(r))}`).join(' · ')} onClick={() => X.showPlans(1)} />}
           <Divider />
           <Row label={T('Forecast for 6 months')} value="›" color="accent" bold sub={T('balance with recurring payments and budgets')} onClick={() => open({ t: 'liquidity' })} />

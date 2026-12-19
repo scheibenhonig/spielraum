@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Store } from '../src/data/store'
 import { seedDemo } from '../src/data/seed'
 import { computeState } from '../src/data/compute'
+import { plusMonths } from '../src/core/dates'
 
 describe('state from the demo profile (IndexedDB)', () => {
   it('seeds, detects, confirms and computes', async () => {
@@ -18,5 +19,23 @@ describe('state from the demo profile (IndexedDB)', () => {
     expect(s.settings['data_format']).toBe('2')
     expect(s.fc.refundsOpen).toBe(12190)
     console.log('demo state: free', s.fc.free, 'cycle', s.fc.cycle.mode, s.fc.start, s.fc.end, 'recs', s.recs.length)
+  })
+
+  it('migrates a carried budget result only once (a pot budget keeps it, no extra "Rest" pot)', async () => {
+    const store = await new Store('t2').open()
+    await seedDemo(store, '2026-10-18')
+    const s0 = await computeState(store, '2026-10-18')
+    // a 1.10 state: leisure carries both ways (becomes a pot budget), shopping only overruns
+    const prev = plusMonths(s0.fc.cycle.start, -1)
+    for (const k of ['migrated_pots2', 'migrated_pots3', 'migrated_pots4']) await store.setSetting(k, null)
+    await store.setBudget('leisure', 6000); await store.setSetting('carrycat:leisure', 'BOTH')
+    await store.setSetting(`carry:leisure:${prev}`, '2500|1')
+    await store.setBudget('shopping', 8000); await store.setSetting('carrycat:shopping', 'OVERRUNS')
+    await store.setSetting(`carry:shopping:${prev}`, '-1200|1')
+    const s = await computeState(store, '2026-10-18')
+    const names = s.pots.map((p) => p.name)
+    expect(names.filter((n) => n.includes('Rest'))).toEqual([])
+    expect(s.pots.find((p) => p.id === 'b_leisure')?.initial).toBe(2500)
+    expect(names.some((n) => n.startsWith('Ausgleich'))).toBe(true)
   })
 })

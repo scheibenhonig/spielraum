@@ -82,7 +82,7 @@ object Pots {
             Pot(k.removePrefix(PREFIX), name, cat, num(o["goal"]), date(o["date"]), num(o["monthly"]), created, date(o["closed"]), num(o["initial"]) ?: 0,
                 dep, adds, outs, if (from != null) num(o["advance"]) ?: 0 else null, from, if (from != null) num(o["cap"]) ?: num(o["advance"]) ?: 0 else null)
         } catch (_: Exception) { null }
-    }.sortedWith(compareBy<Pot>({ it.closed != null }, { it.date ?: LocalDate.MAX }))
+    }.sortedWith(compareBy<Pot>({ it.closed != null }, { it.date ?: LocalDate.MAX }, { it.name }, { it.id }))
 
     /** cycles from the running one (starting [cycleStart]) to the one holding [date]: 0 = this one (monthly cycles) */
     fun cyclesUntil(cycleStart: LocalDate, date: LocalDate): Int {
@@ -127,16 +127,23 @@ object Pots {
     }
 
     /** what the pots do to the running cycle's Spielraum */
+    /** what [p] gives back into the Spielraum of the cycle: money taken out, or the overrun a balancing pot pays */
+    fun releaseIn(p: Pot, start: LocalDate, end: LocalDate): Long {
+        fun inC(d: LocalDate) = !d.isBefore(start) && !d.isAfter(end)
+        // a balancing pot relieves the cycle of its overrun (a deficit pot, from "", does not)
+        var r = if (p.advance != null && p.advance > 0 && !p.from.isNullOrEmpty() && inC(p.created)) p.advance else 0L
+        for (o in p.outs) if (inC(o.date)) r += o.amount
+        return r
+    }
+
     fun effect(pots: List<Pot>, rows: Map<String, List<PotRow>>, start: LocalDate, end: LocalDate): PotEffect {
         var deposits = 0L; var overflow = 0L; var release = 0L
         val aside = HashMap<String, Long>()
         fun inC(d: LocalDate) = !d.isBefore(start) && !d.isAfter(end)
         for (p in pots) {
             rows[p.id]?.firstOrNull { it.start == start }?.let { deposits += it.deposit; overflow += it.overflow }
-            // a balancing pot relieves the cycle of its overrun (a deficit pot, from "", does not)
-            if (p.advance != null && p.advance > 0 && !p.from.isNullOrEmpty() && inC(p.created)) release += p.advance
+            release += releaseIn(p, start, end)
             for (a in p.adds) if (inC(a.date)) { if (a.tx.isNotEmpty()) aside[a.tx] = (aside[a.tx] ?: 0) + a.amount else deposits += a.amount }
-            for (o in p.outs) if (inC(o.date)) release += o.amount
         }
         return PotEffect(deposits, overflow, aside, release)
     }

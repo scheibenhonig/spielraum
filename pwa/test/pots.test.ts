@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Pot, autoDeposit, balancingDone, cyclesUntil, monthsToGoal, parsePots, perCycleFor, potAhead, potEffect, potKey, potTimeline, potValue } from '../src/core/pots'
+import { type Pot, autoDeposit, balancingDone, cyclesUntil, monthsToGoal, parsePots, perCycleFor, potAhead, potEffect, potKey, potReleaseIn, potTimeline, potValue } from '../src/core/pots'
 
 const pot = (o: Partial<Pot>): Pot => ({ id: 'p1', name: 'Urlaub', cat: 'c_urlaub', goal: 200000, date: '2027-07-10', monthly: null, created: '2026-12-01', closed: null, initial: 0, dep: {}, adds: [], outs: [], ...o })
 const months = (from: string, n: number) => Array.from({ length: n }, (_, i) => { const d = new Date(from + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + i); const s = d.toISOString().slice(0, 10); const e = new Date(d); e.setUTCMonth(e.getUTCMonth() + 1); e.setUTCDate(0); return { start: s, end: e.toISOString().slice(0, 10) } })
@@ -99,5 +99,15 @@ describe('data format', () => {
     expect(tooNew({})).toBe(false)
     expect(tooNew({ data_format: String(DATA_FORMAT) })).toBe(false)
     expect(tooNew({ data_format: String(DATA_FORMAT + 1) })).toBe(true)
+  })
+  it('gives back into the Spielraum: a balancing pot in its first cycle, money taken out in its cycle', () => {
+    const dec = cs[0], jan = cs[1]
+    const bal = pot({ goal: 5251, date: '2027-01-31', advance: 5251, from: 'groceries', cap: 5251 })
+    expect(potReleaseIn(bal, dec)).toBe(5251)
+    expect(potReleaseIn(bal, jan)).toBe(0)
+    expect(potReleaseIn(pot({ advance: 60000, from: '' }), dec)).toBe(0) // a deficit pot gives no relief
+    const out = pot({ outs: [{ date: '2026-12-06', amount: 1000 }, { date: '2027-01-02', amount: 300 }] })
+    expect(potReleaseIn(out, dec)).toBe(1000)
+    expect(potEffect([bal, out], new Map(), dec).release).toBe(6251)
   })
 })

@@ -10,9 +10,10 @@ All data stays on your device.
 
 Android app (a bit like Finanzguru): import bank exports, confirm recurring payments, and see how
 much is left until the end of the month. Kotlin, plain Android framework (no AndroidX, no Gradle),
-about 0.7 MB. **No internet permission**: all data stays on the phone (SQLite in app storage).
+about 1.1 MB. All data stays on the phone (SQLite in app storage); the **internet permission is only for the optional
+sync** with your own WebDAV server (off unless you turn it on).
 
-## Features (1.7)
+## Features (1.11)
 
 - **Top bar**: the add button of the current tab (＋ Plan · ＋ Recurring · ＋ Budget · ＋ Booking),
   ⤓ import, ⋮ for rare things. **To do** chips on the overview show what is due (stale bank data,

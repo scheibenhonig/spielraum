@@ -40,7 +40,7 @@ python3 test/android/e2e.py --csv /tmp/demo.csv --shots /tmp/android-e2e
 | A12 | Tap on the ring | “Wohin dein Geld geht”: the amounts add up to the income, blocks ≈ income / 100 €, tapping highlights |
 | A13 | Plan a payment (＋ Planen) | The payment is listed on the overview |
 | A14 | `spielraum://` link from another app | Confirmation with the entry; after “Hinzufügen” it is in the plans |
-| A15 | Set aside & deficit | Reserve page and result of the year open, German only |
+| A15 | Pots & result of the year | Pots tab and ⋮ → Ergebnis dieses Jahres & Defizit open, German only |
 | A16 | Backup | Password dialog, ZIP written to Download/Spielraum |
 | A17 | Language | Switch to English (tabs in English) and back to German |
 | A18 | About | Shows the version |

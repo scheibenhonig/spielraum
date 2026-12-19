@@ -224,7 +224,7 @@ Budget leftover	Budget-Rest
 carried from earlier cycles: {0}	aus früheren Zyklen übertragen: {0}
 Set aside for budgets	Für Budgets zurückgelegt
 what is left of your budgets	was von deinen Budgets noch übrig ist
-Not in the Spielraum: {0} (tax refunds, money expected back) — still in the balance.	Nicht im Spielraum: {0} (Steuererstattungen, erwartete Rückzahlungen) – im Kontostand aber enthalten.
+Not in the Spielraum: {0} (tax refunds, money expected back, paid from pots) — still in the balance.	Nicht im Spielraum: {0} (Steuererstattungen, erwartete Rückzahlungen, aus Töpfen bezahlt) – im Kontostand aber enthalten.
 Cycle: {0}	Zyklus: {0}
 Liquidity	Liquidität
 Balance at cycle start	Kontostand zu Zyklusbeginn
@@ -236,7 +236,7 @@ on {0} · with fixed costs and budgets	am {0} · mit Fixkosten und Budgets
 Expected at cycle end	Erwartet am Zyklusende
 if you spend nothing beyond fixed costs and budgets	wenn du über Fixkosten und Budgets hinaus nichts ausgibst
 Not in the Spielraum	Nicht im Spielraum
-this cycle: tax refunds, money expected back	in diesem Zyklus: Steuererstattungen, erwartete Rückzahlungen
+this cycle: tax refunds, money expected back, paid from pots	in diesem Zyklus: Steuererstattungen, erwartete Rückzahlungen, aus Töpfen bezahlt
 Still to come back	Kommt noch zurück
 Forecast for 6 months	Prognose für 6 Monate
 balance with recurring payments and budgets	Kontostand mit wiederkehrenden Zahlungen und Budgets
@@ -1095,6 +1095,7 @@ The file on the server is not a Spielraum backup.	Die Datei auf dem Server ist k
 Set a backup password first (⋮ → Back up data).	Lege zuerst ein Backup-Passwort fest (⋮ → Daten sichern).
 Pots	Töpfe
 Deposits into pots	Einzahlungen in Töpfe
+From pots	Aus Töpfen
 More than in the pot	Mehr als im Topf
 spent beyond what {0} could pay	über das hinaus ausgegeben, was {0} bezahlen konnte
 Still in your budgets	Noch in deinen Budgets

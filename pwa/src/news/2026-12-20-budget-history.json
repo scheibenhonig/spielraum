@@ -1,11 +1,11 @@
 {
-  "id": "2026-12-19-budget-history",
+  "id": "2026-12-20-budget-history",
   "en": {
     "title": "Budgets: history and earlier cycles",
     "text": "Open a budget: tap a bar under “Previous cycles” to see that cycle's bookings (and add bookings to it). “History” shows every finished cycle with its result. There is no more deciding at the end of a cycle. Also new: “All bookings of this category”, and fields that are missing in a form are marked red."
   },
   "de": {
     "title": "Budgets: Verlauf und frühere Zyklen",
-    "text": "Öffne ein Budget: Tippe auf einen Balken unter „Frühere Zyklen“, um die Buchungen dieses Zyklus zu sehen (und welche hinzuzufügen). „Verlauf“ zeigt jeden abgeschlossenen Zyklus mit seinem Ergebnis. Das Entscheiden am Zyklusende entfällt. Außerdem neu: „Alle Buchungen dieser Kategorie“, und fehlende Felder in Formularen werden rot markiert."
+    "text": "Öffne ein Budget: Tippe auf einen Balken unter „Vorherige Zyklen“, um die Buchungen dieses Zyklus zu sehen (und welche hinzuzufügen). „Verlauf“ zeigt jeden abgeschlossenen Zyklus mit seinem Ergebnis. Das Entscheiden am Zyklusende entfällt. Außerdem neu: „Alle Buchungen dieser Kategorie“, und fehlende Felder in Formularen werden rot markiert."
   }
 }

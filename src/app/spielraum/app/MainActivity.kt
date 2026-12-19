@@ -255,7 +255,8 @@ class State(val data: Data, val settings: Map<String, String>, val cat: Categori
                 if (settings["migrated_pots3"] == null) {
                     val into = Carry.applied(Carry.parse(settings), prevCycles.map { it.start })
                     for ((c, v) in into) {
-                        if (v == 0L || c !in data0.budgets) continue
+                        // a budget that became a pot (migrated_pots2) already holds what was carried into it
+                        if (v == 0L || c !in data0.budgets || Carry.mode(settings, c) == CarryMode.BOTH || settings.containsKey(Pots.key("b_$c"))) continue
                         if (v > 0) {
                             // a carried leftover stays put aside: a full pot
                             val name = "Rest " + plain(c); val id = newId(name)
@@ -1047,10 +1048,12 @@ class MainActivity : Activity() {
         if (fc.potDeposits != 0L) line(L("Deposits into pots"), -fc.potDeposits, s.pots.mapNotNull { p -> val d = s.potRows[p.id]?.firstOrNull { it.start == fc.cycle.start }?.deposit ?: 0
             if (d > 0) "${p.name} ${money(d)}" else null }.joinToString(" · ")) { pages.clear(); tab = 4; render() }
         if (fc.potOverflow != 0L) line(L("More than in the pot"), -fc.potOverflow, L("spent beyond what {0} could pay", s.pots.filter { (s.potRows[it.id]?.lastOrNull()?.overflow ?: 0) > 0 }.joinToString { it.name })) { pages.clear(); tab = 4; render() }
+        if (fc.reserveReleased != 0L) line(L("From pots"), fc.reserveReleased, s.pots.mapNotNull { p -> val r = Pots.releaseIn(p, fc.cycle.start, fc.cycle.end)
+            if (r > 0) "${p.name} ${money(r)}" else null }.joinToString(" · ")) { pages.clear(); tab = 4; render() }
         if (fc.budgets.isNotEmpty()) line(L("Still in your budgets"), -fc.budgetReserve, L("not spent yet this cycle, kept for your budgets")) { tab = 2; render() }
         calc.addView(divider())
         calc.addView(row(L("Spielraum"), money(fc.free, true), if (fc.free < 0) RED else TEXT, bold = true))
-        if (fc.excluded != 0L) calc.addView(text(L("Not in the Spielraum: {0} (tax refunds, money expected back) — still in the balance.", money(fc.excluded, true)),
+        if (fc.excluded != 0L) calc.addView(text(L("Not in the Spielraum: {0} (tax refunds, money expected back, paid from pots) — still in the balance.", money(fc.excluded, true)),
             12.5f, SUB).also { t -> clickable(t) { showBucket(Bucket.EXCLUDED) } })
         calc.addView(text(L("Cycle: {0}", cycleLabel), 12.5f, SUB).also { t -> clickable(t) { cycleDialog() } })
         col.addView(calc)
@@ -1076,7 +1079,7 @@ class MainActivity : Activity() {
             sub = L("on {0} · with fixed costs and budgets", day(fc.lowDate))))
         liq.addView(row(L("Expected at cycle end"), money(fc.endBalance), if (fc.endBalance < 0) RED else TEXT,
             sub = L("if you spend nothing beyond fixed costs and budgets")))
-        if (fc.excluded != 0L) liq.addView(row(L("Not in the Spielraum"), money(fc.excluded, true), amountColor(fc.excluded), sub = L("this cycle: tax refunds, money expected back")))
+        if (fc.excluded != 0L) liq.addView(row(L("Not in the Spielraum"), money(fc.excluded, true), amountColor(fc.excluded), sub = L("this cycle: tax refunds, money expected back, paid from pots")))
         val refunds = fc.plans.filter { it.plan.isRefund && it.open }
         if (refunds.isNotEmpty()) liq.addView(row(L("Still to come back"), money(fc.refundsOpen), GREEN,
             sub = refunds.sortedBy { it.plan.date }.joinToString(" · ") { "${it.plan.name} ${money(it.remaining)}" }).also { r -> clickable(r) { showPlans(1) } })
@@ -1318,28 +1321,6 @@ class MainActivity : Activity() {
 
     private fun monthName(d: LocalDate): String = d.month.getDisplayName(TextStyle.SHORT, I18n.locale) + (if (d.dayOfMonth > 15) "/" + d.plusMonths(1).month.getDisplayName(TextStyle.SHORT, I18n.locale) else "")
 
-    /** global carry-over: what is carried, and over how many cycles */
-    private fun carrySettings(s: State) {
-        val modes = CarryMode.values()
-        val cur = Carry.mode(s.settings)
-        AlertDialog.Builder(this).setTitle(L("Carry-over of budgets"))
-            .setItems(modes.map { (if (it == cur) "● " else "○ ") + L(it.label) }.toTypedArray()) { _, i ->
-                val m = modes[i]
-                if (m == CarryMode.OFF) { write { store.setSetting(Carry.MODE, m.name) }; return@setItems }
-                AlertDialog.Builder(this).setTitle(L("Spread over"))
-                    .setItems(arrayOf(L("The next cycle"), L("The next 2 cycles"), L("The next 3 cycles"))) { _, k ->
-                        write { store.setSetting(Carry.MODE, m.name); store.setSetting(Carry.SPREAD, (k + 1).toString()); AppLog.i("carry-over: $m over ${k + 1}") }
-                    }.show()
-            }
-            .setNegativeButton(L("Help")) { _, _ ->
-                Ui.message(this, L("Carry-over"), L("At the end of a cycle, a budget's overrun (or leftover) can be carried into the next cycles: ") +
-                    L("an overrun makes the budget smaller and is made up in the Spielraum (line “Budget overruns”), so you end the cycle that much better off; ") +
-                    L("a leftover makes the budget bigger and comes from the earlier cycle (line “Budget leftover”), so it does not cut into the new Spielraum.\n\n") +
-                    L("On: applied automatically when a new cycle starts (Undo on the budget's page). Off: Spielraum asks you per budget. ") +
-                    L("Each budget can have its own setting (its page → Carry-over)."))
-            }.show()
-    }
-
     /** the previous cycle's budget results: carry each into the next cycles, or not */
     private fun carryReviewPage(s: State) {
         val col = page(L("Budgets of the last cycle"))
@@ -1372,11 +1353,8 @@ class MainActivity : Activity() {
     private fun budgetsTab(s: State) {
         val col = scroll()
         val fc = s.fc
-        val mode = Carry.mode(s.settings)
-        val banner = row(L("Carry-over: {0}", L(mode.label)) + (if (mode != CarryMode.OFF) L(" · over {0} cycle{1}", Carry.spread(s.settings), if (Carry.spread(s.settings) == 1) "" else "s") else ""),
-            "▾", ACCENT, sub = if (mode == CarryMode.OFF) L("results are offered at the end of each cycle to carry by hand") else L("applied automatically when a new cycle starts"))
+        // no carry-over since 1.11 (as in the web app): a leftover lapses, an overrun is made up with a balancing pot
         col.addView(sectionHelp(L("Budgets this cycle"), "budgets"))
-        col.addView(card().apply { addView(banner); clickable(this) { carrySettings(s) } })
         if (s.carryPending.isNotEmpty()) col.addView(note(L("Budgets of {0}: {1} over, ", monthName(s.carryPending[0].cycle.start), s.carryPending.count { it.result < 0 }) +
             L("{0} with money left. Carry into the next cycles?", s.carryPending.count { it.result > 0 }), L("Decide")) { open(Page.CarryReview) })
         col.addView(button(L("Use average spending as budgets"), filled = false) { takeOverBudgets(s) }, lp().apply { setMargins(dp(12), dp(4), dp(12), dp(6)) })

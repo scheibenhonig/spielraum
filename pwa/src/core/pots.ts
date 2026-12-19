@@ -67,7 +67,9 @@ export function parsePots(settings: Record<string, string>): Pot[] {
       })
     } catch { /* ignore a damaged entry */ }
   }
-  return out.sort((a, b) => (a.closed !== null) !== (b.closed !== null) ? (a.closed ? 1 : -1) : (a.date ?? '9999') < (b.date ?? '9999') ? -1 : 1)
+  // open before closed, then by date (none last), name and id: the same order as core/Pots.kt
+  const cmp = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0)
+  return out.sort((a, b) => Number(a.closed !== null) - Number(b.closed !== null) || cmp(a.date ?? '9999', b.date ?? '9999') || cmp(a.name, b.name) || cmp(a.id, b.id))
 }
 
 /** cycles from the running one (starting [cycleStart]) to the one holding [date]: 0 = this one (monthly cycles) */
@@ -144,18 +146,24 @@ export interface PotEffect {
   /** taken out into the Spielraum, or a budget overrun a balancing pot pays this cycle (positive) */
   release: number
 }
+/** what [p] gives back into the Spielraum of [cycle]: money taken out, or the overrun a balancing pot pays (core/Pots.kt releaseIn) */
+export function potReleaseIn(p: Pot, cycle: Cyc): number {
+  const inC = (d: D) => !isBefore(d, cycle.start) && !isAfter(d, cycle.end)
+  // a balancing pot relieves the cycle of its overrun (a deficit pot, [from] '', makes up a past result: no relief)
+  let r = p.advance && p.from && inC(p.created) ? p.advance : 0
+  for (const o of p.outs) if (inC(o.date)) r += o.amount
+  return r
+}
 export function potEffect(pots: Pot[], rows: Map<string, PotRow[]>, cycle: Cyc): PotEffect {
   const e: PotEffect = { deposits: 0, overflow: 0, aside: {}, release: 0 }
   for (const p of pots) {
     const now = rows.get(p.id)?.find((r) => r.start === cycle.start)
     if (now) { e.deposits += now.deposit; e.overflow += now.overflow }
-    // a balancing pot relieves the cycle of its overrun (a deficit pot, [from] '', makes up a past result: no relief)
-    if (p.advance && p.from && !isBefore(p.created, cycle.start) && !isAfter(p.created, cycle.end)) e.release += p.advance
+    e.release += potReleaseIn(p, cycle)
     for (const a of p.adds) {
       if (isBefore(a.date, cycle.start) || isAfter(a.date, cycle.end)) continue
       if (a.tx) e.aside[a.tx] = (e.aside[a.tx] ?? 0) + a.amount; else e.deposits += a.amount
     }
-    for (const o of p.outs) if (!isBefore(o.date, cycle.start) && !isAfter(o.date, cycle.end)) e.release += o.amount
   }
   return e
 }
