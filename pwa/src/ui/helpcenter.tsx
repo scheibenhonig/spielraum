@@ -181,6 +181,7 @@ const groups = (): [string, Item[]][] => [
   [T('Settings'), [
     { icon: '🌐', label: T('Language / Sprache'), run: X.languageDialog },
     { icon: '🗓', label: T('Cycle (what a “month” is)'), run: X.cycleDialog },
+    { icon: '🔔', label: T('Reminders…'), run: X.remindersDialog, id: 'menu-reminders' },
     { icon: '🏷', label: T('Categories & text rules'), run: X.categoriesDialog },
     { icon: '👤', label: T('Profiles (e.g. demo data)…'), run: X.profilesDialog },
   ]],
