@@ -1,7 +1,8 @@
 import { t as T, lang, setLangPref, browserLang, langPref } from '../i18n'
+import { ns } from '../channel'
 import { notify } from './ctx'
 
-const KEY = 'spielraum.welcomed'
+const KEY = ns('spielraum.welcomed')
 export const welcomed = (): boolean => { try { return localStorage.getItem(KEY) === '1' } catch { return true } }
 
 /** First start: what Spielraum is, the language, and off you go (shown once, while there is no data yet). */

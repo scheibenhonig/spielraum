@@ -3,7 +3,8 @@ import { K } from '../data/compute'
 import { readDatabase } from '../data/sqlite'
 import { type Data, Profiles, profileDb } from '../data/store'
 import { readZip, WrongPassword } from '../core/securezip'
-import { type Local, type Outcome, type SyncConfig, SyncError, dataHash, emptyConfig, fetchHttp, keepLocal, keepRemote, syncOnce } from '../data/sync'
+import { type Local, type Outcome, type SyncConfig, SyncError, dataHash, emptyConfig, fetchHttp, fileUrl, keepLocal, keepRemote, syncOnce } from '../data/sync'
+import { BETA } from '../channel'
 import { A, notify, reload, afterReload } from './ctx'
 import { Dialog, form, message, onDialogOpen, showDialog, toast } from './kit'
 import { activeProfile, askNewPassword, makeBackup } from './actions'
@@ -14,7 +15,8 @@ export function config(): SyncConfig {
   try { const v = localStorage.getItem(key()); return v ? { ...emptyConfig(), ...JSON.parse(v) } : emptyConfig() } catch { return emptyConfig() }
 }
 function save(c: SyncConfig) { try { localStorage.setItem(key(), JSON.stringify(c)) } catch { /* ignore */ } notify() }
-export const active = () => { const c = config(); return c.on && c.url.trim() !== '' && !activeProfile().demo }
+// the beta never syncs by itself and never uploads: it only loads the real data when asked (betaDialog)
+export const active = () => { const c = config(); return !BETA && c.on && c.url.trim() !== '' && !activeProfile().demo }
 
 // ---------------------------------------------------------------- the app's side
 /** the data in a downloaded file */
@@ -119,6 +121,7 @@ export function startSync() {
 
 // ---------------------------------------------------------------- settings dialog
 export async function syncDialog() {
+  if (BETA) return betaDialog()
   if (activeProfile().demo) return message(T('Sync'), T('The demo profile is not synced.'))
   let c = config()
   if (!A.s?.settings[K.BACKUP_PW]) {
@@ -150,4 +153,46 @@ export function syncTodo(): [string, () => void] | null {
   if (!active()) return null
   const c = config()
   return c.error ? [T('⚠ Sync failed'), () => { syncNow(true) }] : null
+}
+
+// ---------------------------------------------------------------- beta: load the real data (read only)
+
+/** the normal app's sync settings of its main profile (same origin, so the beta can read them) */
+function appConfig(): SyncConfig | null {
+  try { const v = localStorage.getItem('spielraum-sync:spielraum'); return v ? { ...emptyConfig(), ...JSON.parse(v) } : null } catch { return null }
+}
+
+/** beta: load the data from the server into the beta (replaces the beta's data; never uploads) */
+export async function betaDialog() {
+  let c = config()
+  const app = appConfig()
+  if (!c.url && app?.url) c = { ...c, url: app.url, user: app.user, pass: app.pass, file: app.file }
+  const r = await form(T('Beta: load your real data'), [
+    { key: 'url', label: T('Folder address (WebDAV), e.g. https://dav.example.org/spielraum/'), value: c.url, required: true },
+    { key: 'user', label: T('User name'), value: c.user },
+    { key: 'pass', label: T('Password (of the server)'), type: 'password', value: c.pass },
+    { key: 'file', label: T('File name (the same on all devices)'), value: c.file },
+    { key: 'pw', label: T('Backup password'), type: 'password', value: A.s?.settings[K.BACKUP_PW] ?? '', required: true },
+  ], {
+    ok: T('Load into the beta'),
+    text: T('The beta has its own data. Here it loads a copy of your data from your server; your app, your other devices and the server stay untouched — the beta never uploads anything. Load again at any time to start over with the current data.') + (app?.url ? '\n\n' + T('The connection was taken from your app.') : ''),
+  })
+  if (!r || !('url' in r)) return
+  c = { ...c, url: (r.url as string).trim(), user: (r.user as string).trim(), pass: r.pass as string, file: (r.file as string).trim() || 'spielraum.zip', on: false }
+  save(c)
+  const pw = r.pw as string
+  try {
+    const res = await fetchHttp(fileUrl(c), { method: 'GET', headers: c.user || c.pass ? { Authorization: 'Basic ' + btoa(String.fromCharCode(...new TextEncoder().encode(`${c.user}:${c.pass}`))) } : {} })
+    if (res.status === 401 || res.status === 403) throw new SyncError(`Download: access denied (${res.status}). Check user name and password.`)
+    if (res.status === 404) throw new SyncError('Download: folder not found (404). Check the address.')
+    if (res.status < 200 || res.status >= 300) throw new SyncError(`Download: the server answered ${res.status}.`)
+    const bytes = await res.body()
+    await A.store.replaceAll(await open(bytes, pw))
+    await A.store.setSetting(K.BACKUP_PW, pw)
+    save({ ...c, last: new Date().toISOString(), error: null })
+    await reload()
+    toast(T('Beta: your data is loaded'))
+  } catch (e) {
+    await message(T('Sync failed'), TR(e instanceof SyncError ? e.message : (e as Error).message ?? String(e)))
+  }
 }

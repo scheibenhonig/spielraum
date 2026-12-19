@@ -17,6 +17,7 @@ import { HelpPage, HelpTopicPage, moreSheet } from './helpcenter'
 import { NavIcon } from './icons'
 import { startSync } from './sync'
 import { initNews } from './whatsnew'
+import { BETA } from '../channel'
 import { SpielraumViz } from './viz'
 
 const TABS = (): [string, string][] => [['◎', T('Overview')], ['↻', T('Recurring')], ['◔', T('Budgets')], ['≡', T('Transactions')]]
@@ -82,7 +83,7 @@ export function App() {
   return (
     <div class={`shell ${inPage ? 'inpage' : ''} ${pill || (update && s) ? 'with-pill' : ''}`} data-tab={A.tab} data-page={inPage ? A.pages[A.pages.length - 1].t : ''}>
       {!inPage && <div class="topbar">
-        <h1 id="title" class={profile ? 'with-profile' : ''} onClick={() => profiles.length > 1 && X.profilesDialog()}><span class="app">{T('Spielraum')}</span>{profile && <span class="prof"><span class="dot"> · </span>{profile}</span>}</h1>
+        <h1 id="title" class={profile ? 'with-profile' : ''} onClick={() => profiles.length > 1 && X.profilesDialog()}><span class="app">{T('Spielraum')}{BETA && <span class="beta-badge">Beta</span>}</span>{profile && <span class="prof"><span class="dot"> · </span>{profile}</span>}</h1>
         <button class="iconbtn addbtn" id="add" onClick={add}>{addLabel}</button>
         <button class="langbtn" id="lang" title="Language / Sprache" aria-label="Language / Sprache" onClick={X.languageDialog}>{lang === 'de' ? 'DE' : 'EN'}<span class="caret"> ▾</span></button>
         <button class="iconbtn" id="import" title={T('Import')} aria-label={T('Import')} onClick={X.importFiles}>⤓</button>

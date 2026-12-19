@@ -1,11 +1,12 @@
 import { openDB } from 'idb'
+import { ns } from '../channel'
 
 /**
  * Automatic backup into a folder of the user's choice (File System Access API: Chrome, Edge and other
  * Chromium browsers on desktop and Android). The folder handle is kept in a small IndexedDB of its
  * own; the browser asks for permission again after a restart, which the app shows as a to-do chip.
  */
-const DB = 'spielraum-meta', STORE = 'handles'
+const DB = ns('spielraum-meta'), STORE = 'handles'
 type DirHandle = FileSystemDirectoryHandle & { queryPermission?: (o: object) => Promise<PermissionState>; requestPermission?: (o: object) => Promise<PermissionState> }
 
 const meta = () => openDB(DB, 1, { upgrade(db) { db.createObjectStore(STORE) } })

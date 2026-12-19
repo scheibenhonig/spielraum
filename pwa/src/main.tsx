@@ -7,6 +7,8 @@ import { Categories } from './core/categories'
 import { registerServiceWorker, simulateUpdate } from './ui/update'
 
 Categories.tr = tr
+import { BETA } from './channel'
+if (BETA) document.title = 'Spielraum Beta'
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url'
 
 setWasmUrl(wasmUrl)

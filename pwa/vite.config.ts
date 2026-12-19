@@ -13,7 +13,9 @@ const appVersion = (() => {
   return [v, c, d].filter(Boolean).join(' · ')
 })()
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+const beta = mode === 'beta'
+return {
   base: './',
   define: { __APP_VERSION__: JSON.stringify(appVersion) },
   plugins: [
@@ -23,7 +25,8 @@ export default defineConfig({
       injectRegister: false,
       filename: 'sw.js',
       manifest: {
-        name: 'Spielraum', short_name: 'Spielraum', description: 'How much can you still spend this month? Budget app, all data stays on your device.',
+        name: beta ? 'Spielraum Beta' : 'Spielraum', short_name: beta ? 'Spielraum β' : 'Spielraum', description: 'How much can you still spend this month? Budget app, all data stays on your device.',
+        id: beta ? './?channel=beta' : './',
         start_url: './', scope: './', display: 'standalone', background_color: '#F4F5F7', theme_color: '#F4F5F7',
         icons: [
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
@@ -33,8 +36,11 @@ export default defineConfig({
         ],
         share_target: { action: './', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
       },
-      workbox: { clientsClaim: true, skipWaiting: true, globPatterns: ['**/*.{js,css,html,svg,png,wasm,webmanifest}'], navigateFallback: 'index.html' },
+      workbox: { clientsClaim: true, skipWaiting: true, globPatterns: ['**/*.{js,css,html,svg,png,wasm,webmanifest}'], navigateFallback: 'index.html',
+        // the beta lives in beta/ with its own service worker: the app's must not answer for it
+        navigateFallbackDenylist: beta ? [] : [/\/beta\//] },
     }),
   ],
   test: { environment: 'jsdom', include: ['test/**/*.test.ts'] },
+}
 })
