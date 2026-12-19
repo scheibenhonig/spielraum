@@ -76,7 +76,9 @@ export function Overview({ s }: { s: State }) {
           {fc.refundShortfall !== 0 && <Line label={T('Money back that did not come')} v={fc.refundShortfall} sub={T('refunds closed with less than expected')} onClick={() => X.showPlans(2)} />}
           {fc.budgetOverruns !== 0 && <Line label={T('Budget overruns')} v={fc.budgetOverruns} sub={T`made up from earlier cycles: ${fc.budgets.filter((b) => b.carry < 0).map((b) => Categories.name(b.category)).join(', ')}`} onClick={() => goTab(2)} />}
           {fc.budgetLeftover !== 0 && <Line label={T('Budget leftover')} v={fc.budgetLeftover} sub={T`carried from earlier cycles: ${fc.budgets.filter((b) => b.carry > 0).map((b) => Categories.name(b.category)).join(', ')}`} onClick={() => goTab(2)} />}
-          {fc.budgets.length > 0 && <Line label={T('Set aside for budgets')} v={-fc.budgetReserve} sub={T('what is left of your budgets')} onClick={() => goTab(2)} />}
+          {fc.potDeposits !== 0 && <Line label={T('Deposits into pots')} v={-fc.potDeposits} sub={s.pots.map((p) => { const d = s.potRows.get(p.id)?.find((r) => r.start === fc.cycle.start)?.deposit ?? 0; return d > 0 ? `${p.name} ${money(d)}` : '' }).filter(Boolean).join(' · ')} onClick={() => goTab(4)} />}
+          {fc.potOverflow !== 0 && <Line label={T('More than in the pot')} v={-fc.potOverflow} sub={T`spent beyond what ${s.pots.filter((p) => (s.potRows.get(p.id)?.at(-1)?.overflow ?? 0) > 0).map((p) => p.name).join(', ')} could pay`} onClick={() => goTab(4)} />}
+          {fc.budgets.length > 0 && <Line label={T('Still in your budgets')} v={-fc.budgetReserve} sub={T('not spent yet this cycle, kept for your budgets')} onClick={() => goTab(2)} />}
           <Divider />
           <Row label={T('Spielraum')} value={money(fc.free, true)} color={fc.free < 0 ? 'red' : ''} bold class="spielraum" />
           {fc.excluded !== 0 && <div class="sub click" style="margin-top:4px" onClick={() => X.showBucket('EXCLUDED')}>{T`Not in the Spielraum: ${money(fc.excluded, true)} (tax refunds, money expected back) — still in the balance.`}</div>}
@@ -100,7 +102,6 @@ export function Overview({ s }: { s: State }) {
       </div>
       <WealthCard s={s} />
       {fc.lowBalance < 0 && <Note>{T`Your balance is expected to go below zero on ${date(fc.lowDate)}, before money comes in. The Spielraum may be positive, but there is not enough money on the account at that time.`}</Note>}
-      <ReserveCards s={s} />
 
       {s.data.plans.length > 0 && <div>
         <Section onClick={() => X.showPlans(3)}>{T('Planned & expected · all ›')}<HelpDot id="plan" /></Section>
@@ -153,6 +154,9 @@ export function TodoStrip({ s }: { s: State }) {
   const rr = X.reserveTodo(s)
   if (rr) chips.push(rr)
   if (folderChip) chips.push(folderChip)
+  // pots that advanced money while the account runs low before the cycle's end
+  const advanced = -s.pots.filter((p) => p.closed === null).reduce((a, p) => a + Math.min(0, s.potRows.get(p.id)?.at(-1)?.balance ?? 0), 0)
+  if (advanced > 0 && fc.lowBalance < 0) chips.push([T`⚠ ${money(advanced)} advanced from pots, the account gets tight`, () => open({ t: 'liquidity' })])
   const sy = syncTodo()
   if (sy) chips.push(sy)
   return (
@@ -308,10 +312,6 @@ export function BudgetsTab({ s }: { s: State }) {
   return (
     <div class="col">
       <Section>{T('Budgets this cycle')}<HelpDot id="budgets" /></Section>
-      <Card onClick={() => X.carrySettings(s)} id="carry-banner">
-        <Row label={T`Budgets without their own kind: ${TR(KIND_SHORT[mode])}`} value="▾" color="accent"
-          sub={T('each budget can have its own kind (monthly budget or pot): open it')} />
-      </Card>
       {s.carryPending.length > 0 && <Note action={T('Decide')} onClick={() => open({ t: 'carryReview' })}>
         {T`Budgets of ${monthName(s.carryPending[0].start, plusMonths)}: ${s.carryPending.filter((r) => r.limit - r.spent < 0).length} over, ${s.carryPending.filter((r) => r.limit - r.spent > 0).length} with money left. Carry into the next cycles?`}</Note>}
       <Btn block ghost onClick={() => X.takeOverBudgets(s)}>{T('Use average spending as budgets')}</Btn>

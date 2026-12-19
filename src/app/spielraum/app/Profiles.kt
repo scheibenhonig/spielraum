@@ -4,6 +4,8 @@ import android.content.Context
 import app.spielraum.core.Demo
 import app.spielraum.core.Importers
 import app.spielraum.core.Manual
+import app.spielraum.core.Pot
+import app.spielraum.core.Pots
 import app.spielraum.core.RecStatus
 import java.time.LocalDate
 
@@ -68,6 +70,15 @@ object Profiles {
         for (p in setup.plans) store.savePlan(p.copy(name = De.demoName(p.name)))
         if (setup.manual.isNotEmpty()) store.saveAccount(Manual.cashAccount())
         for (t in setup.manual) store.addManualTx(t.copy(counterparty = De.demoName(t.counterparty)))
+        // a realistic overrun to try "make it up later": a winter coat in a 90 € shopping budget
+        store.saveAccount(Manual.cashAccount())
+        store.addManualTx(Manual.booking(Manual.CASH, today.minusDays(4), -17900, De.demoName("Winter coat"), "", "shopping").copy(id = Manual.PREFIX + "demo-coat"))
+        // pots: a holiday with a date (part saved already) and an emergency fund without a date
+        for ((id, name, p) in listOf(
+            Triple("c_demo_holiday", De.demoName("Holiday"), { i: String, n: String -> Pot(i, n, i, 180000, today.plusMonths(7), null, today, null, 60000) }),
+            Triple("c_demo_emergency", De.demoName("Emergency fund"), { i: String, n: String -> Pot(i, n, i, 300000, null, 10000, today, null, 120000) }))) {
+            store.setSetting("cat:$id", "💰|$name"); store.setSetting(Pots.key(id), Pots.value(p(id, name)))
+        }
         store.setSetting("demo_confirm", "1")
     }
 

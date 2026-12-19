@@ -89,7 +89,8 @@ object Categories {
         }
         if (t.account.startsWith(TradeRepublic.PREFIX)) {
             val ty = t.bookingText.uppercase()
-            if (ty in setOf("BUY", "SELL", "SAVINGS_PLAN", "BENEFITS_SAVEBACK")) return "savings"
+            // buying and selling securities moves money into / out of the depot: an own transfer, not spending or income
+            if (ty in setOf("BUY", "SELL", "SAVINGS_PLAN", "BENEFITS_SAVEBACK")) return TRANSFER
             if (ty in setOf("DIVIDEND", "DISTRIBUTION", "INTEREST_PAYMENT") && t.amount > 0) return INCOME
             if (ty in setOf("TAX_OPTIMIZATION", "EARNINGS", "PRE_DETERMINED_TAX_BASE")) return if (t.amount > 0) TAX_REFUND else "fees"
             if (ty.endsWith("_FEE")) return "fees"

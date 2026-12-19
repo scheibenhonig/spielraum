@@ -101,6 +101,10 @@ data class Forecast(
     val reserveReleased: Long = 0,
     /** repayment of the year's deficit due in this cycle (negative) */
     val deficitRepay: Long = 0,
+    /** deposits into pots in this cycle (positive): out of the Spielraum */
+    val potDeposits: Long = 0,
+    /** spent beyond what pots could pay in this cycle (positive): in the Spielraum */
+    val potOverflow: Long = 0,
 ) {
     val start: LocalDate get() = cycle.start
     val end: LocalDate get() = cycle.end
@@ -116,7 +120,7 @@ data class Forecast(
     val budgetOverruns: Long get() = budgets.filter { it.carry < 0 }.sumOf { it.carry }
     val budgetLeftover: Long get() = budgets.filter { it.carry > 0 }.sumOf { it.carry }
     val free: Long get() = moneyIn + openIn + fixedPaid + openOut + variableSpent + transfers + plannedPaid + plannedOpen - budgetReserve - savings + refundShortfall +
-        budgetOverruns + budgetLeftover + reserveReleased + deficitRepay
+        budgetOverruns + budgetLeftover + reserveReleased + deficitRepay - potDeposits - potOverflow
     /** income of the cycle, received and still expected */
     val income: Long get() = moneyIn + openIn
     /** fixed costs of the cycle, paid and still due (negative) */
@@ -148,6 +152,9 @@ object Forecaster {
         release: Long = 0,
         /** deficit repayment due in this cycle (negative) */
         repay: Long = 0,
+        /** deposits into pots this cycle (positive) and spending beyond what pots could pay (positive) */
+        potDeposits: Long = 0,
+        potOverflow: Long = 0,
     ): Forecast {
         val start = cycle.start
         val end = cycle.end
@@ -251,7 +258,7 @@ object Forecaster {
             plannedPaid = plannedPaid,
             plannedOpen = openPlans.filter { !it.plan.saveUp && !(it.plan.setAside && it.plan.amount > 0) }.sumOf { it.remaining },
             plannedOpenAside = openPlans.filter { it.plan.setAside && it.plan.amount > 0 }.sumOf { it.remaining },
-            setAside = setAsideSum, reserveReleased = release, deficitRepay = repay,
+            setAside = setAsideSum, reserveReleased = release, deficitRepay = repay, potDeposits = potDeposits, potOverflow = potOverflow,
             plannedOpenSaveUp = openPlans.filter { it.plan.saveUp }.sumOf { it.remaining },
             savings = planStates.filter { it.open && it.plan.saveUp && it.plan.amount < 0 && planCounted(it) }.sumOf { it.plan.savingIn(start, end) },
             plans = planStates,

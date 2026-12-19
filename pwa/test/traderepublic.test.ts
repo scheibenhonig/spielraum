@@ -43,7 +43,7 @@ describe('Trade Republic CSV', () => {
   })
   it('categorises trades, income, taxes, cards and own transfers', () => {
     const cat = new Categorizer({}, new Set(['DE44500105175407324931']))
-    expect(r.txs.map((t) => cat.of(t))).toEqual(['savings', 'transfer', 'groceries', 'other', 'income', 'income', 'taxrefund'])
+    expect(r.txs.map((t) => cat.of(t))).toEqual(['transfer', 'transfer', 'groceries', 'other', 'income', 'income', 'taxrefund'])
   })
   it('is its own source', () => {
     expect(Sources.id(r.accounts[0])).toBe('traderepublic')

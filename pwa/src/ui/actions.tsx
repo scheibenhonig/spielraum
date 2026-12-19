@@ -19,6 +19,7 @@ import { Text } from '../core/text'
 import { type Reserve, reserveKey, reserveLeft, reserveValue, totalReserved } from '../core/reserve'
 import { type State, K, cycleText, modeOf } from '../data/compute'
 import { isEncrypted, readZip, writeZip, WrongPassword } from '../core/securezip'
+import { TOO_NEW_BACKUP, tooNew } from '../core/dataformat'
 import { readDatabase, writeDatabase } from '../data/sqlite'
 import { type Profile, Profiles, MAIN, profileDb, Store } from '../data/store'
 import { seedDemo } from '../data/seed'
@@ -184,6 +185,7 @@ export async function restoreBackup() {
     if (!db) throw new Error(T('This ZIP is not a Spielraum backup.'))
     if (!(await confirmDialog(T('Restore backup?'), T('All data in this profile is replaced by the backup.'), T('Restore'), true))) return
     const data = await readDatabase(db)
+    if (tooNew(data.settings)) throw new Error(TOO_NEW_BACKUP)
     await A.store.replaceAll(data)
     if (pw) await A.store.setSetting(K.BACKUP_PW, pw)
     await reload()
@@ -516,12 +518,9 @@ export async function textRulesDialog() {
 
 // ---------------------------------------------------------------- budgets
 export async function carrySettings(s: State) {
-  const kinds: BudgetKind[] = ['OVERRUNS', 'OFF', 'BOTH']
+  // budgets are monthly: the only choice is whether an overrun is made up in the next cycle
   const cur = Carry.mode(s.settings)
-  const i = await choose(T('Budgets without their own kind'), kinds.map((m) => (m === cur ? '● ' : '○ ') + TR(KIND_LABEL[m])), {
-    text: T('Each budget can have its own kind: open it and tap “Kind”. This is for all budgets that have none.') })
-  if (i === undefined) return
-  await write(async () => { await A.store.setSetting(Carry.MODE, kinds[i]); await A.store.setSetting(Carry.SPREAD, null) })
+  await write(async () => { await A.store.setSetting(Carry.MODE, cur === 'OVERRUNS' ? 'OFF' : 'OVERRUNS'); await A.store.setSetting(Carry.SPREAD, null) })
 }
 
 export async function takeOverBudgets(s: State) {
@@ -610,17 +609,16 @@ export async function planForm(existing: Planned | null) {
     { key: 'date', label: T('Due on'), type: 'date', value: existing?.date ?? plusMonths(s.today, 1) },
     { key: 'cat', label: T('Category'), type: 'select', value: existing?.category ?? OTHER, options: catOptions() },
     { key: 'acc', label: T('Expected on account'), type: 'select', value: existing?.account ?? '', options: [['', T('Any account')], ...accs.map((a) => [a.id, accountLabel(a)] as [string, string])] },
-    { key: 'save', label: T('Save up for it (set aside a share every day until the date) — payments only'), type: 'checkbox', value: existing?.saveUp ?? false },
-    { key: 'aside', label: T('Put the money aside when it arrives (gift, bonus …) — income only, see Set aside'), type: 'checkbox', value: existing?.setAside ?? false },
+    { key: 'aside', label: T('Put the money into a pot when it arrives (gift, bonus …) — income only'), type: 'checkbox', value: existing?.setAside ?? false },
     { key: 'hint', label: T('Shop / name in the booking (optional, for matching)'), value: existing?.hint ?? '' },
-  ], { ok: T('Save'), text: T('It counts in the Spielraum of the cycle it is due in, until a booking with a similar amount around the date is found. Saving up spreads it over the time until the date instead; the purchase is then paid from the savings. Money set aside on arrival never raises the Spielraum.'),
+  ], { ok: T('Save'), text: T('It counts in the Spielraum of the cycle it is due in, until a booking with a similar amount around the date is found. To save up for it bit by bit, make a pot instead (💰 Pots). Money put into a pot on arrival never raises the Spielraum.'),
     validate: (v) => needs(v, { name: 'text', amount: 'amount' }) })
   if (!r || !('name' in r)) return
   const a = abs(Text.cents(r.amount as string)!)
   const income = r.kind === 'in'
   const d = (r.date as string) || plusMonths(s.today, 1)
   const base: Planned = existing ?? planned({ id: `p${Date.now()}`, name: '', amount: 0, date: d, start: appToday() < d ? appToday() : d })
-  const p: Planned = { ...base, name: (r.name as string).trim(), amount: income ? a : -a, date: d, saveUp: !!r.save && !income, setAside: !!r.aside && income, hint: (r.hint as string).trim(), category: r.cat as string, account: r.acc as string }
+  const p: Planned = { ...base, name: (r.name as string).trim(), amount: income ? a : -a, date: d, saveUp: !!existing?.saveUp && !income, setAside: !!r.aside && income, hint: (r.hint as string).trim(), category: r.cat as string, account: r.acc as string }
   await write(() => A.store.savePlan(p))
 }
 

@@ -2,6 +2,11 @@
 
 Collected feedback, newest at the bottom.
 
+**Status 1.11:** same as the web app: pots (💰 tab) replace saving up, budget carry-over, deficit repayment plans
+and money set aside (migrated on the first start); balancing pots make a budget overrun up later; budget history;
+red required fields; sync every 2 minutes in the foreground; `data_format` 2 — backups and sync files from a newer
+version are refused.
+
 **Status 1.10:** same as the web app: Trade Republic import (same booking ids), sync between devices through
 your own WebDAV server (encrypted backup file; INTERNET permission only for this, off by default),
 adjustable reminders (per bank, per investment, backup), "What's new" after updates (from
