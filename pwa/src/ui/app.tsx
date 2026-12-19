@@ -15,6 +15,7 @@ import { InstallPill, useInstallWay } from './install'
 import { reloadNow, useUpdateReady } from './update'
 import { HelpPage, HelpTopicPage, moreSheet } from './helpcenter'
 import { NavIcon } from './icons'
+import { startSync } from './sync'
 import { initNews } from './whatsnew'
 import { SpielraumViz } from './viz'
 
@@ -127,6 +128,7 @@ export async function boot() {
   await reload()
   initNews(!!A.s && (A.s.data.txs.length > 0 || A.s.data.accounts.length > 0), appToday())
   X.autoBackup()
+  startSync()
   await handleLinks()
   window.addEventListener('hashchange', () => { handleLinks() })
   // a new day changes "today" in the forecast

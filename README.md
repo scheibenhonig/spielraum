@@ -27,6 +27,8 @@ about 0.7 MB. **No internet permission**: all data stays on the phone (SQLite in
     investing; no balance in the file;
   - ISO 20022 CAMT.052/.053/.054 XML, also inside a ZIP.
   - Overlapping exports are fine: each booking has a stable id, duplicates are skipped.
+- **Sync between devices** (web app, ⋮ → Sync): the encrypted backup file on your own WebDAV server;
+  no merging, a conflict asks which device's data to keep. See [docs/sync.md](docs/sync.md).
 - **What's new** (web app): after an update, a chip at the top of the overview shows what changed
   (once per device; all notes under ⋮ → What's new). One file per note in `pwa/src/news/`.
 - **New accounts** (web app): when an import brings an unknown euro account, Spielraum asks whether it

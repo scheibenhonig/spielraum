@@ -72,11 +72,15 @@ export async function openStore(): Promise<void> {
   A.store = await new Store(profileDb(p)).open()
 }
 
+/** called after every reload (i.e. after every change): the sync uses it to upload */
+export const afterReload: (() => void)[] = []
+
 export async function reload(): Promise<State | null> {
   try {
     const s = await computeState(A.store, appToday())
     A.s = s; A.loading = false
     notify()
+    afterReload.forEach((f) => f())
     return s
   } catch (e) {
     console.error(e)
