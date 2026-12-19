@@ -57,7 +57,7 @@ Start `npm run build && npx vite preview --host 127.0.0.1 --port 4173` in `pwa/`
 | Script | Covers |
 |---|---|
 | `run.py` | Demo, import (Volksbank, Revolut, CAMT, ZIP), recurring, budgets, plans, links, backup and restore (also Android backups), delete all, reload |
-| `features.py` | Money set aside, result of the year and deficit, repayment, ideas to save |
+| `features.py` | Pots: a gift put into a pot, money taken out (line “From pots”), result of the year with a deficit, a pot to make it up, ideas to save |
 | `german.py` | Browser language German, every screen and dialog without English, help topics, ⓘ, language switch, no page wider than 360/390/412 px |
 | `autobackup.py` | Automatic backup into a folder (File System Access) |
 | `install.py` | “Als App installieren” pill (Chrome prompt, iPhone help, installed app, hide for 30 days) |
