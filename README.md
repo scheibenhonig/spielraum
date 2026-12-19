@@ -47,9 +47,10 @@ about 0.7 MB. **No internet permission**: all data stays on the phone (SQLite in
   accounts, also those not counted, plus cash at brokers), *within days* (stocks, ETFs, funds) and
   *long-term*. Investments (Scalable, Quirion …) are entered by hand with their value and date
   (brokers' exports are not needed); every update is kept, so a chart shows them over time. Values
-  older than 30 days get a reminder. Never part of the Spielraum.
+  older than 30 days get a reminder (adjustable per investment). Never part of the Spielraum.
 - **Reminders per source** (bank): when a bank's newest data (booking, balance or import) is older
-  than 7 days.
+  than 7 days. Web app: ⋮ → Reminders sets the days per bank, per investment and for the backup
+  (0 = off; also in an investment's menu). Stored as settings, so they travel with backups and sync.
 - **Recurring payments**: suggestions to ✓ confirm / ✕ reject, grouped by income / spending, status
   or category. Full-screen page with an amount chart, expected amount, end date ("end by"), main
   income, and **split into two** (two contracts at one company; split automatically when several
