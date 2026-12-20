@@ -9,9 +9,9 @@ export type DueState = 'PAID' | 'OPEN' | 'NOT_FOUND' | 'SKIPPED' | 'ASSUMED'
 /** whether a due counts in the Spielraum (OPEN: expected later or overdue; NOT_FOUND: export covers the date, no booking) */
 export const stateCounted = (s: DueState) => s === 'OPEN' || s === 'NOT_FOUND'
 
-export type Bucket = 'MONEY_IN' | 'FIXED_PAID' | 'VARIABLE' | 'TRANSFER' | 'PLANNED_PAID' | 'EXCLUDED'
+export type Bucket = 'MONEY_IN' | 'FIXED_PAID' | 'BUDGET' | 'VARIABLE' | 'TRANSFER' | 'PLANNED_PAID' | 'EXCLUDED'
 export const BUCKET_LABEL: Record<Bucket, string> = {
-  MONEY_IN: 'Income received', FIXED_PAID: 'Fixed costs paid', VARIABLE: 'Variable spending',
+  MONEY_IN: 'Income received', FIXED_PAID: 'Fixed costs paid', BUDGET: 'Spending in budgets', VARIABLE: 'Other variable spending',
   TRANSFER: 'Transfers', PLANNED_PAID: 'Planned, paid', EXCLUDED: 'Not in the Spielraum',
 }
 
@@ -36,6 +36,8 @@ export interface Forecast {
   today: D; cycle: Cycle; balance: number; accounts: Account[]; sources: Source[]; dues: Due[]
   openOut: number; openIn: number; budgets: BudgetLine[]
   moneyIn: number; fixedPaid: number; variableSpent: number; transfers: number; excluded: number
+  /** the part of [variableSpent] in categories with a budget (bucket BUDGET; the rest is bucket VARIABLE) */
+  budgetSpent: number
   refundsOpen: number; refundShortfall: number; countedPart: Map<string, number>
   plannedPaid: number; plannedOpen: number; plannedOpenSaveUp: number; savings: number
   plans: PlanState[]; buckets: Map<string, Bucket>; spendByCategory: Map<string, number>
@@ -142,6 +144,7 @@ export function computeForecast(inp: ForecastInput): Forecast {
   const openPlans = planStates.filter((ps) => !isRefund(ps.plan) && psOpen(ps) && !isAfter(ps.plan.date, end) && !isBefore(ps.plan.date, start) && planCounted(ps))
   const openRefunds = planStates.filter((ps) => isRefund(ps.plan) && psOpen(ps))
   const cycleTxs = txs.filter((t) => countedIds.has(t.account) && inCycle(t.date))
+  let budgetSpent = 0
   let moneyIn = 0, fixedPaid = 0, variable = 0, transfers = 0, excluded = 0, plannedPaid = 0, setAsideSum = 0
   const spend = new Map<string, number>()
   const buckets = new Map<string, Bucket>()
@@ -160,6 +163,7 @@ export function computeForecast(inp: ForecastInput): Forecast {
     if (c === TRANSFER) { transfers += a; buckets.set(t.id, 'TRANSFER') }
     else if (a > 0) { moneyIn += a; buckets.set(t.id, 'MONEY_IN') }
     else if (paidIds.has(t.id)) { fixedPaid += a; buckets.set(t.id, 'FIXED_PAID') }
+    else if (c in budgets) { variable += a; budgetSpent += a; buckets.set(t.id, 'BUDGET') }
     else { variable += a; buckets.set(t.id, 'VARIABLE') }
     // budgets cover all spending of their category (recurring payments too); refunds reduce them
     if (!notSpending.has(c)) spend.set(c, (spend.get(c) ?? 0) - a)
@@ -204,7 +208,7 @@ export function computeForecast(inp: ForecastInput): Forecast {
   const srcAsOf = sources.filter((s) => s.accounts.some((a) => counted.some((c) => c.id === a.id))).map((s) => s.asOf).filter((x): x is D => x !== null)
   return {
     today, cycle, balance, accounts: counted, sources, dues: sortedDues, openOut, openIn, budgets: budgetLines,
-    moneyIn, fixedPaid, variableSpent: variable, transfers, excluded, plannedPaid, plannedOpen, plannedOpenSaveUp, savings,
+    moneyIn, fixedPaid, variableSpent: variable, budgetSpent, transfers, excluded, plannedPaid, plannedOpen, plannedOpenSaveUp, savings,
     plans: planStates, buckets, refundsOpen: sum(openRefunds.map(psRemaining)), refundShortfall, countedPart, spendByCategory,
     fixedMonthlyOut: sum(confirmed.filter((r) => r.sign < 0).map(monthly)), fixedMonthlyIn: sum(confirmed.filter((r) => r.sign > 0).map(monthly)),
     lowBalance: low, lowDate, setAside: setAsideSum, plannedOpenAside, reserveReleased: release, deficitRepay: repay, potDeposits, potOverflow,
