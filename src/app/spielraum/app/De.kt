@@ -1252,5 +1252,8 @@ This backup comes from a newer Spielraum version. Please update the app first, t
 The data on the server comes from a newer Spielraum version. Please update the app on this device first; nothing was changed.	Die Daten auf dem Server stammen aus einer neueren Spielraum-Version. Bitte aktualisiere zuerst die App auf diesem Gerät; es wurde nichts verändert.
 Put the money into a pot when it arrives (gift, bonus …) — income only	Das Geld bei Eingang in einen Topf legen (Geschenk, Bonus …) – nur Einnahmen
 It counts in the Spielraum of the cycle it is due in, until a booking with a similar amount around the date is found. To save up for it bit by bit, make a pot instead (💰 Pots). Money put into a pot on arrival never raises the Spielraum.	Zählt im Spielraum des Zyklus, in dem es fällig ist, bis eine Buchung mit ähnlichem Betrag um das Datum gefunden wird. Um nach und nach dafür anzusparen, lege stattdessen einen Topf an (💰 Töpfe). Geld, das bei Eingang in einen Topf kommt, erhöht den Spielraum nie.
+Look for a new version	Nach neuer Version suchen
+Reload	Neu laden
+Your data stays as it is. A newer version of Spielraum may fix this: look for one, or reload. If it happens again, please make a backup (⋮ → Back up data) and report the message.	Deine Daten bleiben, wie sie sind. Eine neuere Version von Spielraum behebt das vielleicht: such danach oder lade neu. Passiert es wieder, mach bitte ein Backup (⋮ → Daten sichern) und melde die Meldung.
 """
 }
