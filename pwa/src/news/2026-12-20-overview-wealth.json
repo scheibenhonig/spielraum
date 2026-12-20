@@ -1,0 +1,11 @@
+{
+  "id": "2026-12-20-overview-wealth",
+  "en": {
+    "title": "Clearer overview, wealth over time, own names",
+    "text": "The overview splits variable spending: “Spending in budgets” (only budgets over their limit are named) right above “Still free in budgets” (the budgets with money left), and “Other variable spending” without a budget. Tap a line for the Budgets tab, tap the number (›) for its bookings. New under Wealth: your wealth over the whole time of your data, with a forecast for the next 6 months (dashed). Recurring payments can get a name of your own: open one → Rename…. And if something ever goes wrong, the app looks for a new version at once."
+  },
+  "de": {
+    "title": "Übersichtlichere Übersicht, Vermögensverlauf, eigene Namen",
+    "text": "Die Übersicht teilt die variablen Ausgaben auf: „Ausgaben in Budgets“ (genannt werden nur überschrittene Budgets) direkt über „Noch frei in Budgets“ (die Budgets mit Rest) und „Sonstige variable Ausgaben“ ohne Budget. Antippen der Zeile öffnet den Budgets-Reiter, Antippen der Zahl (›) ihre Buchungen. Neu unter Vermögen: dein Vermögen über die ganze Zeit deiner Daten, mit einer Prognose für die nächsten 6 Monate (gestrichelt). Wiederkehrende Zahlungen bekommen auf Wunsch einen eigenen Namen: öffnen → Umbenennen…. Und falls einmal etwas schiefgeht, sucht die App sofort nach einer neuen Version."
+  }
+}

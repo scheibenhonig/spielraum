@@ -2,7 +2,7 @@ import { t as T, tr as TR } from '../i18n'
 import { type ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type D, daysBetween, minusDays, plusDays, plusMonths } from '../core/dates'
-import { Categories, Keys, OTHER, notSpending } from '../core/categories'
+import { Categories, Keys, OTHER, notSpending, TRANSFER } from '../core/categories'
 import { Carry, CARRY_LABEL, type CarryMode, type BudgetKind, type CycleRow, KIND_LABEL, KIND_SHORT, budgetHistory, startPot } from '../core/carry'
 import { History } from '../core/cycle'
 import { type Bucket, stateCounted } from '../core/forecast'
@@ -14,10 +14,11 @@ import { RecState, UNLINKED, canSplit, keyMatches, matches } from '../core/recur
 import { searchMatches, amountMatches } from '../core/search'
 import { Text } from '../core/text'
 import { assetKinds, wealthHistory, wealthSummary, ASSET_LABEL } from './wealthui'
+import { wealthTimeline } from '../core/wealth'
 import { isDue } from '../core/reminders'
 import { type State, K, cycleText } from '../data/compute'
 import { A, back, notify, open, goTab, write, replacePage } from './ctx'
-import { Btn, BarChart, PotChart, type Bar, Card, Chip, Chips, Divider, LineChart, type Marker, Note, Progress, Row, Section, amountClass, choose, confirmDialog, form, message, toast } from './kit'
+import { Btn, BarChart, PotChart, type Bar, Card, Chip, Chips, Divider, LineChart, type Marker, Note, Progress, Row, Section, amountClass, choose, confirmDialog, form, message, needs, toast } from './kit'
 import { accountLabel, date, day, money, moneyShort, monthLong, monthName, monthShort } from './format'
 import * as X from './actions'
 import { PotRows, balanceOverrun } from './pots'
@@ -147,6 +148,12 @@ export function RecPage({ s, r }: { s: State; r: RecItem }) {
       </Card>
       <Section>{T('Change')}</Section>
       <Card>
+        <ActionRow label={T('Rename…')} sub={r.nameAuto ? T`from the bookings: ${r.nameAuto} · tap to change` : T('a name of your own, e.g. “Rent” instead of the landlord')} onClick={async () => {
+          const f = await form(T('Rename'), [{ key: 'n', label: T('Name'), value: r.name, required: true }], { ok: T('Save'), neutral: r.nameAuto ? T('Name from the bookings') : undefined, validate: (v) => needs(v, { n: 'text' }) })
+          if (!f) return
+          const name = 'neutral' in f ? '' : String(f.n).trim()
+          await write(() => A.store.setSetting(`recname:${r.id}`, name && name !== (r.nameAuto ?? r.name) ? name : null))
+        }} />
         <ActionRow label={T('＋ Add a missing booking')} sub={T('a booking that was not recognised as part of it')} onClick={() => open({ t: 'recAdd', id: r.id })} />
         <ActionRow label={T('Set expected amount…')} sub={T('used for the next payments')} onClick={async () => { const c = await X.askAmount(T('Expected amount'), abs(effAmount(r)), T`Used for the next payments of ${r.name}.`); if (typeof c === 'number') await write(() => A.store.setRec(r.id, r.status, r.sign * abs(c))) }} />
         {r.userAmount !== null && <ActionRow label={T('Use the amount of the bookings')} onClick={() => write(() => A.store.setRec(r.id, r.status, null))} />}
@@ -430,8 +437,16 @@ export function ReviewPage({ s }: { s: State }) {
 export function WealthPage({ s }: { s: State }) {
   const w = wealthSummary(s.accounts, s.data.assets, s.fc.today)
   const hist = wealthHistory(s.data.assetValues)
+  // the whole time of the data, then 6 months ahead (dashed)
+  const past = wealthTimeline(s.accounts, s.data.txs, s.data.assets, s.data.assetValues, s.fc.today)
+  const proj = computeProjection(s.fc, s.recs, s.data.txs, s.data.budgets, 183, (c) => c === TRANSFER)
+  const now = past.length ? past[past.length - 1][1] : 0
+  const timeline: [D, number][] = past.length ? [...past, ...proj.points.filter((_, i) => i > 0 && (i % 7 === 0 || i === proj.points.length - 1)).map((p) => [p.date, now + p.balance - s.fc.balance] as [D, number])] : []
   return <PageFrame title={T('Wealth & liquidity')}>
     <Card><Row label={T('Total')} value={money(w.total)} bold /><div class="sub">{T('Not part of the Spielraum. Values of investments are entered by hand — update them when you look into the broker\'s app.')}</div></Card>
+    {timeline.length >= 2 && <><Section>{T('Wealth over time')}</Section><Card>
+      <LineChart points={timeline} color="var(--green)" dots={false} today={s.fc.today} dashFrom={s.fc.today} />
+      <div class="sub">{T('Accounts worked back from today\'s balance with their bookings; investments with the values you entered (before the first one: that one). Dashed: the next 6 months with the confirmed recurring payments and your budgets, without transfers between your accounts; investments stay as they are.')}</div></Card></>}
     {hist.length >= 2 && <ChartCard title={T('Investments & savings over time')} pts={hist} color="var(--green)" dots={hist.length <= 40} />}
     {assetKinds.map((kind) => {
       const assets = s.data.assets.filter((a) => a.kind === kind)
