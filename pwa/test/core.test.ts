@@ -392,9 +392,9 @@ describe('core port of CoreTest.kt', () => {
     expect([pc.of(ins[0]), pc.of(ins[1])]).toEqual(['housing', 'insurance'])
     expect(Patterns.error('(unclosed')).not.toBe(null)
     // buckets add up
-    for (const b of ['MONEY_IN', 'FIXED_PAID', 'VARIABLE', 'TRANSFER', 'PLANNED_PAID', 'EXCLUDED'] as const) {
+    for (const b of ['MONEY_IN', 'FIXED_PAID', 'BUDGET', 'VARIABLE', 'TRANSFER', 'PLANNED_PAID', 'EXCLUDED'] as const) {
       const s = all.filter((t) => fc.buckets.get(t.id) === b).reduce((a, t) => a + t.amount, 0)
-      const line = { MONEY_IN: fc.moneyIn, FIXED_PAID: fc.fixedPaid, VARIABLE: fc.variableSpent, TRANSFER: fc.transfers, PLANNED_PAID: fc.plannedPaid, EXCLUDED: fc.excluded }[b]
+      const line = { MONEY_IN: fc.moneyIn, FIXED_PAID: fc.fixedPaid, BUDGET: fc.budgetSpent, VARIABLE: fc.variableSpent - fc.budgetSpent, TRANSFER: fc.transfers, PLANNED_PAID: fc.plannedPaid, EXCLUDED: fc.excluded }[b]
       expect(s).toBe(line)
     }
     const cs = cycleLiquiditySeries(fc, merged, all, {})

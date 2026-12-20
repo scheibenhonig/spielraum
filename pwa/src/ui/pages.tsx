@@ -305,7 +305,7 @@ export function BudgetPage({ s, cat }: { s: State; cat: string }) {
   const selCycle = sel ? done.find((c) => c.start === sel)! : null
   const inBudget = selCycle
     ? s.txs.filter((t) => counted.has(t.account) && t.date >= selCycle.start && t.date <= selCycle.end && s.cat.of(t) === cat)
-    : s.txs.filter((t) => { const bk = fc.buckets.get(t.id); return (bk === 'VARIABLE' || bk === 'MONEY_IN' || bk === 'FIXED_PAID') && s.cat.of(t) === cat })
+    : s.txs.filter((t) => { const bk = fc.buckets.get(t.id); return (bk === 'VARIABLE' || bk === 'BUDGET' || bk === 'MONEY_IN' || bk === 'FIXED_PAID') && s.cat.of(t) === cat })
   const selRow = sel ? rows.find((r) => r.start === sel) ?? null : null
   const selName = sel ? monthName(sel, plusMonths) : ''
   const byId = new Map(s.data.txs.map((t) => [t.id, t]))
@@ -385,7 +385,7 @@ export function BudgetAddPage({ s, cat, from, to }: { s: State; cat: string; fro
   const counted = new Set(s.fc.accounts.map((a) => a.id))
   const cand = from && to
     ? s.txs.filter((t) => counted.has(t.account) && t.date >= from && t.date <= to && t.amount < 0 && s.cat.of(t) !== cat && !notSpending.has(s.cat.of(t)))
-    : s.txs.filter((t) => { const b = s.fc.buckets.get(t.id); return (b === 'VARIABLE' || b === 'FIXED_PAID') && s.cat.of(t) !== cat })
+    : s.txs.filter((t) => { const b = s.fc.buckets.get(t.id); return (b === 'VARIABLE' || b === 'BUDGET' || b === 'FIXED_PAID') && s.cat.of(t) !== cat })
   return <PageFrame title={T`Add to ${Categories.name(cat)}`}>
     <div class="sub big" style="padding:4px 16px">{(from ? T`Bookings of ${monthName(from, plusMonths)} from other categories.` : T('Bookings of this cycle from other categories.')) + ' ' + T`Tap one to move it into ${Categories.name(cat)}.`}</div>
     <SearchableTxList s={s} hint={T('Search name, purpose, amount')} empty={T('Nothing to add.')} list={(q) => (q === '' ? cand : cand.filter((t) => searchMatches(t, q, Categories.name(s.cat.of(t)))))}
