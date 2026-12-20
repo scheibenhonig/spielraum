@@ -14,11 +14,14 @@ export const Section = (p: { children?: ComponentChildren; onClick?: () => void 
 
 export const Divider = () => <div class="divider" />
 
-export function Row(p: { label: ComponentChildren; value?: ComponentChildren; color?: string; bold?: boolean; sub?: ComponentChildren; onClick?: () => void; right?: ComponentChildren; class?: string }) {
+/** [onValue]: the number is a target of its own (shown with ›); the rest of the row does [onClick] */
+export function Row(p: { label: ComponentChildren; value?: ComponentChildren; color?: string; bold?: boolean; sub?: ComponentChildren; onClick?: () => void; onValue?: () => void; right?: ComponentChildren; class?: string }) {
   return (
     <div class={`row ${p.onClick ? 'click' : ''} ${p.bold ? 'bold' : ''} ${p.class ?? ''}`} onClick={p.onClick ? (e) => { e.stopPropagation(); p.onClick!() } : undefined}>
       <div class="l"><div class="t">{p.label}</div>{p.sub != null && p.sub !== '' && <div class="sub">{p.sub}</div>}</div>
-      {p.value != null && <div class={`v mono ${p.color ?? ''}`}>{p.value}</div>}
+      {p.value != null && (p.onValue
+        ? <div class={`v mono click vtarget ${p.color ?? ''}`} onClick={(e) => { e.stopPropagation(); p.onValue!() }}>{p.value} ›</div>
+        : <div class={`v mono ${p.color ?? ''}`}>{p.value}</div>)}
       {p.right}
     </div>
   )
@@ -230,7 +233,8 @@ export function Ring(p: { free: number; income: number }) {
 export interface Marker { date: D; label: string }
 
 /** A line chart of values over time; hover / touch shows the value at that point. */
-export function LineChart(p: { points: [D, number][]; color?: string; dots?: boolean; zero?: boolean; height?: number; today?: D; markers?: Marker[]; id?: string }) {
+/** [dashFrom]: the line from this day on is dashed (a forecast) */
+export function LineChart(p: { points: [D, number][]; color?: string; dots?: boolean; zero?: boolean; height?: number; today?: D; markers?: Marker[]; id?: string; dashFrom?: D }) {
   const [sel, setSel] = useState<number | null>(null)
   const W = 640, H = p.height ?? 180
   const pts = p.points
@@ -243,7 +247,10 @@ export function LineChart(p: { points: [D, number][]; color?: string; dots?: boo
   const x = (d: number) => (t1 === t0 ? (left + right) / 2 : left + ((right - left) * (d - t0)) / (t1 - t0))
   const y = (v: number) => bottom - ((bottom - top) * (v - lo)) / (hi - lo)
   const color = p.color ?? 'var(--accent)'
-  const path = pts.map(([d, v], i) => `${i ? 'L' : 'M'}${x(epoch(d)).toFixed(1)} ${y(v).toFixed(1)}`).join(' ')
+  const seg = (ps: [D, number][]) => ps.map(([d, v], i) => `${i ? 'L' : 'M'}${x(epoch(d)).toFixed(1)} ${y(v).toFixed(1)}`).join(' ')
+  const cut = p.dashFrom ? pts.findIndex(([d]) => d >= p.dashFrom!) : -1
+  const path = seg(cut > 0 ? pts.slice(0, cut + 1) : pts)
+  const future = cut > 0 ? seg(pts.slice(cut)) : ''
   const onMove = (e: any) => {
     const el = e.currentTarget as SVGSVGElement
     const rect = el.getBoundingClientRect()
@@ -276,6 +283,7 @@ export function LineChart(p: { points: [D, number][]; color?: string; dots?: boo
       <line x1={left} x2={right} y1={bottom} y2={bottom} stroke="var(--line)" />
       {p.zero !== false && lo < 0 && hi > 0 && <line x1={left} x2={right} y1={y(0)} y2={y(0)} stroke="var(--red)" stroke-dasharray="6 4" />}
       <path d={path} fill="none" stroke={color} stroke-width="2.5" stroke-linejoin="round" />
+      {future && <path d={future} fill="none" stroke={color} stroke-width="2.5" stroke-dasharray="6 5" stroke-linejoin="round" />}
       {p.dots !== false && pts.length <= 60 && pts.map(([d, v]) => <circle cx={x(epoch(d))} cy={y(v)} r="3.2" fill={color} />)}
       {p.today && epoch(p.today) >= t0 && epoch(p.today) <= t1 && <g>
         <line x1={x(epoch(p.today))} x2={x(epoch(p.today))} y1={top} y2={bottom} stroke="var(--sub)" stroke-dasharray="3 3" />

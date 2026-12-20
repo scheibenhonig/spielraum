@@ -100,6 +100,8 @@ export interface RecItem {
   userAmount: number | null
   endDate: D | null
   tol: number | null
+  /** the name from the bookings, when the user gave it a name of their own (setting recname:<id>) */
+  nameAuto?: string
 }
 
 export function rec(p: Partial<RecItem> & Pick<RecItem, 'id' | 'key' | 'sign' | 'name' | 'period' | 'amount' | 'lastDate' | 'category' | 'account'>): RecItem {

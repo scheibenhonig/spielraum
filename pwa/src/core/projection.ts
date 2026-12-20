@@ -16,17 +16,18 @@ export function monthEnds(r: ProjectionResult): Point[] {
 }
 
 /** Liquidity projection for the next months. */
-export function computeProjection(fc: Forecast, recs: RecItem[], txs: Tx[], budgets: Record<string, number>, days = 183): ProjectionResult {
+/** [skip]: categories left out (the wealth forecast skips transfers: the money stays in the wealth) */
+export function computeProjection(fc: Forecast, recs: RecItem[], txs: Tx[], budgets: Record<string, number>, days = 183, skip: (category: string) => boolean = () => false): ProjectionResult {
   const today = fc.today
   const last = plusDays(today, days - 1)
   const counted = new Set(fc.accounts.map((a) => a.id))
   const delta = new Map<D, number>()
   const add = (d: D, v: number) => delta.set(d, (delta.get(d) ?? 0) + v)
   // the current cycle: exactly the open items of the forecast (overdue ones today)
-  for (const d of fc.dues) if (stateCounted(d.state)) add(isBefore(d.date, today) ? today : d.date, d.amount)
+  for (const d of fc.dues) if (stateCounted(d.state) && !skip(d.item.category)) add(isBefore(d.date, today) ? today : d.date, d.amount)
   // later: every confirmed item on its expected days
   for (const r of recs) {
-    if (r.status !== 'CONFIRMED' || !counted.has(r.account)) continue
+    if (r.status !== 'CONFIRMED' || !counted.has(r.account) || skip(r.category)) continue
     let mx: D | null = null
     for (const t of txs) if (matches(t, r) && (mx === null || t.date > mx)) mx = t.date
     const anchor = mx !== null && isAfter(mx, r.lastDate) ? mx : r.lastDate

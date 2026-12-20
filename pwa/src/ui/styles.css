@@ -276,3 +276,5 @@ label.f { display: block; margin: 10px 0 4px; font-size: 12.5px; color: var(--su
 .lock input { text-align: center; font-size: 24px; letter-spacing: .3em; }
 .lock-err { min-height: 22px; margin: 6px 0 2px; font-size: 14px; }
 .lock-link { border: 0; background: none; color: var(--sub); padding: 14px; cursor: pointer; font-size: 14px; }
+/* a number that is a tap target of its own (Row onValue) */
+.row .v.vtarget { padding: 6px 0 6px 10px; margin: -6px 0; }
