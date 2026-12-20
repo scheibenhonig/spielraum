@@ -1295,5 +1295,8 @@ Also unlock Spielraum with fingerprint or face? The PIN keeps working.	Spielraum
 Unlock Spielraum	Spielraum entsperren
 Use PIN	PIN verwenden
 Not now	Nicht jetzt
+Look for a new version	Nach neuer Version suchen
+Reload	Neu laden
+Your data stays as it is. A newer version of Spielraum may fix this: look for one, or reload. If it happens again, please make a backup (⋮ → Back up data) and report the message.	Deine Daten bleiben, wie sie sind. Eine neuere Version von Spielraum behebt das vielleicht: such danach oder lade neu. Passiert es wieder, mach bitte ein Backup (⋮ → Daten sichern) und melde die Meldung.
 """
 }

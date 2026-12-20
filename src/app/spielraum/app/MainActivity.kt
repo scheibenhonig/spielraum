@@ -166,7 +166,9 @@ class State(val data: Data, val settings: Map<String, String>, val cat: Categori
         fun modeOf(settings: Map<String, String>): CycleMode =
             try { CycleMode.valueOf(settings[Keys2.CYCLE_MODE] ?: "SALARY") } catch (_: Exception) { CycleMode.SALARY }
 
-        fun compute(store: Store): State {
+        /** [round]: a change needs another pass; the state must settle (see pwa/test/settle.test.ts) */
+        fun compute(store: Store, round: Int = 0): State {
+            if (round >= 12) throw IllegalStateException("state did not settle")
             val data0 = store.load()
             val settings = store.settings()
             val today = LocalDate.now()
@@ -199,20 +201,20 @@ class State(val data: Data, val settings: Map<String, String>, val cat: Categori
                 }
                 store.setSetting("migrated_reimbursable", "1")
                 if (plans.isNotEmpty()) AppLog.i("migrated ${plans.size} reimbursable bookings to refunds")
-                return compute(store)
+                return compute(store, round + 1)
             }
             // a booking added by hand with a date in the future is an expected one (1.4 counted it at once)
             val future = data0.txs.filter { Manual.isManual(it) && it.date.isAfter(today) }
             if (future.isNotEmpty()) {
                 for (t in future) { store.savePlan(Manual.toPlan(t, today, t.categoryOverride ?: cat.of(t))); store.deleteTx(t.id) }
                 AppLog.i("${future.size} future manual bookings became expected entries")
-                return compute(store)
+                return compute(store, round + 1)
             }
             val detected = Recurring.detect(data0.txs.filter { treat.of(it) == Treat.COUNT }, cat::of, dataEnd = { a -> asOf[a] ?: today }, split = split)
             // which bookings really belong to each item: usual amount, one per period, a shared word
             val merged = Recurring.applyProfiles(Recurring.merge(data0.recs, detected, data0.txs), data0.txs)
             store.saveRecs(merged)
-            if (Profiles.confirmDemo(store, merged)) return compute(store)
+            if (Profiles.confirmDemo(store, merged)) return compute(store, round + 1)
             // a category chosen on a recurring payment applies to all its bookings
             val (catTxs, recs) = Recurring.withCategories(data0.txs, merged,
                 settings.filter { it.key.startsWith("reccat:") }.mapKeys { it.key.removePrefix("reccat:") })
@@ -293,12 +295,14 @@ class State(val data: Data, val settings: Map<String, String>, val cat: Categori
                         outs = r.releases.map { PotOut(it.first, it.second) }), name)
                     store.setSetting(Reserves.key(r.id), null)
                 }
-                if (changed) return compute(store)
+                if (changed) return compute(store, round + 1)
             }
             // pots, cycle by cycle since the oldest one; finished cycles keep their deposit
             val allCycles = History.cycles(cycle, data0.txs, day, 36) + cycle
             val counted = accounts.filter { it.include }.map { it.id }.toSet()
             val potRows = HashMap<String, List<PotRow>>()
+            // all pots in one pass (one pass per pot did not settle with many older pots, e.g. after a restore)
+            var potsChanged = false
             for (p in pots) {
                 val rows = Pots.timeline(p, allCycles.map { it.start to it.end }) { s0, e0 ->
                     -data0.txs.filter { it.account in counted && !it.date.isBefore(s0) && !it.date.isAfter(e0) && cat.of(it) == p.cat }.sumOf { it.amount }
@@ -306,15 +310,16 @@ class State(val data: Data, val settings: Map<String, String>, val cat: Categori
                 if (p.closed == null && Pots.balancingDone(p, rows)) {
                     val rest = rows.lastOrNull()?.balance ?: 0
                     store.setSetting(Pots.key(p.id), Pots.value(p.copy(closed = today, outs = if (rest > 0) p.outs + PotOut(today, rest) else p.outs)))
-                    return compute(store)
+                    potsChanged = true; continue
                 }
                 val keep = rows.filter { it.start != cycle.start && !it.fixed }
                 if (keep.isNotEmpty()) {
                     store.setSetting(Pots.key(p.id), Pots.value(p.copy(dep = p.dep + keep.associate { it.start to it.deposit })))
-                    return compute(store)
+                    potsChanged = true; continue
                 }
                 potRows[p.id] = rows
             }
+            if (potsChanged) return compute(store, round + 1)
             val potFx = Pots.effect(pots, potRows, cycle.start, cycle.end)
             val reserves = Reserves.parse(settings)
             val deficitPlans = Deficit.parse(settings)
@@ -336,7 +341,7 @@ class State(val data: Data, val settings: Map<String, String>, val cat: Categori
                 var left = maxOf(0, spentC - limit)
                 for (p in ps) {
                     val take = minOf(p.cap ?: p.advance ?: 0, left); left -= take
-                    if (take != (p.advance ?: 0)) { store.setSetting(Pots.key(p.id), Pots.value(p.copy(advance = take, goal = take))); return compute(store) }
+                    if (take != (p.advance ?: 0)) { store.setSetting(Pots.key(p.id), Pots.value(p.copy(advance = take, goal = take))); return compute(store, round + 1) }
                 }
             }
             // expected income put aside on arrival: when its booking is there, the reserve is made (once; it becomes a pot)
@@ -349,7 +354,7 @@ class State(val data: Data, val settings: Map<String, String>, val cat: Categori
                     store.setSetting(Reserves.key(r.id), Reserves.value(r)); made = true
                 }
             }
-            if (made) return compute(store)
+            if (made) return compute(store, round + 1)
             val avg = Budgets.average(today, data.txs, recs, fc.accounts.map { it.id }.toSet(), cat::of, treat = treat::of, amountOf = { fc.countedPart[it.id] ?: it.amount })
             return State(data, settings, cat, recs, fc, avg, treat, accounts, emptyList(), reserves, deficitPlans, startsAll, pots, potRows)
         }
@@ -909,9 +914,20 @@ class MainActivity : Activity() {
                 }
             } catch (e: Throwable) {
                 AppLog.e("compute failed", e)
-                runOnUiThread { Ui.error(this, L("Something went wrong"), e) }
+                runOnUiThread { computeFailed(e) }
             }
         }
+    }
+
+    /** the data could not be computed: a newer version may have fixed it (the data stays); or reload */
+    private fun computeFailed(e: Throwable) {
+        AlertDialog.Builder(this).setTitle(L("Something went wrong"))
+            .setMessage(I18n.tr(e.message ?: e.toString()) + "\n\n" + L("Your data stays as it is. A newer version of Spielraum may fix this: look for one, or reload. If it happens again, please make a backup (⋮ → Back up data) and report the message."))
+            .setPositiveButton(L("Look for a new version")) { _, _ ->
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/scheibenhonig/spielraum/releases/latest"))) } catch (_: Exception) { }
+            }
+            .setNeutralButton(L("Reload")) { _, _ -> reload() }
+            .setNegativeButton(L("Close"), null).show()
     }
 
     /** database change in the background, then recompute */

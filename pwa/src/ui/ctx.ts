@@ -4,7 +4,9 @@ import { today as todayFn } from '../core/dates'
 import type { Bucket } from '../core/forecast'
 import { type State, computeState } from '../data/compute'
 import { Profiles, Store, profileDb } from '../data/store'
-import { message } from './kit'
+import { confirmDialog, message } from './kit'
+import { t as T } from '../i18n'
+import { findUpdate, reloadNow } from './update'
 
 export type Page =
   | { t: 'booking'; id: string } | { t: 'rec'; id: string } | { t: 'liquidity' } | { t: 'review' } | { t: 'plan'; id: string }
@@ -89,7 +91,11 @@ export async function reload(): Promise<State | null> {
   } catch (e) {
     console.error(e)
     A.loading = false; notify()
-    await message('Something went wrong', (e as Error).message ?? String(e))
+    // a newer version may have fixed it: offer it at once, so nobody has to delete the site data (the data stays)
+    const text = T((e as Error).message ?? String(e))
+    const update = await findUpdate()
+    if (await confirmDialog(T('Something went wrong'), text + '\n\n' + (update ? T('A new version of Spielraum is there; it may fix this. Your data stays as it is.')
+      : T('Reloading keeps your data. If it happens again, please make a backup (⋮ → Back up data) and report the message.')), update ? T('Load new version') : T('Reload'))) reloadNow()
     return null
   }
 }

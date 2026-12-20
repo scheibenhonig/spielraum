@@ -9,6 +9,7 @@ import { useEffect, useState } from 'preact/hooks'
  * it reloads by itself when it comes back.
  */
 let ready = false
+let registration: ServiceWorkerRegistration | null = null
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 
@@ -29,6 +30,7 @@ export function registerServiceWorker(url: string) {
   const found = () => { if (hadController && !ready) { ready = true; emit() } }
   sw.addEventListener('controllerchange', found)
   sw.register(url).then((reg) => {
+    registration = reg
     // a new version was installed and has taken over (skipWaiting): more reliable than controllerchange alone
     reg.addEventListener('updatefound', () => {
       const w = reg.installing
@@ -43,6 +45,17 @@ export function registerServiceWorker(url: string) {
     })
     setInterval(() => { if (document.visibilityState === 'visible') check() }, 2 * CHECK_MS)
   }).catch(() => { /* offline support is optional */ })
+}
+
+/** looks for a new version now (after an error: it may be fixed there); true when one is ready to load */
+export async function findUpdate(waitMs = 6000): Promise<boolean> {
+  const reg = registration
+  if (ready || !reg) return ready
+  try { await reg.update() } catch { return false }
+  // a new version installs in the background and takes over at once (skipWaiting)
+  const until = Date.now() + waitMs
+  while (!ready && (reg.installing || reg.waiting) && Date.now() < until) await new Promise((r) => setTimeout(r, 200))
+  return ready
 }
 
 /** for tests: pretend an update is ready */
