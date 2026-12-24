@@ -685,6 +685,7 @@ fun main(args: Array<String>) {
     remindTests()
     potTests()
     dataFormatTests()
+    lockTests()
     println("all core tests OK")
 }
 
@@ -868,4 +869,14 @@ fun dataFormatTests() {
     check(!DataFormat.tooNew(mapOf(DataFormat.KEY to DataFormat.VERSION.toString()))) { "own format is fine" }
     check(DataFormat.tooNew(mapOf(DataFormat.KEY to (DataFormat.VERSION + 1).toString()))) { "newer format refused" }
     println("data format: OK")
+}
+
+fun lockTests() {
+    check(Lock.validPin("1234") && Lock.validPin("123456789012")) { "4 to 12 digits" }
+    check(listOf("123", "1234567890123", "12a4", "", " 1234").none { Lock.validPin(it) }) { "invalid PINs" }
+    eq(listOf(0, 4, 5, 6, 7, 50).map { Lock.waitMs(it) }, listOf(0L, 0L, 30_000L, 60_000L, 120_000L, 900_000L), "wait after wrong PINs")
+    eq(Lock.waitLeft(5, 1000, 11_000), 20_000L, "wait left")
+    eq(Lock.waitLeft(5, 9_000_000_000_000, 1000), 30_000L, "wait left with a changed clock")
+    eq(Lock.hash("1234", "salt", 1000), "fef292d231f6e6f5e787b22db128b0e50d2e75d0c3d7f2989e77f7202646717b", "PIN hash as in the web app")
+    println("PIN lock: OK")
 }

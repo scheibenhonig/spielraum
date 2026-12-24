@@ -87,6 +87,7 @@ import app.spielraum.core.PlanStatus
 import app.spielraum.core.Planned
 import app.spielraum.core.Plans
 import app.spielraum.core.Links
+import app.spielraum.core.Lock
 import app.spielraum.core.Search
 import app.spielraum.core.Budgets
 import app.spielraum.core.Projection
@@ -429,14 +430,15 @@ class MainActivity : Activity() {
         window.navigationBarColor = CARD
         @Suppress("DEPRECATION")
         if (!Ui.night) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        setContentView(shell())
+        root = shell()
+        setContentView(root)
         reload()
-        if (saved == null) handleIntent(intent)
+        if (saved == null) { val i = intent; whenUnlocked { handleIntent(i) } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleIntent(intent)
+        whenUnlocked { handleIntent(intent) }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -450,8 +452,26 @@ class MainActivity : Activity() {
         else if (tab != 0) { tab = 0; render() } else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
+    override fun onStart() {
+        super.onStart()
+        AppLock.toForeground()
+        updateLock()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppLock.toBackground()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) AppLock.closed()
+        closeLockScreen()
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (lockScreen != null && lockAutoBio) { lockAutoBio = false; lockBio() }
         // a new day changes "today" in the forecast
         if (st != null && st!!.fc.today != LocalDate.now()) reload()
         if (st != null) syncNow()
@@ -529,6 +549,7 @@ class MainActivity : Activity() {
                 MoreItem("🌐", "Language / Sprache") { languageDialog() },
                 MoreItem("🗓", L("Cycle (what a “month” is)")) { cycleDialog() },
                 MoreItem("🔔", L("Reminders…")) { remindersDialog() },
+                MoreItem("🔑", L("PIN lock…")) { lockDialog() },
                 MoreItem("🏷", L("Categories & text rules")) { categoriesDialog() },
                 MoreItem("👤", L("Profiles (e.g. demo data)…")) { profilesDialog() }),
             L("Data") to listOf(
@@ -3243,6 +3264,208 @@ class MainActivity : Activity() {
         daysDialog(L("Reminders"), L("When something is older than this, a reminder shows at the top of the overview. 0 = no reminder."), items)
     }
 
+    // ---------------------------------------------------------------- PIN lock (core/Lock.kt, AppLock.kt)
+
+    private lateinit var root: View
+    /** covers the app while it is locked: a window of its own, so it is also above open dialogs */
+    private var lockScreen: android.app.Dialog? = null
+    private var lockAutoBio = false
+    private var bioCancel: android.os.CancellationSignal? = null
+    private val afterUnlock = ArrayList<() -> Unit>()
+
+    /** for intents and picked files: they can arrive before onStart, so the time in the background is checked here too */
+    private fun whenUnlocked(run: () -> Unit) { AppLock.toForeground(); if (AppLock.locked(this)) afterUnlock.add(run) else run() }
+
+    /** shows or removes the lock screen; hides the app in the list of recent apps while a PIN is set */
+    private fun updateLock() {
+        val on = AppLock.enabled(this)
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!on)
+        else if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        val locked = AppLock.locked(this)
+        root.visibility = if (locked) View.INVISIBLE else View.VISIBLE
+        if (locked && lockScreen == null) showLockScreen() else if (!locked) closeLockScreen()
+    }
+
+    private fun closeLockScreen() {
+        bioCancel?.cancel(); bioCancel = null
+        lockScreen?.dismiss(); lockScreen = null
+    }
+
+    private fun unlocked() {
+        AppLock.unlock()
+        updateLock()
+        val todo = ArrayList(afterUnlock); afterUnlock.clear()
+        todo.forEach { it() }
+        if (st != null) syncNow()
+    }
+
+    private fun lockBio() {
+        bioCancel?.cancel()
+        bioCancel = AppLock.askBio(this, L("Unlock Spielraum"), L("Use PIN")) { ok -> bioCancel = null; if (ok && lockScreen != null) unlocked() }
+    }
+
+    private fun waitText(ms: Long): String {
+        val s = (ms + 999) / 1000
+        return L("Too many wrong tries. Try again in {0}.", if (s >= 60) "%d:%02d min".format(s / 60, s % 60) else "$s s")
+    }
+
+    private fun pinField(hint: String) = EditText(this).apply {
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        filters = arrayOf(android.text.InputFilter.LengthFilter(Lock.PIN_MAX)); this.hint = hint
+    }
+
+    /** the PIN hash is slow on purpose: checked in the background, the answer comes on the main thread */
+    private fun checkPin(pin: String, then: (Boolean) -> Unit) {
+        Thread { val ok = AppLock.check(this, pin); runOnUiThread { if (!isDestroyed) then(ok) } }.start()
+    }
+
+    private fun showLockScreen() {
+        val bio = AppLock.bioEnabled(this) && AppLock.bioAvailable(this)
+        val box = vbox().apply { setPadding(dp(32), dp(32), dp(32), dp(32)); gravity = Gravity.CENTER }
+        box.addView(text(L("Spielraum"), 26f, ACCENT, true).apply { gravity = Gravity.CENTER })
+        box.addView(text(L("Enter PIN"), 17f, TEXT).apply { gravity = Gravity.CENTER; setPadding(0, dp(18), 0, dp(6)) })
+        val input = pinField("").apply { gravity = Gravity.CENTER; textSize = 24f; contentDescription = "PIN"; setTextColor(TEXT) }
+        input.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        box.addView(input, lp(dp(220)))
+        val err = text("", 14f, RED).apply { gravity = Gravity.CENTER; minHeight = dp(40); setPadding(0, dp(8), 0, dp(8)) }
+        box.addView(err, lp())
+        val dlg = android.app.Dialog(this, if (Ui.night) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
+        var busy = false
+        fun tick() {
+            if (lockScreen !== dlg) return
+            val w = AppLock.wait(this)
+            input.isEnabled = w <= 0
+            if (w > 0) { err.text = waitText(w); err.postDelayed({ tick() }, 500) } else err.text = ""
+        }
+        fun submit() {
+            if (busy || input.text.isEmpty() || AppLock.wait(this) > 0) return
+            busy = true
+            checkPin(input.text.toString()) { ok ->
+                busy = false; input.setText("")
+                if (lockScreen !== dlg) return@checkPin
+                if (ok) unlocked() else if (AppLock.wait(this) > 0) tick() else err.text = L("Wrong PIN.")
+            }
+        }
+        input.setOnEditorActionListener { _, _, _ -> submit(); true }
+        box.addView(button(L("Unlock")) { submit() }, lp(dp(260)))
+        if (bio) box.addView(button(L("Use fingerprint or face"), filled = false) { lockBio() }, lp(dp(260)).apply { topMargin = dp(10) })
+        val forgot = text(L("PIN forgotten?"), 14f, SUB).apply { gravity = Gravity.CENTER; setPadding(dp(16), dp(16), dp(16), dp(16)) }
+        clickable(forgot) { pinForgotten() }
+        box.addView(forgot, lp(ViewGroup.LayoutParams.WRAP_CONTENT))
+        val sv = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(BG); addView(box) }
+        dlg.setContentView(sv)
+        dlg.setCancelable(false)
+        // back leaves the app instead of opening it
+        dlg.setOnKeyListener { _, code, e -> if (code == android.view.KeyEvent.KEYCODE_BACK) { if (e.action == android.view.KeyEvent.ACTION_UP) moveTaskToBack(true); true } else false }
+        dlg.window?.apply {
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BG))
+            statusBarColor = BG; navigationBarColor = BG
+            @Suppress("DEPRECATION")
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                (if (bio) android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN else android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE))
+            @Suppress("DEPRECATION")
+            if (!Ui.night) decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+        lockScreen = dlg
+        lockAutoBio = bio
+        dlg.show()
+        input.requestFocus()
+        tick()
+    }
+
+    private fun pinForgotten() {
+        AlertDialog.Builder(this).setTitle(L("PIN forgotten?"))
+            .setMessage(L("The PIN cannot be recovered. You can reset the app: all data of all profiles on this device is deleted, and the PIN with it. Then you can restore a backup.") +
+                "\n\n" + L("Without a backup the data is gone for good."))
+            .setPositiveButton(L("Delete all data and reset")) { _, _ ->
+                // Android deletes everything the app has stored and closes it; backups in Download/Spielraum stay
+                (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).clearApplicationUserData()
+            }
+            .setNegativeButton(L("Cancel"), null).show()
+    }
+
+    /** asks for a new PIN; the dialog stays open while something is wrong */
+    private fun askNewPin(then: () -> Unit) {
+        val box = vbox().apply { setPadding(dp(24), dp(8), dp(24), 0) }
+        box.addView(text(L("Spielraum asks for the PIN when it starts and after 5 minutes in the background. It protects against curious eyes; it does not encrypt the data on this device.\n\nIf you forget the PIN, only resetting the app and restoring a backup helps. So keep a backup."), 14f, SUB))
+        val p1 = pinField(L("PIN ({0} to {1} digits)", Lock.PIN_MIN, Lock.PIN_MAX)); val p2 = pinField(L("Repeat PIN"))
+        box.addView(p1); box.addView(p2)
+        val dlg = AlertDialog.Builder(this).setTitle(L("Set a PIN")).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("OK", null).setNegativeButton(L("Cancel"), null).show()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { b ->
+            val a = p1.text.toString()
+            when {
+                !Lock.validPin(a) -> { p1.error = L("Please enter {0} to {1} digits.", Lock.PIN_MIN, Lock.PIN_MAX); p1.requestFocus() }
+                a != p2.text.toString() -> { p2.error = L("The two PINs differ."); p2.requestFocus() }
+                else -> {
+                    b.isEnabled = false
+                    Thread {
+                        AppLock.setPin(this, a); AppLock.setAsked(this); AppLog.i("PIN lock set")
+                        runOnUiThread { if (!isDestroyed) { dlg.dismiss(); updateLock(); then() } }
+                    }.start()
+                }
+            }
+        }
+    }
+
+    private fun turnOnBio() {
+        AppLock.askBio(this, L("Turn on fingerprint or face"), L("Cancel")) { ok ->
+            if (ok) { AppLock.setBio(this, true); Toast.makeText(this, L("Fingerprint or face is on"), Toast.LENGTH_SHORT).show() }
+            else if (!isDestroyed) Ui.message(this, L("Fingerprint or face"), L("That did not work. The PIN stays on; you can try again under ⋮ → PIN lock…"))
+        }
+    }
+
+    private fun setUpLock() = askNewPin {
+        Toast.makeText(this, L("PIN lock is on"), Toast.LENGTH_SHORT).show()
+        if (AppLock.bioAvailable(this)) AlertDialog.Builder(this).setTitle(L("Fingerprint or face"))
+            .setMessage(L("Also unlock Spielraum with fingerprint or face? The PIN keeps working."))
+            .setPositiveButton(L("Turn on")) { _, _ -> turnOnBio() }.setNegativeButton(L("Not now"), null).show()
+    }
+
+    /** the current PIN before the lock is changed (the phone may lie around unlocked) */
+    private fun confirmPin(then: () -> Unit) {
+        val w = AppLock.wait(this)
+        if (w > 0) { Ui.message(this, L("PIN lock"), waitText(w)); return }
+        val input = pinField("PIN")
+        val box = vbox().apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input) }
+        AlertDialog.Builder(this).setTitle(L("Current PIN")).setView(box)
+            .setPositiveButton("OK") { _, _ -> checkPin(input.text.toString()) { ok -> if (ok) then() else Ui.message(this, L("PIN lock"), L("Wrong PIN.")) } }
+            .setNegativeButton(L("Cancel"), null).show()
+    }
+
+    private fun lockDialog() {
+        if (!AppLock.enabled(this)) { setUpLock(); return }
+        val bio = AppLock.bioEnabled(this)
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items.add(L("Change PIN…") to { askNewPin { Toast.makeText(this, L("PIN changed"), Toast.LENGTH_SHORT).show() } })
+        if (bio) items.add(L("Turn off fingerprint or face") to { AppLock.setBio(this, false); Toast.makeText(this, L("Fingerprint or face is off"), Toast.LENGTH_SHORT).show() })
+        else if (AppLock.bioAvailable(this)) items.add(L("Turn on fingerprint or face") to { turnOnBio() })
+        items.add(L("Turn off PIN lock") to { AppLock.clear(this); updateLock(); AppLog.i("PIN lock off"); Toast.makeText(this, L("PIN lock is off"), Toast.LENGTH_SHORT).show() })
+        AlertDialog.Builder(this).setTitle(if (bio) L("The PIN lock is on, also with fingerprint or face.") else L("The PIN lock is on."))
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> confirmPin(items[i].second) }
+            .setNegativeButton(L("Close"), null).show()
+    }
+
+    private fun askForLock(title: String, msg: String) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(msg)
+            .setPositiveButton(L("Set a PIN…")) { _, _ -> setUpLock() }.setNegativeButton(L("Not now"), null).show()
+    }
+
+    /** once per phone, after the first import of own data: a PIN? */
+    private fun offerLock() {
+        if (AppLock.asked(this) || AppLock.enabled(this) || Profiles.active(this).demo) return
+        AppLock.setAsked(this)
+        askForLock(L("Set up a PIN lock?"), L("Your bookings are in Spielraum now. Should the app ask for a PIN when it starts?\n\nYou can change this any time under ⋮ → PIN lock…"))
+    }
+
+    /** after restoring a backup the lock is off: always ask again */
+    private fun lockAfterRestore(was: Boolean) {
+        updateLock()
+        askForLock(L("Backup restored"), (if (was) L("Restoring the backup has turned the PIN lock off.") else L("A backup does not contain a PIN lock.")) + " " + L("Set a PIN for this device now?"))
+    }
+
     // ---------------------------------------------------------------- what's new (pwa/src/news/*.json → News.kt)
 
     private fun newsPrefs() = getSharedPreferences("news", MODE_PRIVATE)
@@ -3271,12 +3494,12 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- new accounts: how are they used?
 
-    private fun askAccountUse(accs: List<Account>) {
-        val a = accs.firstOrNull() ?: return
+    private fun askAccountUse(accs: List<Account>, then: () -> Unit) {
+        val a = accs.firstOrNull() ?: return then()
         val hint = if (a.id.startsWith(TradeRepublic.PREFIX)) "\n\n" + L("Trade Republic: if you pay with its card or get your salary there, choose “everyday account”. The portfolio value is not in the export; add it under Wealth & liquidity (＋ Add investment or savings) if you like.") else ""
         val box = vbox().apply { setPadding(dp(24), dp(8), dp(24), 0) }
         box.addView(text(L("How do you use this account?\n\n• Everyday account (current account, card account): its income and spending decide what you can still spend.\n• Saving or investing (call money, broker, pockets): not part of the Spielraum. Money you move there leaves the Spielraum as saved; its balance shows under Wealth & liquidity.\n\nYou can change this any time under ⋮ → Accounts & balances.") + hint, 14f, SUB))
-        val next = { askAccountUse(accs.drop(1)) }
+        val next = { askAccountUse(accs.drop(1), then) }
         AlertDialog.Builder(this).setTitle(L("New account: {0}", accountLabel(a))).setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(L("Everyday account")) { _, _ -> write { store.saveAccount(a.copy(include = true)); AppLog.i("new account: everyday") }; next() }
             .setNeutralButton(L("Saving / investing")) { _, _ -> write { store.saveAccount(a.copy(include = false)); AppLog.i("new account: saving") }; next() }
@@ -3301,6 +3524,7 @@ class MainActivity : Activity() {
     }
 
     private fun syncNow(interactive: Boolean = false) {
+        if (AppLock.locked(this)) return // it may have to ask something; runs after unlocking
         syncHandler.removeCallbacks(syncLater); syncPending = false
         if (!SyncAndroid.active(this) || syncBusy) return
         syncBusy = true
@@ -4164,7 +4388,10 @@ class MainActivity : Activity() {
             store.restore(db)
             if (pw != null) store.setSetting(Keys2.BACKUP_PW, pw)
             AppLog.i("backup restored (${db.size} bytes)")
-            reload { runOnUiThread { Toast.makeText(this, L("Backup restored"), Toast.LENGTH_LONG).show() } }
+            // the PIN lock is not part of a backup: off after a restore, then ask again
+            val hadLock = AppLock.enabled(this)
+            AppLock.clear(this); AppLock.setAsked(this)
+            reload { lockAfterRestore(hadLock) }
         } catch (e: SecureZip.WrongPassword) {
             runOnUiThread { Ui.message(this, L("Restore"), L("Wrong password.")) }
         } catch (e: app.spielraum.core.TooNewData) {
@@ -4194,6 +4421,11 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK || data == null) return
+        // the file picker may have been open so long that the app is locked now
+        whenUnlocked { filesPicked(requestCode, data) }
+    }
+
+    private fun filesPicked(requestCode: Int, data: Intent) {
         val uris = ArrayList<Uri>()
         data.clipData?.let { cd -> for (k in 0 until cd.itemCount) uris.add(cd.getItemAt(k).uri) }
         if (uris.isEmpty()) data.data?.let { uris.add(it) }
@@ -4276,7 +4508,7 @@ class MainActivity : Activity() {
                     AlertDialog.Builder(this).setTitle(if (total > 0) L("Imported") else L("Import")).setMessage(msg)
                         .setPositiveButton("OK", null)
                         .apply { if (total > 0 && sugg > 0) setNeutralButton(L("Review")) { _, _ -> tab = 1; render() } }
-                        .setOnDismissListener { askAccountUse(fresh) }
+                        .setOnDismissListener { askAccountUse(fresh) { if (total > 0) offerLock() } }
                         .show()
                 }
             }

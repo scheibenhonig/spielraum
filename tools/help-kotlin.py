@@ -12,6 +12,7 @@ ANDROID_OVERRIDES = {
 • Nach einem Import erstellt Spielraum automatisch ein Backup (höchstens einmal am Tag).
 • Backup wiederherstellen: auch eine Sicherung aus der Web-App lässt sich hier öffnen.
 • Sync zwischen Geräten (nur wenn du ihn einschaltest, ⋮ → Sync zwischen Geräten): Spielraum legt das verschlüsselte Backup auf deinem eigenen WebDAV-Server ab. Nur dafür nutzt die App das Internet.
+• PIN-Sperre (⋮ → PIN-Sperre…): Die App fragt beim Start nach einer PIN, auf Wunsch auch nach Fingerabdruck oder Gesicht. Die Sperre gehört nicht zum Backup: Nach dem Wiederherstellen ist sie aus. PIN vergessen? Dann hilft nur, die App zurückzusetzen und ein Backup wiederherzustellen.
 • Profile: Die Demodaten laufen in einem eigenen Profil, deine Daten bleiben davon getrennt.'''),
     ('en', 'data'): ('Your data and backups', 'Everything stays on this phone. Spielraum has no server and sends nothing anywhere – except to your own server, if you turn on the sync.', '''Without a server there is no copy in the cloud either. If the app is uninstalled or the phone is lost, the data is gone – so make a backup now and then.
 
@@ -19,6 +20,7 @@ ANDROID_OVERRIDES = {
 • After an import Spielraum makes a backup automatically (at most once a day).
 • Restore backup: a backup from the web app opens here too.
 • Sync between devices (only if you turn it on, ⋮ → Sync between devices): Spielraum keeps the encrypted backup on your own WebDAV server. This is the only thing the app uses the internet for.
+• PIN lock (⋮ → PIN lock…): the app asks for a PIN when it starts, optionally also for fingerprint or face. The lock is not part of the backup: after a restore it is off. PIN forgotten? Then only resetting the app and restoring a backup helps.
 • Profiles: the demo data runs in its own profile, your data stays separate.'''),
 }
 

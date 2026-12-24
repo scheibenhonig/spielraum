@@ -60,6 +60,7 @@ Start `npm run build && npx vite preview --host 127.0.0.1 --port 4173` in `pwa/`
 | `features.py` | Pots: a gift put into a pot, money taken out (line “From pots”), result of the year with a deficit, a pot to make it up, ideas to save |
 | `german.py` | Browser language German, every screen and dialog without English, help topics, ⓘ, language switch, no page wider than 360/390/412 px |
 | `autobackup.py` | Automatic backup into a folder (File System Access) |
+| `lock.py` | PIN lock: offer after the first import, start, after 5 minutes in the background, wrong PINs, fingerprint (virtual authenticator), off after a restore, forgotten PIN |
 | `install.py` | “Als App installieren” pill (Chrome prompt, iPhone help, installed app, hide for 30 days) |
 | `mobile.py` | Phone layout (title, tab bar, no horizontal scrolling), update pill, version in About, blocks page |
 
@@ -72,4 +73,9 @@ Start `npm run build && npx vite preview --host 127.0.0.1 --port 4173` in `pwa/`
 | M03 | Restore a backup through the file picker (also one from the web app) | Same data as before |
 | M04 | Installed PWA gets a new version | Pill “Neue Version laden”, after tapping the new version (⋮ → Installation / Info) |
 | M05 | PWA on an iPhone | “Als App installieren” shows the Share-menu help |
+| M07 | Android: ⋮ → PIN-Sperre… → set a PIN, turn on the fingerprint, close and open the app | The fingerprint prompt opens the app; “PIN verwenden” and the PIN work; back does not open the app; the list of recent apps shows no content |
+| M08 | Android: with a PIN, share a bank export to Spielraum; open a dialog and come back after more than 5 minutes | Locked first, the import runs after unlocking; the lock covers the open dialog |
+| M09 | Android: restore a backup with a PIN set | The lock is off, Spielraum asks whether to set a new PIN |
+| M10 | Android: “PIN vergessen?” → reset | The app closes; the next start shows the welcome card, a backup can be restored |
+| M11 | PWA on Android and iPhone: turn on fingerprint / Face ID | Unlocks at the start; on the iPhone maybe only after tapping the button |
 | M06 | Large font / display size on the phone | Nothing cut off in the top bar, tab bar and blocks page |

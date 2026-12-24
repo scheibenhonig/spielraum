@@ -20,6 +20,7 @@ import { initNews } from './whatsnew'
 import { BETA } from '../channel'
 import { PotAddPage, PotPage, PotsTab } from './pots'
 import { SpielraumViz } from './viz'
+import { LockScreen, isLocked } from './lock'
 
 const TABS = (): [string, string][] => [['◎', T('Overview')], ['↻', T('Recurring')], ['◔', T('Budgets')], ['≡', T('Transactions')], ['💰', T('Pots')]]
 /** the tabs in the bar: pots next to budgets (their index stays 4, so goTab(3) is still transactions) */
@@ -53,7 +54,19 @@ function PageView({ s }: { s: NonNullable<typeof A.s> }) {
   }
 }
 
+/** the PIN lock covers the app; before the first unlock nothing of it is drawn, later it stays (with open forms) but hidden */
 export function App() {
+  useApp()
+  const locked = isLocked()
+  const opened = useRef(false)
+  if (!locked) opened.current = true
+  return <>
+    {opened.current && <div style={`display:contents;${locked ? 'visibility:hidden' : ''}`} inert={locked}><Main /></div>}
+    {locked && <LockScreen />}
+  </>
+}
+
+function Main() {
   useApp()
   const mainRef = useRef<HTMLDivElement>(null)
   const s = A.s

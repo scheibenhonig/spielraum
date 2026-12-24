@@ -28,6 +28,7 @@ import { A, appToday, notify, open, openStore, reload, resetFilters, write, back
 import { needs, Btn, Card, Chip, Chips, Dialog, Divider, Row, Section, amountClass, askText, choose, confirmDialog, form, hideToast, message, showDialog, toast, type Field } from './kit'
 import { accountLabel, date, day, eurosInput, money, monthName, num, profileLabel } from './format'
 import { explain, help } from './texts'
+import { lockAfterRestore, offerLock } from './lock'
 import { DEFAULT_DAYS, RemindKey, isDue, remindDays } from '../core/reminders'
 
 export const activeProfile = (): Profile => Profiles.active()
@@ -101,6 +102,7 @@ export async function importFileList(files: File[]) {
   const r = await showDialog<string>((close) => <Dialog title={total > 0 ? T('Imported') : T('Import')} buttons={<>{total > 0 && sugg > 0 && <button onClick={() => close('review')}>{T('Review')}</button>}<button id="dlg-ok" onClick={() => close('ok')}>OK</button></>}>{msg}</Dialog>)
   for (const a of (s?.data.accounts ?? []).filter((x) => !known.has(x.id) && x.currency === 'EUR')) await askAccountUse(a)
   if (r === 'review') goTab(1)
+  if (total > 0) await offerLock()
   const st = A.s
   if (total > 0 && st && st.settings[K.BACKUP_PW] && !activeProfile().demo) { /* a reminder chip shows when a backup is due */ }
 }
@@ -189,7 +191,7 @@ export async function restoreBackup() {
     await A.store.replaceAll(data)
     if (pw) await A.store.setSetting(K.BACKUP_PW, pw)
     await reload()
-    toast(T('Backup restored'))
+    await lockAfterRestore()
   } catch (e) {
     if (e instanceof WrongPassword) await message(T('Restore'), T('Wrong password.'))
     else await message(T('Restore failed'), TR((e as Error).message ?? String(e)))

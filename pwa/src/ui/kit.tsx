@@ -81,9 +81,9 @@ export const Dialog = (p: { title?: string; children?: ComponentChildren; plain?
 export const message = (title: string, text: string) => showDialog<void>((close) =>
   <Dialog title={title} buttons={<button id="dlg-ok" onClick={() => close()}>OK</button>}>{text}</Dialog>)
 
-export const confirmDialog = async (title: string, text: string, ok = 'OK', danger = false): Promise<boolean> =>
+export const confirmDialog = async (title: string, text: string, ok = 'OK', danger = false, cancel = T('Cancel')): Promise<boolean> =>
   (await showDialog<boolean>((close) =>
-    <Dialog title={title} buttons={<><button onClick={() => close(false)}>{T('Cancel')}</button><button style={danger ? 'color:var(--red)' : ''} id="dlg-ok" onClick={() => close(true)}>{ok}</button></>}>{text}</Dialog>)) === true
+    <Dialog title={title} buttons={<><button onClick={() => close(false)}>{cancel}</button><button style={danger ? 'color:var(--red)' : ''} id="dlg-ok" onClick={() => close(true)}>{ok}</button></>}>{text}</Dialog>)) === true
 
 /** a list of choices; resolves with the chosen index (or undefined) */
 export const choose = (title: string, labels: string[], opts: { text?: string; neutral?: string } = {}) =>
@@ -93,7 +93,7 @@ export const choose = (title: string, labels: string[], opts: { text?: string; n
       <div class="items" style="margin:0 -20px">{labels.map((l, i) => <button key={i} onClick={() => close(i)}>{l}</button>)}</div>
     </Dialog>)
 
-export interface Field { required?: boolean; key: string; label?: string; type?: 'text' | 'number' | 'date' | 'password' | 'select' | 'checkbox' | 'area'; value?: string | boolean; options?: [string, string][]; placeholder?: string; hint?: string; autofocus?: boolean }
+export interface Field { required?: boolean; key: string; label?: string; type?: 'text' | 'number' | 'date' | 'password' | 'pin' | 'select' | 'checkbox' | 'area'; value?: string | boolean; options?: [string, string][]; placeholder?: string; hint?: string; autofocus?: boolean }
 
 /** a form check: one message for the form, or a message per field key (the field is marked red), or null if fine */
 export type Validate = (v: Record<string, string | boolean>) => string | Record<string, string> | null
@@ -151,7 +151,7 @@ function FormBody(p: { title: string; fields: Field[]; opts: { ok?: string; text
             ) : f.type === 'area' ? (
               <textarea value={vals[f.key] as string} placeholder={f.placeholder} data-k={f.key} onInput={(e) => set(f.key, (e.target as HTMLTextAreaElement).value)} />
             ) : (
-              <input {...({ type: f.type === 'number' ? 'text' : f.type ?? 'text' } as any)} ref={i === 0 || f.autofocus ? first : undefined} inputMode={f.type === 'number' ? 'decimal' : undefined}
+              <input {...({ type: f.type === 'number' ? 'text' : f.type === 'pin' ? 'password' : f.type ?? 'text' } as any)} ref={i === 0 || f.autofocus ? first : undefined} inputMode={f.type === 'number' ? 'decimal' : f.type === 'pin' ? 'numeric' : undefined}
                 value={vals[f.key] as string} placeholder={f.placeholder} data-k={f.key} onInput={(e) => set(f.key, (e.target as HTMLInputElement).value)} autocomplete="off" />
             )}
             {bad[f.key] && <div class="f-err" role="alert">{bad[f.key]}</div>}

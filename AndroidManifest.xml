@@ -8,6 +8,8 @@
 
     <!-- a short tick when the budget slider crosses a marker -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- optional: unlock with fingerprint or face (⋮ → PIN lock) -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <application
         android:label="Spielraum"
         android:icon="@mipmap/ic_launcher"

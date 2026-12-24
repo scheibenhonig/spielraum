@@ -18,6 +18,10 @@ sync** with your own WebDAV server (off unless you turn it on).
 - **Top bar**: the add button of the current tab (＋ Plan · ＋ Recurring · ＋ Budget · ＋ Booking),
   ⤓ import, ⋮ for rare things. **To do** chips on the overview show what is due (stale bank data,
   recurring payments to confirm or not found, bookings in Other, investments to update, backup).
+- **PIN lock** (⋮ → PIN lock…, off by default; offered once after the first import): asks at the start and after 5 minutes in
+  the background, optionally with fingerprint or face (Android: system prompt; web: WebAuthn, where the browser supports it).
+  It is a screen lock, not encryption. The PIN is stored as a salted hash per device, never in a backup or the sync; after
+  restoring a backup the lock is off and the app asks again. Forgotten PIN: reset the app, then restore a backup.
 - **Import** (⤓, or share / "Open with" a file to Spielraum), several files at once:
   - Volksbank / VR Bank CSV from online banking (Atruvia format; older format with an S/H column)
     and other German bank CSVs with `Buchungstag` + `Betrag`/`Umsatz`;
