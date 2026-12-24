@@ -89,6 +89,7 @@ import app.spielraum.core.Plans
 import app.spielraum.core.Links
 import app.spielraum.core.Lock
 import app.spielraum.core.Search
+import app.spielraum.core.BudgetLine
 import app.spielraum.core.Budgets
 import app.spielraum.core.Projection
 import app.spielraum.core.RecItem
@@ -216,8 +217,10 @@ class State(val data: Data, val settings: Map<String, String>, val cat: Categori
             store.saveRecs(merged)
             if (Profiles.confirmDemo(store, merged)) return compute(store, round + 1)
             // a category chosen on a recurring payment applies to all its bookings
-            val (catTxs, recs) = Recurring.withCategories(data0.txs, merged,
+            val (catTxs, recs0) = Recurring.withCategories(data0.txs, merged,
                 settings.filter { it.key.startsWith("reccat:") }.mapKeys { it.key.removePrefix("reccat:") })
+            // a name of the user's own for a recurring payment (the detected one stays in the database)
+            val recs = recs0.map { r -> settings["recname:" + r.id]?.takeIf { it.isNotEmpty() }?.let { r.copy(name = it, nameAuto = r.name) } ?: r }
             val data1 = if (catTxs === data0.txs) data0 else data0.copy(txs = catTxs)
             // plans put aside on arrival: a setting carries the flag (the table has no column)
             val data = if (data1.plans.any { settings["plan_aside:" + it.id] == "1" }) data1.copy(plans = data1.plans.map { if (settings["plan_aside:" + it.id] == "1") it.copy(setAside = true) else it }) else data1
@@ -669,17 +672,20 @@ class MainActivity : Activity() {
         val v3 = if (night) 0xFF9085E9.toInt() else 0xFF6250D6.toInt()
         val v4 = if (night) 0xFFD55181.toInt() else 0xFFE87BA4.toInt()
         val v5 = if (night) 0xFF0CA30C.toInt() else 0xFF008300.toInt()
+        val v6 = if (night) 0xFFC98500.toInt() else 0xFFEDA100.toInt()
         fun pos(v: Long) = maxOf(0L, v)
         val income = pos(fc.moneyIn) + pos(fc.openIn)
         val parts = listOf(
             VizSeg(L("Fixed costs paid"), pos(-fc.fixedPaid), v1),
             VizSeg(L("Fixed costs still due"), pos(-fc.openOut), v1, true),
-            VizSeg(L("Variable spending so far"), pos(-fc.variableSpent), v2),
+            VizSeg(L("Spending in budgets"), pos(-fc.budgetSpent), v4),
+            VizSeg(L("Still free in budgets"), pos(fc.budgetReserve), v4, true),
+            VizSeg(if (fc.budgets.isNotEmpty()) L("Other variable spending") else L("Variable spending so far"), pos(-(fc.variableSpent - fc.budgetSpent)), v2),
             VizSeg(L("Planned, paid"), pos(-fc.plannedPaid), v3),
             VizSeg(L("Planned & saving up"), pos(-fc.plannedOpen) + pos(fc.savings), v3, true),
-            VizSeg(L("Set aside for budgets"), pos(fc.budgetReserve), v4, true))
+            VizSeg(L("Deposits into pots"), pos(fc.potDeposits) + pos(fc.potOverflow), v6))
         val known = parts.sumOf { it.amount } + pos(fc.free)
-        val segs = (parts + VizSeg(L("Other (transfers, carry-overs)"), pos(income - known), v0) + VizSeg(L("Spielraum"), pos(fc.free), v5) +
+        val segs = (parts + VizSeg(L("Other (transfers)"), pos(income - known), v0) + VizSeg(L("Spielraum"), pos(fc.free), v5) +
             (if (fc.free < 0) listOf(VizSeg(L("More than came in"), -fc.free, RED, true)) else emptyList())).filter { it.amount > 0 }
         val total = segs.sumOf { it.amount }
         val unit = listOf(10000L, 20000L, 50000L, 100000L).firstOrNull { total / it <= 80 } ?: 200000L
@@ -1002,6 +1008,17 @@ class MainActivity : Activity() {
     }
 
     /** the bookings behind one line of the overview */
+    /** overview: only the budgets over their limit (the others are fine) */
+    private fun budgetsOver(bs: List<BudgetLine>): String = bs.filter { it.spent > it.effLimit }
+        .joinToString(" · ") { L("⚠ {0} {1} over", Categories.plain(it.category), money(it.spent - it.effLimit)) }.ifEmpty { L("no budget over its limit") }
+
+    /** overview: the budgets with money left, most first (these add up to the line) */
+    private fun budgetsFree(bs: List<BudgetLine>): String {
+        val left = bs.filter { it.reserve > 0 }.sortedByDescending { it.reserve }
+        if (left.isEmpty()) return L("all budgets used up")
+        return left.take(5).joinToString(" · ") { "${Categories.plain(it.category)} ${money(it.reserve)}" } + (if (left.size > 5) L(" + {0} more", left.size - 5) else "")
+    }
+
     private fun showBucket(b: Bucket) {
         val c = st?.cycle ?: return
         showTx(null, c.start, c.end, L("This cycle"))
@@ -1065,19 +1082,27 @@ class MainActivity : Activity() {
         // --- how it is calculated
         col.addView(sectionHelp(L("How it is calculated · {0}", cycleText(cyc)), "spielraum"))
         val calc = card()
-        fun line(label: String, v: Long, sub: String?, onClick: (() -> Unit)?) {
-            val r = row(label, money(v, true), if (v == 0L) SUB else amountColor(v), sub = sub)
+        /** [onValue]: the number is a target of its own (shown with ›) */
+        fun line(label: String, v: Long, sub: String?, onValue: (() -> Unit)? = null, onClick: (() -> Unit)?) {
+            val r = row(label, money(v, true) + (if (onValue != null) " ›" else ""), if (v == 0L) SUB else amountColor(v), sub = sub)
             if (onClick != null) clickable(r, onClick)
+            if (onValue != null) r.getChildAt(1).let { n -> n.setPadding(dp(10), dp(8), 0, dp(8)); clickable(n, onValue) }
             calc.addView(r)
         }
         line(L("Income received"), fc.moneyIn, L("salary, refunds, other money in")) { showBucket(Bucket.MONEY_IN) }
         line(L("Income still expected"), fc.openIn, L("confirmed recurring income")) { recDue = 1; tab = 1; render() }
         line(L("Fixed costs paid"), fc.fixedPaid, null) { showBucket(Bucket.FIXED_PAID) }
         line(L("Fixed costs still due"), fc.openOut, null) { recDue = -1; tab = 1; render() }
-        line(L("Variable spending so far"), fc.variableSpent, null) { showBucket(Bucket.VARIABLE) }
+        val other = fc.variableSpent - fc.budgetSpent
+        if (fc.budgets.isEmpty()) line(L("Variable spending so far"), other, null, { showBucket(Bucket.VARIABLE) }) { showBucket(Bucket.VARIABLE) }
+        else {
+            line(L("Spending in budgets"), fc.budgetSpent, budgetsOver(fc.budgets), { showBucket(Bucket.BUDGET) }) { goTab(2) }
+            line(L("Still free in budgets"), -fc.budgetReserve, budgetsFree(fc.budgets)) { goTab(2) }
+            line(L("Other variable spending"), other, L("spending in categories without a budget"), { showBucket(Bucket.VARIABLE) }) { showBucket(Bucket.VARIABLE) }
+        }
         if (fc.plannedPaid != 0L) line(L("Planned, paid"), fc.plannedPaid, null) { showBucket(Bucket.PLANNED_PAID) }
-        if (fc.plannedOpen != 0L) line(L("Planned, still due"), fc.plannedOpen, null, null)
-        if (fc.savings != 0L) line(L("Saving up"), -fc.savings, L("share of this cycle for planned purchases"), null)
+        if (fc.plannedOpen != 0L) line(L("Planned, still due"), fc.plannedOpen, null, onClick = null)
+        if (fc.savings != 0L) line(L("Saving up"), -fc.savings, L("share of this cycle for planned purchases"), onClick = null)
         if (fc.transfers != 0L) line(L("Transfers to other accounts"), fc.transfers, L("accounts not counted, e.g. savings")) { showBucket(Bucket.TRANSFER) }
         if (fc.refundShortfall != 0L) line(L("Money back that did not come"), fc.refundShortfall, L("refunds closed with less than expected")) { showPlans(2) }
         if (fc.budgetOverruns != 0L) line(L("Budget overruns"), fc.budgetOverruns, L("made up from earlier cycles: {0}", fc.budgets.filter { it.carry < 0 }.joinToString { Categories.name(it.category) })) { tab = 2; render() }
@@ -1087,7 +1112,6 @@ class MainActivity : Activity() {
         if (fc.potOverflow != 0L) line(L("More than in the pot"), -fc.potOverflow, L("spent beyond what {0} could pay", s.pots.filter { (s.potRows[it.id]?.lastOrNull()?.overflow ?: 0) > 0 }.joinToString { it.name })) { pages.clear(); tab = 4; render() }
         if (fc.reserveReleased != 0L) line(L("From pots"), fc.reserveReleased, s.pots.mapNotNull { p -> val r = Pots.releaseIn(p, fc.cycle.start, fc.cycle.end)
             if (r > 0) "${p.name} ${money(r)}" else null }.joinToString(" · ")) { pages.clear(); tab = 4; render() }
-        if (fc.budgets.isNotEmpty()) line(L("Still in your budgets"), -fc.budgetReserve, L("not spent yet this cycle, kept for your budgets")) { tab = 2; render() }
         calc.addView(divider())
         calc.addView(row(L("Spielraum"), money(fc.free, true), if (fc.free < 0) RED else TEXT, bold = true))
         if (fc.excluded != 0L) calc.addView(text(L("Not in the Spielraum: {0} (tax refunds, money expected back, paid from pots) — still in the balance.", money(fc.excluded, true)),
@@ -2939,7 +2963,7 @@ class MainActivity : Activity() {
         actionRow(a, L("All bookings of this category"), L("in Transactions, over all cycles")) { showTx(cat, first ?: fc.start, fc.today, L("all cycles")) }
         col.addView(a)
 
-        val inBudget = s.txs.filter { fc.buckets[it.id] in setOf(Bucket.VARIABLE, Bucket.MONEY_IN, Bucket.FIXED_PAID) && s.cat.of(it) == cat }
+        val inBudget = s.txs.filter { fc.buckets[it.id] in setOf(Bucket.VARIABLE, Bucket.BUDGET, Bucket.MONEY_IN, Bucket.FIXED_PAID) && s.cat.of(it) == cat }
         txList(col, s, L("In the budget this cycle"), inBudget)
         if (inBudget.isNotEmpty()) col.addView(text(L("Tap a booking to move it to another category (or to a recurring payment)."), 12f, SUB).apply { setPadding(dp(16), dp(2), dp(16), 0) })
         if (inBudget.isEmpty()) col.addView(text(L("No bookings in this category in this cycle yet."), 13f, SUB).apply { setPadding(dp(16), dp(8), dp(16), 0) })
@@ -2972,7 +2996,7 @@ class MainActivity : Activity() {
         val col = page(L("Add to {0}", Categories.name(cat)))
         col.addView(text(L("Bookings of this cycle from other categories. Tap one to move it into {0} — ", Categories.name(cat)) +
             L("only this booking, all from its counterparty, or all similar ones."), 13f, SUB).apply { setPadding(dp(16), dp(4), dp(16), dp(4)) })
-        val cand = s.txs.filter { (s.fc.buckets[it.id] == Bucket.VARIABLE || s.fc.buckets[it.id] == Bucket.FIXED_PAID) && s.cat.of(it) != cat }
+        val cand = s.txs.filter { s.fc.buckets[it.id] in setOf(Bucket.VARIABLE, Bucket.BUDGET, Bucket.FIXED_PAID) && s.cat.of(it) != cat }
         searchableTxList(col, s, L("Search name, purpose, amount"), L("Nothing to add."), { q ->
             if (q.isEmpty()) cand else cand.filter { Search.matches(it, q, Categories.name(s.cat.of(it))) }
         }, { t -> "${date(t.date)} · ${Categories.name(s.cat.of(t))}" }) { t -> applyCategory(t, cat) }
@@ -3165,6 +3189,21 @@ class MainActivity : Activity() {
         top.addView(row(L("Total"), money(w.total), bold = true))
         top.addView(text(L("Not part of the Spielraum. Values of investments are entered by hand — update them when you look into the broker's app."), 12.5f, SUB))
         col.addView(top)
+
+        // the whole time of the data, then 6 months ahead (dashed)
+        val past = Wealth.timeline(s.accounts, s.data.txs, s.data.assets, s.data.assetValues, s.fc.today)
+        if (past.isNotEmpty()) {
+            val proj = Projection.compute(s.fc, s.recs, s.data.txs, s.data.budgets, 183) { it == Categories.TRANSFER }.points
+            val now = past.last().second
+            col.addView(section(L("Wealth over time")))
+            val c = card()
+            c.addView(LineChart(this).apply {
+                points = past + proj.filterIndexed { i, _ -> i > 0 && (i % 7 == 0 || i == proj.size - 1) }.map { it.date to now + it.balance - s.fc.balance }
+                color = GREEN; dots = false; today = s.fc.today; dashFrom = s.fc.today
+            })
+            c.addView(text(L("Accounts worked back from today's balance with their bookings; investments with the values you entered (before the first one: that one). Dashed: the next 6 months with the confirmed recurring payments and your budgets, without transfers between your accounts; investments stay as they are."), 12.5f, SUB))
+            col.addView(c)
+        }
 
         val hist = Wealth.history(s.data.assetValues)
         if (hist.size >= 2) chartCard(col, L("Investments & savings over time"), hist, GREEN, dots = hist.size <= 40)
@@ -4059,6 +4098,7 @@ class MainActivity : Activity() {
 
         col.addView(section(L("Change")))
         val a = card()
+        actionRow(a, L("Rename…"), r.nameAuto?.let { L("from the bookings: {0} · tap to change", it) } ?: L("a name of your own, e.g. “Rent” instead of the landlord")) { renameRec(r) }
         actionRow(a, L("＋ Add a missing booking"), L("a booking that was not recognised as part of it")) { open(Page.RecAdd(r.id)) }
         actionRow(a, L("Set expected amount…"), L("used for the next payments")) {
             Ui.askAmount(this, L("Expected amount"), abs(r.effAmount), L("Used for the next payments of {0}.", r.name)) { c -> write { store.setRec(r.id, r.status, r.sign * abs(c)) } }
@@ -4088,6 +4128,22 @@ class MainActivity : Activity() {
         col.addView(a)
 
         recBookings(col, s, r, txs)
+    }
+
+    /** a name of the user's own (setting recname:<id>, as in the web app); the detected name stays */
+    private fun renameRec(r: RecItem) {
+        val input = EditText(this).apply { hint = L("Name"); setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES; setText(r.name); setSelectAllOnFocus(true) }
+        val box = vbox().apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input) }
+        fun save(name: String) = write { store.setSetting("recname:${r.id}", name.takeIf { it.isNotEmpty() && it != (r.nameAuto ?: r.name) }) }
+        val b = AlertDialog.Builder(this).setTitle(L("Rename")).setView(box).setPositiveButton(L("Save"), null).setNegativeButton(L("Cancel"), null)
+        if (r.nameAuto != null) b.setNeutralButton(L("Name from the bookings")) { _, _ -> save("") }
+        val dlg = b.show()
+        // stays open while the name is empty
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = input.text.toString().trim()
+            if (name.isEmpty()) input.error = L("Please fill in.") else { dlg.dismiss(); save(name) }
+        }
+        input.requestFocus()
     }
 
     /** the bookings of a recurring payment, with selection (take out, move, new item) and the ones left out */
@@ -4541,19 +4597,21 @@ class MainActivity : Activity() {
         val HELP get() = if (I18n.de) HELP_DE else HELP_EN
 
         private val EXPLAIN_EN = """
-The Spielraum is what you can still spend in this cycle and end it no poorer than you started it. It comes from the cycle's income, not from your balance:
+The Spielraum is what you can still spend in this cycle without becoming poorer — what goes into your pots and what is still in your budgets is already taken off. It comes from the cycle's income, not from your balance:
 
   Income received
 + Income still expected (confirmed recurring income)
 − Fixed costs paid
 − Fixed costs still due (confirmed recurring payments)
-− Variable spending so far
+− Spending in budgets so far (categories with a budget)
+− What is still free in your budgets (a budget covers all of its category, recurring payments too; those still due are counted once, as fixed costs)
+− Other variable spending (categories without a budget)
 − Transfers to accounts that are not counted
-− What is left of your budgets (a budget covers all of its category, recurring payments too; those still due are counted once, as fixed costs)
-− Budget overruns carried from earlier cycles (made up now) / + budget leftovers carried from earlier cycles
+− Deposits into pots (what you pay from a pot does not count here; what goes beyond what a pot can pay does)
++ Money taken out of a pot, or a budget overrun a balancing pot pays for now
 = Spielraum
 
-If you spend exactly the Spielraum, your balance at the end of the cycle equals the balance at its start.
+If you spend exactly the Spielraum, you end the cycle no poorer: your balance is then higher by what went into pots and what is left of your budgets (and lower by what a pot advanced) — that money is still there, it is just set aside.
 
 Planned payments (Overview → Planned) count in the cycle they are due in, until a matching booking appears. “Save up for it” spreads the amount over the days until its date instead: every cycle sets aside its share, and the purchase itself is then paid from those savings.
 
@@ -4598,20 +4656,21 @@ Not supported: PDF statements, MT940, Excel .xlsx.
 """.trim()
 
         private val EXPLAIN_DE = """
-Der Spielraum ist der Betrag, den du in diesem Zyklus noch ausgeben kannst, ohne am Ende schlechter dazustehen als zu Beginn. Er ergibt sich aus den Einnahmen des Zyklus, nicht aus deinem Kontostand:
+Der Spielraum ist der Betrag, den du in diesem Zyklus noch ausgeben kannst, ohne ärmer zu werden – was in deine Töpfe geht und was noch in deinen Budgets steht, ist schon abgezogen. Er ergibt sich aus den Einnahmen des Zyklus, nicht aus deinem Kontostand:
 
   Erhaltene Einnahmen
 + Noch erwartete Einnahmen (bestätigte wiederkehrende Einnahmen)
 − Bezahlte Fixkosten
 − Noch offene Fixkosten (bestätigte wiederkehrende Zahlungen)
-− Variable Ausgaben bisher
+− Ausgaben in Budgets bisher (Kategorien mit Budget)
+− Was in deinen Budgets noch frei ist (ein Budget umfasst seine ganze Kategorie, auch wiederkehrende Zahlungen; noch offene zählen nur einmal, nämlich als Fixkosten)
+− Sonstige variable Ausgaben (Kategorien ohne Budget)
 − Umbuchungen auf Konten, die nicht mitzählen
-− Was von deinen Budgets noch übrig ist (ein Budget umfasst seine ganze Kategorie, auch wiederkehrende Zahlungen; noch offene zählen nur einmal, nämlich als Fixkosten)
-− Zurückgelegtes Geld (siehe Übersicht → Zurückgelegt)
-− Budget-Überschreitungen aus früheren Zyklen (werden jetzt ausgeglichen) / + übertragene Budget-Reste
+− Einzahlungen in Töpfe (was du aus einem Topf bezahlst, zählt hier nicht; was über den Topf hinausgeht, schon)
++ Aus einem Topf herausgenommenes Geld, oder eine Budget-Überschreitung, die ein Ausgleichstopf jetzt bezahlt
 = Spielraum
 
-Gibst du genau den Spielraum aus, ist dein Kontostand am Ende des Zyklus so hoch wie zu Beginn.
+Gibst du genau den Spielraum aus, bist du am Ende des Zyklus nicht ärmer: Dein Kontostand ist dann um das höher, was in Töpfe ging und von den Budgets übrig ist (und um das niedriger, was ein Topf vorgestreckt hat) – dieses Geld ist noch da, nur schon verplant.
 
 Geplante Zahlungen (Übersicht → Geplant) zählen in dem Zyklus, in dem sie fällig sind – bis eine passende Buchung auftaucht. Mit „Dafür ansparen“ wird der Betrag stattdessen auf die Tage bis zum Termin verteilt: Jeder Zyklus legt seinen Anteil zurück, und der Kauf wird später aus dem Angesparten bezahlt.
 

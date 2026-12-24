@@ -78,4 +78,5 @@ Start `npm run build && npx vite preview --host 127.0.0.1 --port 4173` in `pwa/`
 | M09 | Android: restore a backup with a PIN set | The lock is off, Spielraum asks whether to set a new PIN |
 | M10 | Android: “PIN vergessen?” → reset | The app closes; the next start shows the welcome card, a backup can be restored |
 | M11 | PWA on Android and iPhone: turn on fingerprint / Face ID | Unlocks at the start; on the iPhone maybe only after tapping the button |
+| M12 | Android: overview with budgets; wealth page; a recurring payment → Umbenennen… | “Ausgaben in Budgets”, “Noch frei in Budgets” and “Sonstige variable Ausgaben” add up, the number (›) opens the bookings; “Vermögen im Verlauf” with a dashed forecast; the own name shows everywhere, also in the web app after a sync |
 | M06 | Large font / display size on the phone | Nothing cut off in the top bar, tab bar and blocks page |

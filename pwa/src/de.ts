@@ -1089,8 +1089,6 @@ export const DE: Record<string, string> = {
   "for all budgets · tap to switch; one budget differently: open it": "für alle Budgets · antippen zum Umschalten; ein Budget anders: Budget öffnen",
   "Deposits into pots": "Einzahlungen in Töpfe",
   "From pots": "Aus Töpfen",
-  "Still in your budgets": "Noch in deinen Budgets",
-  "not spent yet this cycle, kept for your budgets": "in diesem Zyklus noch nicht ausgegeben, bleibt für deine Budgets reserviert",
   "More than in the pot": "Mehr als im Topf",
   "spent beyond what {0} could pay": "über das hinaus ausgegeben, was {0} bezahlen konnte",
   "goal over · {0} left, you can close it": "Ziel vorbei · {0} übrig, du kannst ihn abschließen",

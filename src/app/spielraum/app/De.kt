@@ -76,7 +76,6 @@ object De {
 
     private val DATA = """
 Planned & saving up	Geplant & Ansparen
-Other (transfers, carry-overs)	Sonstiges (Umbuchungen, Überträge)
 More than came in	Mehr als eingenommen
 Where your money goes	Wohin dein Geld geht
 = {0}	= {0}
@@ -222,7 +221,6 @@ Budget overruns	Budget-Überschreitungen
 made up from earlier cycles: {0}	Ausgleich für frühere Zyklen: {0}
 Budget leftover	Budget-Rest
 carried from earlier cycles: {0}	aus früheren Zyklen übertragen: {0}
-Set aside for budgets	Für Budgets zurückgelegt
 what is left of your budgets	was von deinen Budgets noch übrig ist
 Not in the Spielraum: {0} (tax refunds, money expected back, paid from pots) — still in the balance.	Nicht im Spielraum: {0} (Steuererstattungen, erwartete Rückzahlungen, aus Töpfen bezahlt) – im Kontostand aber enthalten.
 Cycle: {0}	Zyklus: {0}
@@ -1098,8 +1096,6 @@ Deposits into pots	Einzahlungen in Töpfe
 From pots	Aus Töpfen
 More than in the pot	Mehr als im Topf
 spent beyond what {0} could pay	über das hinaus ausgegeben, was {0} bezahlen konnte
-Still in your budgets	Noch in deinen Budgets
-not spent yet this cycle, kept for your budgets	in diesem Zyklus noch nicht ausgegeben, bleibt für deine Budgets reserviert
 Please enter an amount.	Bitte gib einen Betrag ein.
 closed on {0}	abgeschlossen am {0}
 goal over · {0} left, you can close it	Ziel vorbei · {0} übrig, du kannst ihn abschließen
@@ -1298,5 +1294,19 @@ Not now	Nicht jetzt
 Look for a new version	Nach neuer Version suchen
 Reload	Neu laden
 Your data stays as it is. A newer version of Spielraum may fix this: look for one, or reload. If it happens again, please make a backup (⋮ → Back up data) and report the message.	Deine Daten bleiben, wie sie sind. Eine neuere Version von Spielraum behebt das vielleicht: such danach oder lade neu. Passiert es wieder, mach bitte ein Backup (⋮ → Daten sichern) und melde die Meldung.
+Spending in budgets	Ausgaben in Budgets
+Still free in budgets	Noch frei in Budgets
+Other variable spending	Sonstige variable Ausgaben
+Other (transfers)	Sonstiges (Umbuchungen)
+⚠ {0} {1} over	⚠ {0} {1} drüber
+no budget over its limit	kein Budget überschritten
+all budgets used up	alle Budgets ausgeschöpft
+ + {0} more	 + {0} weitere
+spending in categories without a budget	Ausgaben in Kategorien ohne Budget
+Wealth over time	Vermögen im Verlauf
+Accounts worked back from today's balance with their bookings; investments with the values you entered (before the first one: that one). Dashed: the next 6 months with the confirmed recurring payments and your budgets, without transfers between your accounts; investments stay as they are.	Konten aus dem heutigen Kontostand mit ihren Buchungen zurückgerechnet; Anlagen mit den Werten, die du eingetragen hast (vor dem ersten: dieser). Gestrichelt: die nächsten 6 Monate mit den bestätigten wiederkehrenden Zahlungen und deinen Budgets, ohne Umbuchungen zwischen deinen Konten; Anlagen bleiben gleich.
+from the bookings: {0} · tap to change	aus den Buchungen: {0} · antippen zum Ändern
+a name of your own, e.g. “Rent” instead of the landlord	ein eigener Name, z. B. „Miete“ statt der Hausverwaltung
+Name from the bookings	Name aus den Buchungen
 """
 }

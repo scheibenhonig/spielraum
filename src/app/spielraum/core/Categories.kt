@@ -55,6 +55,8 @@ object Categories {
     /** set by the UI to translate the built-in names */
     @Volatile var tr: (String) -> String = { it }
 
+    /** the name without its icon */
+    fun plain(id: String): String = byId[id]?.let { tr(it.name) } ?: id
     fun name(id: String): String = byId[id]?.let { "${it.icon} ${tr(it.name)}" } ?: id
 
     /** a new id for a user category named [name] */

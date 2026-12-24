@@ -82,6 +82,8 @@ data class RecItem(
     val endDate: LocalDate? = null,
     /** amount tolerance of a split part (cents; keeps it apart from its siblings), null = default */
     val tol: Long? = null,
+    /** the name from the bookings, when the user gave it a name of their own (setting recname:<id>); never stored */
+    val nameAuto: String? = null,
 ) {
     /** "key|sign": the group this item belongs to (used to mark a group as split) */
     val group: String get() = "$key|$sign"
