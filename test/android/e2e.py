@@ -39,7 +39,7 @@ class Node:
         self.x, self.y, self.top, self.bottom = (x1 + x2) // 2, (y1 + y2) // 2, y1, y2
 def dump() -> list[Node]:
     for _ in range(3):
-        sh('uiautomator', 'dump', '/sdcard/ui.xml')
+        sh('rm', '-f', '/sdcard/ui.xml'); sh('uiautomator', 'dump', '/sdcard/ui.xml')
         raw = adb('exec-out', 'cat', '/sdcard/ui.xml')
         try: return [Node(e) for e in ET.fromstring(raw[raw.index('<'):]).iter('node')]
         except (ValueError, ET.ParseError): time.sleep(1)
@@ -79,11 +79,12 @@ def hide_keyboard():
     if 'mInputShown=true' in sh('dumpsys', 'input_method'): sh('input', 'keyevent', '4'); time.sleep(0.8)
 def type_text(s: str): sh('input', 'text', s.replace(' ', '%s')); time.sleep(0.5)
 def start(clear=False):
+    sh('cmd', 'statusbar', 'collapse')  # an open notification shade would hide the app
     sh('am', 'force-stop', PKG)
     if clear: sh('pm', 'clear', PKG)
     sh('monkey', '-p', PKG, '-c', 'android.intent.category.LAUNCHER', '1'); time.sleep(4)
 def top():
-    for _ in range(4): swipe_down()
+    for _ in range(8): swipe_down()
 def tab(label: str):
     n = next((n for n in dump() if n.text.endswith('\n' + label) or n.text == label), None)
     if n: sh('input', 'tap', str(n.x), str(n.y)); time.sleep(1.5)
@@ -122,6 +123,8 @@ if args.csv:
     # new in 1.10: a new euro account asks how it is used
     check(wait_for('Neues Konto:', 5), 'asks how the new account is used'); shot('a02-new-account')
     tap('Alltagskonto', exact=True, scroll=0, wait=2)
+    check(wait_for('PIN-Sperre einrichten?', 5), 'offers a PIN lock once after the first import'); shot('a02-pin-offer')
+    tap('Nicht jetzt', scroll=0, wait=2)
     check(wait_for('Spielraum bis', 10), 'overview with the imported data')
 
 case('A03', 'Demo data in its own profile')
@@ -135,12 +138,25 @@ check(has('BERECHNUNG'), 'calculation section'); no_english('overview'); shot('a
 
 case('A04', 'Overview: calculation, liquidity, planned')
 check(has('Erhaltene Einnahmen', scroll=1), 'income row')
+rows: dict[str, float] = {}
+for _ in range(3):
+    texts = [n.text for n in dump()]
+    for label in ['Erhaltene Einnahmen', 'Noch erwartete Einnahmen', 'Bezahlte Fixkosten', 'Noch offene Fixkosten', 'Ausgaben in Budgets',
+                  'Noch frei in Budgets', 'Sonstige variable Ausgaben', 'Einzahlungen in Töpfe', 'Spielraum']:
+        if label not in texts or label in rows: continue
+        m = next((t for t in texts[texts.index(label) + 1:][:2] if re.fullmatch(r'[+\-−]?[\d.]+,\d\d €( ›)?', t)), None)
+        if m: rows[label] = euros(m.replace(' ›', ''))
+    swipe_up()
+total = rows.pop('Spielraum', None)
+check(all(k in rows for k in ['Ausgaben in Budgets', 'Noch frei in Budgets', 'Sonstige variable Ausgaben']), 'rows for spending in budgets, still free, other spending')
+check(total is not None and abs(sum(rows.values()) - total) < 0.005, f'the rows add up to the Spielraum ({sum(rows.values()):.2f} / {total})')
+shot('a04-calculation')
 check(has('LIQUIDITÄT', scroll=3), 'liquidity section')
-check(has('GEPLANT', scroll=3, ci=True), 'planned & expected section'); top()
+check(has('GEPLANT & ERWARTET', scroll=5, ci=True), 'planned & expected section'); top()
 
 case('A05', 'Tabs: recurring, budgets, transactions')
 tab('Wiederkehrend'); check(has('PRO MONAT') and has('Fixkosten'), 'recurring: per month and fixed costs'); no_english('recurring'); shot('a05-recurring')
-tab('Budgets'); check(has('BUDGETS IN DIESEM ZYKLUS') and has('Übertrag'), 'budgets: heading and carry-over'); no_english('budgets'); shot('a05-budgets')
+tab('Budgets'); check(has('BUDGETS IN DIESEM ZYKLUS') and has('übrig'), 'budgets: heading and what is left'); no_english('budgets'); shot('a05-budgets')
 tab('Umsätze'); n = find('Buchungen ·'); check(n is not None, 'transactions: count and sum'); shot('a05-transactions')
 tab('Übersicht')
 
@@ -207,13 +223,13 @@ tap('Was, z. B.', scroll=0); type_text('Testkauf')
 tap('Betrag, z. B.', scroll=0); type_text('250')
 hide_keyboard()
 tap('Speichern', exact=True, scroll=0, wait=3)
-check(has('Testkauf', scroll=4), 'planned payment on the overview'); shot('a13-plan'); top()
+check(has('Testkauf', scroll=8), 'planned payment on the overview'); shot('a13-plan'); top()
 
 case('A14', 'spielraum:// link from another app')
 sh('am', 'start', '-a', 'android.intent.action.VIEW', '-d', '"spielraum://plan?name=Linktest&amount=-40&date=2027-02-01"', '-n', ACT); time.sleep(3)
 check(has('Linktest'), 'confirmation shows the entry'); shot('a14-link')
 tap('Hinzufügen', exact=True, scroll=0, wait=3)
-top(); tap('alle ›', scroll=4, wait=2)
+top(); tap('Geplant & erwartet   ·   alle ›', scroll=8, wait=2)
 check(has('Linktest', scroll=4), 'entry in the plans'); back(); top()
 
 case('A15', 'Pots and the result of the year')
@@ -259,7 +275,7 @@ check(has('Backup älter als', scroll=1), 'reminders: backup age'); no_english('
 
 case('A19', 'Data survives a restart of the app')
 start(); check(wait_for('Spielraum bis') and has('Demo'), 'demo profile and overview after restart')
-check(has('Testkauf', scroll=4), 'planned payment still there'); top()
+check(has('Testkauf', scroll=8), 'planned payment still there'); top()
 
 case('A20', 'Light and dark mode')
 for mode in ['no', 'yes']:
