@@ -6,7 +6,7 @@ import { Categories, OTHER, notSpending } from '../core/categories'
 import { KIND_SHORT, Carry, CARRY_LABEL } from '../core/carry'
 import { potReleaseIn } from '../core/pots'
 import { cycleLiquiditySeries, recurringMonthly } from '../core/projection'
-import { type Due, BUCKET_LABEL, stateCounted } from '../core/forecast'
+import { type BudgetLine, type Due, BUCKET_LABEL, stateCounted } from '../core/forecast'
 import { type RecItem, effAmount, endsBefore, monthly, period, recNextDate } from '../core/model'
 import { type Planned, psOpen, psRemaining, psStatus, savedBy, isRefund } from '../core/planned'
 import { wealthSummary } from '../core/wealth'
@@ -50,8 +50,8 @@ export function Overview({ s }: { s: State }) {
   const planMarkers = fc.plans.filter((ps) => psOpen(ps) && ps.plan.date >= fc.today && ps.plan.date <= fc.end).map((ps) => ({ date: ps.plan.date, label: ps.plan.name }))
   const refunds = fc.plans.filter((p) => isRefund(p.plan) && psOpen(p))
   const plans = fc.plans.filter((ps) => psOpen(ps) || ps.txs.some((t) => t.date >= cyc.start) || ((ps.plan.done || ps.plan.closed !== null) && ps.plan.date >= cyc.start)).sort((a, b) => (a.plan.date < b.plan.date ? -1 : 1))
-  const Line = (p: { label: string; v: number; sub?: string; onClick?: () => void }) =>
-    <Row label={p.label} value={money(p.v, true)} color={p.v === 0 ? 'muted' : amountClass(p.v)} sub={p.sub} onClick={p.onClick} />
+  const Line = (p: { label: string; v: number; sub?: string; onClick?: () => void; onValue?: () => void }) =>
+    <Row label={p.label} value={money(p.v, true)} color={p.v === 0 ? 'muted' : amountClass(p.v)} sub={p.sub} onClick={p.onClick} onValue={p.onValue} />
   return (
     <div class="col wide">
       <div class="full"><TodoStrip s={s} /></div>
@@ -69,7 +69,9 @@ export function Overview({ s }: { s: State }) {
           <Line label={T('Income still expected')} v={fc.openIn} sub={T('confirmed recurring income')} onClick={() => { A.recDue = 1; goTab(1) }} />
           <Line label={T('Fixed costs paid')} v={fc.fixedPaid} onClick={() => X.showBucket('FIXED_PAID')} />
           <Line label={T('Fixed costs still due')} v={fc.openOut} onClick={() => { A.recDue = -1; goTab(1) }} />
-          <Line label={T('Variable spending so far')} v={fc.variableSpent} onClick={() => X.showBucket('VARIABLE')} />
+          {fc.budgets.length > 0 && <Line label={T('Spending in budgets')} v={fc.budgetSpent} sub={budgetsOver(fc.budgets)} onClick={() => goTab(2)} onValue={() => X.showBucket('BUDGET')} />}
+          {fc.budgets.length > 0 && <Line label={T('Still free in budgets')} v={-fc.budgetReserve} sub={budgetsFree(fc.budgets)} onClick={() => goTab(2)} />}
+          <Line label={fc.budgets.length > 0 ? T('Other variable spending') : T('Variable spending so far')} v={fc.variableSpent - fc.budgetSpent} sub={fc.budgets.length > 0 ? T('spending in categories without a budget') : undefined} onClick={() => X.showBucket('VARIABLE')} onValue={() => X.showBucket('VARIABLE')} />
           {fc.plannedPaid !== 0 && <Line label={T('Planned, paid')} v={fc.plannedPaid} onClick={() => X.showBucket('PLANNED_PAID')} />}
           {fc.plannedOpen !== 0 && <Line label={T('Planned, still due')} v={fc.plannedOpen} />}
           {fc.savings !== 0 && <Line label={T('Saving up')} v={-fc.savings} sub={T('share of this cycle for planned purchases')} />}
@@ -80,7 +82,6 @@ export function Overview({ s }: { s: State }) {
           {fc.potDeposits !== 0 && <Line label={T('Deposits into pots')} v={-fc.potDeposits} sub={s.pots.map((p) => { const d = s.potRows.get(p.id)?.find((r) => r.start === fc.cycle.start)?.deposit ?? 0; return d > 0 ? `${p.name} ${money(d)}` : '' }).filter(Boolean).join(' · ')} onClick={() => goTab(4)} />}
           {fc.potOverflow !== 0 && <Line label={T('More than in the pot')} v={-fc.potOverflow} sub={T`spent beyond what ${s.pots.filter((p) => (s.potRows.get(p.id)?.at(-1)?.overflow ?? 0) > 0).map((p) => p.name).join(', ')} could pay`} onClick={() => goTab(4)} />}
           {fc.reserveReleased !== 0 && <Line label={T('From pots')} v={fc.reserveReleased} sub={s.pots.map((p) => { const r = potReleaseIn(p, fc.cycle); return r > 0 ? `${p.name} ${money(r)}` : '' }).filter(Boolean).join(' · ')} onClick={() => goTab(4)} />}
-          {fc.budgets.length > 0 && <Line label={T('Still in your budgets')} v={-fc.budgetReserve} sub={T('not spent yet this cycle, kept for your budgets')} onClick={() => goTab(2)} />}
           <Divider />
           <Row label={T('Spielraum')} value={money(fc.free, true)} color={fc.free < 0 ? 'red' : ''} bold class="spielraum" />
           {fc.excluded !== 0 && <div class="sub click" style="margin-top:4px" onClick={() => X.showBucket('EXCLUDED')}>{T`Not in the Spielraum: ${money(fc.excluded, true)} (tax refunds, money expected back, paid from pots) — still in the balance.`}</div>}
@@ -352,4 +353,18 @@ export function BudgetsTab({ s }: { s: State }) {
       <div class="sub" style="padding:4px 16px">{T`Ø month: average of the last 3 complete months. Both columns include recurring payments, like the budgets. This cycle: ${cycleText(fc.cycle)}`}</div>
     </div>
   )
+}
+
+/** overview: only the budgets over their limit (the others are fine) */
+function budgetsOver(bs: BudgetLine[]): string {
+  const over = bs.filter((b) => b.spent > b.effLimit)
+  return over.length ? over.map((b) => T`⚠ ${Categories.plain(b.category)} ${money(b.spent - b.effLimit)} over`).join(' · ') : T('no budget over its limit')
+}
+
+/** overview: the budgets with money left, most first (these add up to the line) */
+function budgetsFree(bs: BudgetLine[]): string {
+  const left = bs.filter((b) => b.reserve > 0).sort((a, b) => b.reserve - a.reserve)
+  if (!left.length) return T('all budgets used up')
+  const shown = left.slice(0, 5).map((b) => `${Categories.plain(b.category)} ${money(b.reserve)}`).join(' · ')
+  return left.length > 5 ? shown + T` + ${left.length - 5} more` : shown
 }

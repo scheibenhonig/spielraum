@@ -126,6 +126,7 @@ async def main():
             await pg.click('text=Restore a backup')
         await (await fc.value).set_files(path)
         await pg.wait_for_selector('.dialog:has-text("Restore backup?")'); await ok(pg)
+        await pg.wait_for_selector('.dialog:has-text("Set a PIN for this device now?")', timeout=30000); await pg.click('.dialog >> text=Not now')
         await pg.wait_for_selector('#hero', timeout=30000)
         check(await pg.text_content('#title') == 'Spielraum · Demo', 'restore from the backup brings the demo profile data back')
         free1 = await amount(pg)
@@ -145,6 +146,7 @@ async def main():
         await (await fc.value).set_files(path)
         await pg.wait_for_selector('.dialog'); await fill_form(pg, {'pw': 'secret1'}); await ok(pg)
         await pg.wait_for_selector('.dialog:has-text("Restore backup?")'); await ok(pg)
+        await pg.wait_for_selector('.dialog:has-text("Set a PIN for this device now?")', timeout=30000); await pg.click('.dialog >> text=Not now')
         await pg.wait_for_selector('#hero', timeout=30000)
         check(await amount(pg) == free1, 'the second restore gives the same Spielraum')
 

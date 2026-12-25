@@ -19,17 +19,18 @@ object Projection {
         val monthEnds: List<Point> get() = points.groupBy { YearMonth.from(it.date) }.map { it.value.last() }
     }
 
-    fun compute(fc: Forecast, recs: List<RecItem>, txs: List<Tx>, budgets: Map<String, Long>, days: Int = 183): Result {
+    /** [skip]: categories left out (the wealth forecast skips transfers: the money stays in the wealth) */
+    fun compute(fc: Forecast, recs: List<RecItem>, txs: List<Tx>, budgets: Map<String, Long>, days: Int = 183, skip: (String) -> Boolean = { false }): Result {
         val today = fc.today
         val last = today.plusDays(days.toLong() - 1)
         val counted = fc.accounts.map { it.id }.toSet()
         val delta = HashMap<LocalDate, Long>()
         fun add(d: LocalDate, v: Long) { delta[d] = (delta[d] ?: 0) + v }
         // the current cycle: exactly the open items of the forecast (overdue ones today)
-        for (d in fc.dues) if (d.state.counted) add(if (d.date.isBefore(today)) today else d.date, d.amount)
+        for (d in fc.dues) if (d.state.counted && !skip(d.item.category)) add(if (d.date.isBefore(today)) today else d.date, d.amount)
         // later: every confirmed item on its expected days
         for (r in recs) {
-            if (r.status != RecStatus.CONFIRMED || r.account !in counted) continue
+            if (r.status != RecStatus.CONFIRMED || r.account !in counted || skip(r.category)) continue
             val anchor = txs.filter { Recurring.matches(it, r) }.maxOfOrNull { it.date }
                 ?.takeIf { it.isAfter(r.lastDate) } ?: r.lastDate
             var k = 1

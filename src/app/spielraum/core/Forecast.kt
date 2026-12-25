@@ -22,7 +22,7 @@ enum class DueState(val counted: Boolean) {
 
 /** which line of the Spielraum a booking of the cycle is in */
 enum class Bucket(val label: String) {
-    MONEY_IN("Income received"), FIXED_PAID("Fixed costs paid"), VARIABLE("Variable spending"),
+    MONEY_IN("Income received"), FIXED_PAID("Fixed costs paid"), BUDGET("Spending in budgets"), VARIABLE("Other variable spending"),
     TRANSFER("Transfers"), PLANNED_PAID("Planned, paid"), EXCLUDED("Not in the Spielraum"),
 }
 
@@ -105,6 +105,8 @@ data class Forecast(
     val potDeposits: Long = 0,
     /** spent beyond what pots could pay in this cycle (positive): in the Spielraum */
     val potOverflow: Long = 0,
+    /** the part of [variableSpent] in categories with a budget (bucket BUDGET; the rest is bucket VARIABLE) */
+    val budgetSpent: Long = 0,
 ) {
     val start: LocalDate get() = cycle.start
     val end: LocalDate get() = cycle.end
@@ -203,7 +205,7 @@ object Forecaster {
         val openPlans = planStates.filter { !it.plan.isRefund && it.open && !it.plan.date.isAfter(end) && !it.plan.date.isBefore(start) && planCounted(it) }
         val openRefunds = planStates.filter { it.plan.isRefund && it.open }
         val cycleTxs = txs.filter { it.account in countedIds && inCycle(it.date) }
-        var setAsideSum = 0L; var moneyIn = 0L; var fixedPaid = 0L; var variable = 0L; var transfers = 0L; var excluded = 0L; var plannedPaid = 0L
+        var setAsideSum = 0L; var moneyIn = 0L; var fixedPaid = 0L; var variable = 0L; var budgetSpent = 0L; var transfers = 0L; var excluded = 0L; var plannedPaid = 0L
         val spend = HashMap<String, Long>()
         val buckets = HashMap<String, Bucket>()
         for (t in cycleTxs) {
@@ -222,6 +224,7 @@ object Forecaster {
                 c == Categories.TRANSFER -> { transfers += a; buckets[t.id] = Bucket.TRANSFER }
                 a > 0 -> { moneyIn += a; buckets[t.id] = Bucket.MONEY_IN }
                 t.id in paidIds -> { fixedPaid += a; buckets[t.id] = Bucket.FIXED_PAID }
+                c in budgets -> { variable += a; budgetSpent += a; buckets[t.id] = Bucket.BUDGET }
                 else -> { variable += a; buckets[t.id] = Bucket.VARIABLE }
             }
             // budgets cover all spending of their category (recurring payments too); refunds reduce them
@@ -254,7 +257,7 @@ object Forecaster {
             openOut = open.filter { it.amount < 0 }.sumOf { it.amount },
             openIn = open.filter { it.amount > 0 }.sumOf { it.amount },
             budgets = budgetLines,
-            moneyIn = moneyIn, fixedPaid = fixedPaid, variableSpent = variable, transfers = transfers, excluded = excluded,
+            moneyIn = moneyIn, fixedPaid = fixedPaid, variableSpent = variable, budgetSpent = budgetSpent, transfers = transfers, excluded = excluded,
             plannedPaid = plannedPaid,
             plannedOpen = openPlans.filter { !it.plan.saveUp && !(it.plan.setAside && it.plan.amount > 0) }.sumOf { it.remaining },
             plannedOpenAside = openPlans.filter { it.plan.setAside && it.plan.amount > 0 }.sumOf { it.remaining },

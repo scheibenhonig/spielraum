@@ -111,3 +111,20 @@ describe('data format', () => {
     expect(potEffect([bal, out], new Map(), dec).release).toBe(6251)
   })
 })
+
+describe('wealth over time', () => {
+  it('works the accounts back from today and keeps the first investment value before it was entered', async () => {
+    const { wealthTimeline } = await import('../src/core/wealth')
+    const { account, tx } = await import('../src/core/model')
+    const accs = [account({ id: 'a', name: 'A', currency: 'EUR', include: true, balance: 100000 }), account({ id: 'b', name: 'B', currency: 'EUR', include: false, balance: 50000 })]
+    const txs = [tx({ id: '1', account: 'a', date: '2026-10-01', amount: 200000 }), tx({ id: '2', account: 'a', date: '2026-10-10', amount: -50000 }), tx({ id: '3', account: 'b', date: '2026-10-12', amount: 20000 })]
+    const assets = [{ id: 'x', name: 'ETF', kind: 'SECURITIES' as const, value: 300000, asOf: '2026-10-15', note: '' }]
+    const pts = wealthTimeline(accs, txs, assets, [{ assetId: 'x', date: '2026-10-05', value: 250000 }], '2026-10-18')
+    const at = (d: string) => pts.find((p) => p[0] === d)?.[1]
+    expect(pts[0][0]).toBe('2026-10-01')
+    expect(at('2026-10-18')).toBe(100000 + 50000 + 300000)
+    // on 1 Oct: A had 150000 (before −500 € later), B 30000 (before +200 € later), the ETF its first value
+    expect(at('2026-10-01')).toBe(150000 + 30000 + 250000)
+    expect(at('2026-10-11')).toBe(100000 + 30000 + 250000)
+  })
+})

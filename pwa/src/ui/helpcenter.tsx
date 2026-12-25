@@ -4,6 +4,7 @@ import { Btn, Card, Dialog, showDialog } from './kit'
 import { PageFrame } from './pages'
 import { explain, help } from './texts'
 import * as X from './actions'
+import { lockDialog } from './lock'
 import { NavIcon } from './icons'
 import { syncDialog } from './sync'
 import { showAllNews } from './whatsnew'
@@ -59,6 +60,7 @@ Ergebnis dieses Jahres (⋮ → Ergebnis dieses Jahres & Defizit): Einnahmen min
 • Backup erstellen: eine ZIP-Datei mit Passwort, im selben Format wie die Android-App.
 • Automatisches Backup: Spielraum schreibt regelmäßig in einen Ordner deiner Wahl (nicht in jedem Browser verfügbar).
 • Sync zwischen Geräten (nur wenn du ihn einschaltest): Spielraum legt das verschlüsselte Backup auf deinem eigenen WebDAV-Server ab und hält so Handy und Rechner auf demselben Stand. Der Server sieht nur verschlüsselte Daten.
+• PIN-Sperre (⋮ → PIN-Sperre…): Die App fragt beim Start nach einer PIN, auf Wunsch auch nach Fingerabdruck oder Gesicht. Die Sperre gehört nicht zum Backup: Nach dem Wiederherstellen ist sie aus. PIN vergessen? Dann hilft nur, die App zurückzusetzen und ein Backup wiederherzustellen.
 • Profile: Die Demodaten laufen in einem eigenen Profil, deine Daten bleiben davon getrennt.
 • Als App installiert schützt der Browser die Daten besser vor dem automatischen Aufräumen.` },
   { id: 'links', icon: '🔗', title: 'KI-Assistenten und Links', lead: 'Ein KI-Assistent kann Buchungen kategorisieren oder Zahlungen für dich eintragen – du bestätigst alles vorher.', body: () => `• Kategorisieren: Unter Sonstiges → „Mit KI kategorisieren…“ kopierst du Namen und Beträge (ohne IBAN und Referenznummern) in deine KI-App. Ihre Antwort fügst du mit „KI-Antwort importieren“ wieder ein.
@@ -102,6 +104,7 @@ Result of this year (⋮ → Result this year & deficit): income minus spending 
 • Back up data: a password-protected ZIP, the same format as the Android app.
 • Automatic backup: Spielraum writes to a folder of your choice regularly (not in every browser).
 • Sync between devices (only if you turn it on): Spielraum keeps the encrypted backup on your own WebDAV server, so phone and computer stay in step. The server only sees encrypted data.
+• PIN lock (⋮ → PIN lock…): the app asks for a PIN when it starts, optionally also for fingerprint or face. The lock is not part of the backup: after a restore it is off. PIN forgotten? Then only resetting the app and restoring a backup helps.
 • Profiles: the demo data runs in its own profile, your data stays separate.
 • Installed as an app, the browser protects the data better from automatic clean-up.` },
   { id: 'links', icon: '🔗', title: 'AI assistants and links', lead: 'An AI assistant can categorise bookings or add payments for you – you confirm everything first.', body: () => `• Categorise: under Other → “Share for AI…” you copy names and amounts (without IBANs and reference numbers) into your AI app. Paste its answer with “Import AI answer”.
@@ -195,6 +198,7 @@ const groups = (): [string, Item[]][] => [
     { icon: '🌐', label: T('Language / Sprache'), run: X.languageDialog },
     { icon: '🗓', label: T('Cycle (what a “month” is)'), run: X.cycleDialog },
     { icon: '🔔', label: T('Reminders…'), run: X.remindersDialog, id: 'menu-reminders' },
+    { icon: '🔑', label: T('PIN lock…'), run: () => { lockDialog() }, id: 'menu-lock' },
     { icon: '🏷', label: T('Categories & text rules'), run: X.categoriesDialog },
     { icon: '👤', label: T('Profiles (e.g. demo data)…'), run: X.profilesDialog },
   ]],

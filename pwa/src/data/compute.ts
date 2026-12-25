@@ -121,7 +121,10 @@ async function computeOnce(store: Store, today: D): Promise<State | null> {
   await store.saveRecs(merged)
   if (await confirmDemo(store, settings, merged)) return null
   // a category chosen on a recurring payment applies to all its bookings
-  const [catTxs, recs] = withCategories(data0.txs, merged, Object.fromEntries(withPrefix(settings, 'reccat:')))
+  const [catTxs, recs0] = withCategories(data0.txs, merged, Object.fromEntries(withPrefix(settings, 'reccat:')))
+  // a name of the user's own for a recurring payment (the detected one stays in the database)
+  const names = Object.fromEntries(withPrefix(settings, 'recname:'))
+  const recs = recs0.map((r) => (names[r.id] ? { ...r, name: names[r.id], nameAuto: r.name } : r))
   const data: Data = catTxs === data0.txs ? data0 : { ...data0, txs: catTxs }
   const day = cycleDay(settings)
   const cycle = Cycles.current(today, modeOf(settings), day, recs, data.txs, settings[K.MAIN_INCOME] ?? null)

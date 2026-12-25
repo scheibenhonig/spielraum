@@ -1,0 +1,11 @@
+{
+  "id": "2026-12-24-pin-lock",
+  "en": {
+    "title": "PIN lock 🔑",
+    "text": "Spielraum can now ask for a PIN when it starts (and after 5 minutes in the background), if you like also for fingerprint or face: ⋮ → PIN lock… The PIN applies to this device and all profiles. It is not part of a backup: after restoring one the lock is off, and Spielraum asks whether you want to set a new PIN. If you forget the PIN, only resetting the app and restoring a backup helps."
+  },
+  "de": {
+    "title": "PIN-Sperre 🔑",
+    "text": "Spielraum kann jetzt beim Start (und nach 5 Minuten im Hintergrund) nach einer PIN fragen, auf Wunsch auch nach Fingerabdruck oder Gesicht: ⋮ → PIN-Sperre… Die PIN gilt für dieses Gerät und alle Profile. Sie gehört nicht zum Backup: Nach dem Wiederherstellen ist die Sperre aus, und Spielraum fragt, ob du eine neue PIN festlegen willst. Vergisst du die PIN, hilft nur, die App zurückzusetzen und ein Backup wiederherzustellen."
+  }
+}

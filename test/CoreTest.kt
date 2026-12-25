@@ -445,7 +445,7 @@ fun main(args: Array<String>) {
     // buckets: every line of the overview lists exactly its bookings
     for (b in Bucket.values()) {
         val sum = all.filter { fc.buckets[it.id] == b }.sumOf { it.amount }
-        val line = when (b) { Bucket.MONEY_IN -> fc.moneyIn; Bucket.FIXED_PAID -> fc.fixedPaid; Bucket.VARIABLE -> fc.variableSpent
+        val line = when (b) { Bucket.MONEY_IN -> fc.moneyIn; Bucket.FIXED_PAID -> fc.fixedPaid; Bucket.VARIABLE -> fc.variableSpent - fc.budgetSpent; Bucket.BUDGET -> fc.budgetSpent
             Bucket.TRANSFER -> fc.transfers; Bucket.PLANNED_PAID -> fc.plannedPaid; Bucket.EXCLUDED -> fc.excluded }
         eq(sum, line, "bucket $b")
     }
@@ -685,6 +685,8 @@ fun main(args: Array<String>) {
     remindTests()
     potTests()
     dataFormatTests()
+    lockTests()
+    wealthTimelineTests()
     println("all core tests OK")
 }
 
@@ -868,4 +870,27 @@ fun dataFormatTests() {
     check(!DataFormat.tooNew(mapOf(DataFormat.KEY to DataFormat.VERSION.toString()))) { "own format is fine" }
     check(DataFormat.tooNew(mapOf(DataFormat.KEY to (DataFormat.VERSION + 1).toString()))) { "newer format refused" }
     println("data format: OK")
+}
+
+fun lockTests() {
+    check(Lock.validPin("1234") && Lock.validPin("123456789012")) { "4 to 12 digits" }
+    check(listOf("123", "1234567890123", "12a4", "", " 1234").none { Lock.validPin(it) }) { "invalid PINs" }
+    eq(listOf(0, 4, 5, 6, 7, 50).map { Lock.waitMs(it) }, listOf(0L, 0L, 30_000L, 60_000L, 120_000L, 900_000L), "wait after wrong PINs")
+    eq(Lock.waitLeft(5, 1000, 11_000), 20_000L, "wait left")
+    eq(Lock.waitLeft(5, 9_000_000_000_000, 1000), 30_000L, "wait left with a changed clock")
+    eq(Lock.hash("1234", "salt", 1000), "fef292d231f6e6f5e787b22db128b0e50d2e75d0c3d7f2989e77f7202646717b", "PIN hash as in the web app")
+    println("PIN lock: OK")
+}
+
+/** the same numbers as "wealth over time" in pwa/test/pots.test.ts */
+fun wealthTimelineTests() {
+    fun d(day: Int) = LocalDate.of(2026, 10, day)
+    val accs = listOf(Account("a", "A", balance = 100000), Account("b", "B", balance = 50000, include = false))
+    val txs = listOf(Tx("1", "a", d(1), 200000), Tx("2", "a", d(10), -50000), Tx("3", "b", d(12), 20000))
+    val pts = Wealth.timeline(accs, txs, listOf(Asset("x", "ETF", AssetKind.SECURITIES, 300000, d(15))), listOf(AssetValue("x", d(5), 250000)), d(18)).toMap()
+    eq(pts.keys.first(), d(1), "timeline starts with the data")
+    eq(pts[d(18)], 450000L, "wealth today")
+    eq(pts[d(1)], 430000L, "wealth on the first day")
+    eq(pts[d(11)], 380000L, "wealth in between")
+    println("wealth over time: OK")
 }

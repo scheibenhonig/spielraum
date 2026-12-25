@@ -89,6 +89,8 @@ class LineChart(ctx: Context) : View(ctx) {
     var markers: List<Pair<LocalDate, String>> = emptyList()
     /** a dashed "today" line */
     var today: LocalDate? = null
+    /** the line from this day on is dashed (a forecast) */
+    var dashFrom: LocalDate? = null
     var heightDp = 180
     private val d = ctx.resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -98,9 +100,16 @@ class LineChart(ctx: Context) : View(ctx) {
         setMeasuredDimension(resolveSize((300 * d).toInt(), w), resolveSize((heightDp * d).toInt(), h))
     }
 
+    private var downX = 0f
+    private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> { touchX = e.x; parent?.requestDisallowInterceptTouchEvent(true); invalidate() }
+            MotionEvent.ACTION_DOWN -> { downX = e.x; touchX = e.x; invalidate() }
+            MotionEvent.ACTION_MOVE -> {
+                // only a sideways move keeps the finger on the chart; up and down scrolls the page
+                if (kotlin.math.abs(e.x - downX) > slop) parent?.requestDisallowInterceptTouchEvent(true)
+                touchX = e.x; invalidate()
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { touchX = -1f; invalidate() }
         }
         return true
@@ -130,9 +139,16 @@ class LineChart(ctx: Context) : View(ctx) {
         paint.color = color
         paint.strokeWidth = 2.5f * d
         paint.strokeJoin = Paint.Join.ROUND
-        val path = Path()
-        points.forEachIndexed { i, (day, v) -> if (i == 0) path.moveTo(x(day.toEpochDay()), y(v)) else path.lineTo(x(day.toEpochDay()), y(v)) }
-        c.drawPath(path, paint)
+        fun line(ps: List<Pair<LocalDate, Long>>) = Path().apply {
+            ps.forEachIndexed { i, (day, v) -> if (i == 0) moveTo(x(day.toEpochDay()), y(v)) else lineTo(x(day.toEpochDay()), y(v)) }
+        }
+        val cut = dashFrom?.let { f -> points.indexOfFirst { !it.first.isBefore(f) } } ?: -1
+        c.drawPath(line(if (cut > 0) points.subList(0, cut + 1) else points), paint)
+        if (cut > 0) {
+            paint.pathEffect = DashPathEffect(floatArrayOf(6 * d, 5 * d), 0f)
+            c.drawPath(line(points.subList(cut, points.size)), paint)
+            paint.pathEffect = null
+        }
         if (dots && points.size <= 60) {
             paint.style = Paint.Style.FILL
             for ((day, v) in points) c.drawCircle(x(day.toEpochDay()), y(v), 3.2f * d, paint)

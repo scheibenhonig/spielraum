@@ -76,7 +76,6 @@ object De {
 
     private val DATA = """
 Planned & saving up	Geplant & Ansparen
-Other (transfers, carry-overs)	Sonstiges (Umbuchungen, Überträge)
 More than came in	Mehr als eingenommen
 Where your money goes	Wohin dein Geld geht
 = {0}	= {0}
@@ -222,7 +221,6 @@ Budget overruns	Budget-Überschreitungen
 made up from earlier cycles: {0}	Ausgleich für frühere Zyklen: {0}
 Budget leftover	Budget-Rest
 carried from earlier cycles: {0}	aus früheren Zyklen übertragen: {0}
-Set aside for budgets	Für Budgets zurückgelegt
 what is left of your budgets	was von deinen Budgets noch übrig ist
 Not in the Spielraum: {0} (tax refunds, money expected back, paid from pots) — still in the balance.	Nicht im Spielraum: {0} (Steuererstattungen, erwartete Rückzahlungen, aus Töpfen bezahlt) – im Kontostand aber enthalten.
 Cycle: {0}	Zyklus: {0}
@@ -1098,8 +1096,6 @@ Deposits into pots	Einzahlungen in Töpfe
 From pots	Aus Töpfen
 More than in the pot	Mehr als im Topf
 spent beyond what {0} could pay	über das hinaus ausgegeben, was {0} bezahlen konnte
-Still in your budgets	Noch in deinen Budgets
-not spent yet this cycle, kept for your budgets	in diesem Zyklus noch nicht ausgegeben, bleibt für deine Budgets reserviert
 Please enter an amount.	Bitte gib einen Betrag ein.
 closed on {0}	abgeschlossen am {0}
 goal over · {0} left, you can close it	Ziel vorbei · {0} übrig, du kannst ihn abschließen
@@ -1252,5 +1248,65 @@ This backup comes from a newer Spielraum version. Please update the app first, t
 The data on the server comes from a newer Spielraum version. Please update the app on this device first; nothing was changed.	Die Daten auf dem Server stammen aus einer neueren Spielraum-Version. Bitte aktualisiere zuerst die App auf diesem Gerät; es wurde nichts verändert.
 Put the money into a pot when it arrives (gift, bonus …) — income only	Das Geld bei Eingang in einen Topf legen (Geschenk, Bonus …) – nur Einnahmen
 It counts in the Spielraum of the cycle it is due in, until a booking with a similar amount around the date is found. To save up for it bit by bit, make a pot instead (💰 Pots). Money put into a pot on arrival never raises the Spielraum.	Zählt im Spielraum des Zyklus, in dem es fällig ist, bis eine Buchung mit ähnlichem Betrag um das Datum gefunden wird. Um nach und nach dafür anzusparen, lege stattdessen einen Topf an (💰 Töpfe). Geld, das bei Eingang in einen Topf kommt, erhöht den Spielraum nie.
+Too many wrong tries. Try again in {0}.	Zu viele Fehlversuche. Nächster Versuch in {0}.
+Wrong PIN.	Falsche PIN.
+Spielraum is locked	Spielraum ist gesperrt
+PIN forgotten?	PIN vergessen?
+The PIN cannot be recovered. You can reset the app: all data of all profiles on this device is deleted, and the PIN with it. Then you can restore a backup.	Die PIN lässt sich nicht wiederherstellen. Du kannst die App zurücksetzen: Dabei werden alle Daten aller Profile auf diesem Gerät gelöscht, auch die PIN. Danach kannst du ein Backup wiederherstellen.
+Without a backup the data is gone for good.	Ohne Backup sind die Daten endgültig weg.
+Delete all data and reset	Alle Daten löschen und zurücksetzen
+Enter PIN	PIN eingeben
+Unlock	Entsperren
+Use fingerprint or face	Fingerabdruck oder Gesicht verwenden
+Set a PIN	PIN festlegen
+PIN ({0} to {1} digits)	PIN ({0} bis {1} Ziffern)
+Repeat PIN	PIN wiederholen
+Spielraum asks for the PIN when it starts and after 5 minutes in the background. It protects against curious eyes; it does not encrypt the data on this device.\n\nIf you forget the PIN, only resetting the app and restoring a backup helps. So keep a backup.	Spielraum fragt beim Start und nach 5 Minuten im Hintergrund nach der PIN. Sie schützt vor neugierigen Blicken, verschlüsselt die Daten auf diesem Gerät aber nicht.\n\nVergisst du die PIN, hilft nur, die App zurückzusetzen und ein Backup wiederherzustellen. Mach deshalb ein Backup.
+Please enter {0} to {1} digits.	Bitte gib {0} bis {1} Ziffern ein.
+The two PINs differ.	Die beiden PINs stimmen nicht überein.
+PIN lock	PIN-Sperre
+PIN lock…	PIN-Sperre…
+Fingerprint or face is on	Fingerabdruck oder Gesicht eingeschaltet
+Fingerprint or face is off	Fingerabdruck oder Gesicht ausgeschaltet
+Fingerprint or face	Fingerabdruck oder Gesicht
+That did not work. The PIN stays on; you can try again under ⋮ → PIN lock…	Das hat nicht geklappt. Die PIN bleibt an; du kannst es unter ⋮ → PIN-Sperre… noch einmal versuchen.
+PIN lock is on	PIN-Sperre eingeschaltet
+Turn on	Einschalten
+Current PIN	Aktuelle PIN
+Change PIN…	PIN ändern…
+PIN changed	PIN geändert
+Turn off fingerprint or face	Fingerabdruck oder Gesicht ausschalten
+Turn on fingerprint or face	Fingerabdruck oder Gesicht einschalten
+Turn off PIN lock	PIN-Sperre ausschalten
+PIN lock is off	PIN-Sperre ausgeschaltet
+The PIN lock is on, also with fingerprint or face.	Die PIN-Sperre ist an, auch mit Fingerabdruck oder Gesicht.
+The PIN lock is on.	Die PIN-Sperre ist an.
+Set up a PIN lock?	PIN-Sperre einrichten?
+Your bookings are in Spielraum now. Should the app ask for a PIN when it starts?\n\nYou can change this any time under ⋮ → PIN lock…	Deine Buchungen sind jetzt in Spielraum. Soll die App beim Start nach einer PIN fragen?\n\nÄndern kannst du das jederzeit unter ⋮ → PIN-Sperre…
+Set a PIN…	PIN festlegen…
+Restoring the backup has turned the PIN lock off.	Durch das Wiederherstellen ist die PIN-Sperre jetzt aus.
+A backup does not contain a PIN lock.	Ein Backup enthält keine PIN-Sperre.
+Set a PIN for this device now?	Jetzt eine PIN für dieses Gerät festlegen?
+Also unlock Spielraum with fingerprint or face? The PIN keeps working.	Spielraum auch mit Fingerabdruck oder Gesicht entsperren? Die PIN funktioniert weiterhin.
+Unlock Spielraum	Spielraum entsperren
+Use PIN	PIN verwenden
+Not now	Nicht jetzt
+Look for a new version	Nach neuer Version suchen
+Reload	Neu laden
+Your data stays as it is. A newer version of Spielraum may fix this: look for one, or reload. If it happens again, please make a backup (⋮ → Back up data) and report the message.	Deine Daten bleiben, wie sie sind. Eine neuere Version von Spielraum behebt das vielleicht: such danach oder lade neu. Passiert es wieder, mach bitte ein Backup (⋮ → Daten sichern) und melde die Meldung.
+Spending in budgets	Ausgaben in Budgets
+Still free in budgets	Noch frei in Budgets
+Other variable spending	Sonstige variable Ausgaben
+Other (transfers)	Sonstiges (Umbuchungen)
+⚠ {0} {1} over	⚠ {0} {1} drüber
+no budget over its limit	kein Budget überschritten
+all budgets used up	alle Budgets ausgeschöpft
+ + {0} more	 + {0} weitere
+spending in categories without a budget	Ausgaben in Kategorien ohne Budget
+Wealth over time	Vermögen im Verlauf
+Accounts worked back from today's balance with their bookings; investments with the values you entered (before the first one: that one). Dashed: the next 6 months with the confirmed recurring payments and your budgets, without transfers between your accounts; investments stay as they are.	Konten aus dem heutigen Kontostand mit ihren Buchungen zurückgerechnet; Anlagen mit den Werten, die du eingetragen hast (vor dem ersten: dieser). Gestrichelt: die nächsten 6 Monate mit den bestätigten wiederkehrenden Zahlungen und deinen Budgets, ohne Umbuchungen zwischen deinen Konten; Anlagen bleiben gleich.
+from the bookings: {0} · tap to change	aus den Buchungen: {0} · antippen zum Ändern
+a name of your own, e.g. “Rent” instead of the landlord	ein eigener Name, z. B. „Miete“ statt der Hausverwaltung
+Name from the bookings	Name aus den Buchungen
 """
 }

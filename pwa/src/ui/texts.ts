@@ -7,9 +7,10 @@ The Spielraum is what you can still spend in this cycle without becoming poorer 
 + Income still expected (confirmed recurring income)
 − Fixed costs paid
 − Fixed costs still due (confirmed recurring payments)
-− Variable spending so far
+− Spending in budgets so far (categories with a budget)
+− What is still free in your budgets (a budget covers all of its category, recurring payments too; those still due are counted once, as fixed costs)
+− Other variable spending (categories without a budget)
 − Transfers to accounts that are not counted
-− What is left of your budgets (a budget covers all of its category, recurring payments too; those still due are counted once, as fixed costs)
 − Deposits into pots (what you pay from a pot does not count here; what goes beyond what a pot can pay does)
 + Money taken out of a pot, or a budget overrun a balancing pot pays for now
 = Spielraum
@@ -67,9 +68,10 @@ Der Spielraum ist der Betrag, den du in diesem Zyklus noch ausgeben kannst, ohne
 + Noch erwartete Einnahmen (bestätigte wiederkehrende Einnahmen)
 − Bezahlte Fixkosten
 − Noch offene Fixkosten (bestätigte wiederkehrende Zahlungen)
-− Variable Ausgaben bisher
+− Ausgaben in Budgets bisher (Kategorien mit Budget)
+− Was in deinen Budgets noch frei ist (ein Budget umfasst seine ganze Kategorie, auch wiederkehrende Zahlungen; noch offene zählen nur einmal, nämlich als Fixkosten)
+− Sonstige variable Ausgaben (Kategorien ohne Budget)
 − Umbuchungen auf Konten, die nicht mitzählen
-− Was von deinen Budgets noch übrig ist (ein Budget umfasst seine ganze Kategorie, auch wiederkehrende Zahlungen; noch offene zählen nur einmal, nämlich als Fixkosten)
 − Einzahlungen in Töpfe (was du aus einem Topf bezahlst, zählt hier nicht; was über den Topf hinausgeht, schon)
 + Aus einem Topf herausgenommenes Geld, oder eine Budget-Überschreitung, die ein Ausgleichstopf jetzt bezahlt
 = Spielraum
