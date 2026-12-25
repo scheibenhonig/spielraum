@@ -100,9 +100,16 @@ class LineChart(ctx: Context) : View(ctx) {
         setMeasuredDimension(resolveSize((300 * d).toInt(), w), resolveSize((heightDp * d).toInt(), h))
     }
 
+    private var downX = 0f
+    private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> { touchX = e.x; parent?.requestDisallowInterceptTouchEvent(true); invalidate() }
+            MotionEvent.ACTION_DOWN -> { downX = e.x; touchX = e.x; invalidate() }
+            MotionEvent.ACTION_MOVE -> {
+                // only a sideways move keeps the finger on the chart; up and down scrolls the page
+                if (kotlin.math.abs(e.x - downX) > slop) parent?.requestDisallowInterceptTouchEvent(true)
+                touchX = e.x; invalidate()
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { touchX = -1f; invalidate() }
         }
         return true
