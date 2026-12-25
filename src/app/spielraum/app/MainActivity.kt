@@ -441,17 +441,22 @@ class MainActivity : Activity() {
         root = shell()
         setContentView(root)
         reload()
-        if (saved == null) { val i = intent; whenUnlocked { handleIntent(i) } }
+        @Suppress("DEPRECATION")
+        if (saved == null) whenUnlocked(INTENT, intent)
+        else saved.getParcelableArrayList<Intent>("waiting")?.forEachIndexed { i, w -> whenUnlocked(saved.getIntArray("waitingFor")!![i], w) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        whenUnlocked { handleIntent(intent) }
+        whenUnlocked(INTENT, intent)
     }
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         out.putInt("tab", tab)
+        // still waiting for the PIN: must survive a new activity (e.g. a change to dark mode)
+        out.putParcelableArrayList("waiting", ArrayList(afterUnlock.map { it.second }))
+        out.putIntArray("waitingFor", afterUnlock.map { it.first }.toIntArray())
     }
 
     @Deprecated("Deprecated in Java")
@@ -3326,10 +3331,12 @@ class MainActivity : Activity() {
     private var lockScreen: android.app.Dialog? = null
     private var lockAutoBio = false
     private var bioCancel: android.os.CancellationSignal? = null
-    private val afterUnlock = ArrayList<() -> Unit>()
+    /** what waits for the PIN: INTENT or the request code of a picked file, with its intent */
+    private val afterUnlock = ArrayList<Pair<Int, Intent>>()
 
     /** for intents and picked files: they can arrive before onStart, so the time in the background is checked here too */
-    private fun whenUnlocked(run: () -> Unit) { AppLock.toForeground(); if (AppLock.locked(this)) afterUnlock.add(run) else run() }
+    private fun whenUnlocked(code: Int, i: Intent) { AppLock.toForeground(); if (AppLock.locked(this)) afterUnlock.add(code to i) else received(code, i) }
+    private fun received(code: Int, i: Intent) { if (code == INTENT) handleIntent(i) else filesPicked(code, i) }
 
     /** shows or removes the lock screen; hides the app in the list of recent apps while a PIN is set */
     private fun updateLock() {
@@ -3351,7 +3358,7 @@ class MainActivity : Activity() {
         AppLock.unlock()
         updateLock()
         val todo = ArrayList(afterUnlock); afterUnlock.clear()
-        todo.forEach { it() }
+        todo.forEach { (code, i) -> received(code, i) }
         if (st != null) syncNow()
     }
 
@@ -4494,7 +4501,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK || data == null) return
         // the file picker may have been open so long that the app is locked now
-        whenUnlocked { filesPicked(requestCode, data) }
+        whenUnlocked(requestCode, data)
     }
 
     private fun filesPicked(requestCode: Int, data: Intent) {
@@ -4588,6 +4595,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        /** opened or shared with the app (not a result of the file picker) */
+        private const val INTENT = 0
         const val REQ_IMPORT = 1
         const val REQ_RESTORE = 2
         /** a source (bank) whose newest data is older than this gets a reminder */
